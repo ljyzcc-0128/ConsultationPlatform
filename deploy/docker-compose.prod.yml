@@ -117,3 +117,10 @@ services:
 networks:
   ums-net:
     driver: bridge
+    # 固定网段：必须避开公司内网 172.18.0.0/16（GitLab=172.18.2.4 所在段）。
+    # Docker 自动分配曾随机选中 172.18.0.0/16，导致服务器访问 GitLab 的流量
+    # 被容器桥吞掉（dial timeout），runner 全部 pending。改后重建网络见
+    # deploy/生产环境部署手册.md 附录 C。
+    ipam:
+      config:
+        - subnet: 172.30.0.0/16
