@@ -116,7 +116,10 @@ class TestService:
 
         assert summary['fetched'] == 1
         assert summary['failed'] == 0
-        assert calls == [date(2026, 10, 30), date(2026, 10, 29), date(2026, 10, 28)]
+        # 回填窗口内全部自然日都会探一遍（非交易日 None 自动跳过，多天数据供曲线展示）
+        assert calls[0] == date(2026, 10, 30)
+        assert calls[-1] == date(2026, 10, 1)
+        assert date(2026, 10, 28) in calls
         assert publisher.publish.await_count == 1
         message = publisher.publish.await_args.args[0]
         assert message['event'] == 'supplychain.wbill.fetched'

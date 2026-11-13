@@ -79,9 +79,7 @@ async def run_gfex_collection(trade_date: date | None = None,
                     errors.append({'variety': variety, 'trade_date': target.isoformat(),
                                    'error': f'回填窗口 {GFEX_BACKFILL_DAYS} 天内无数据'})
                 continue
-            if not got_any:
-                errors.append({'variety': variety, 'trade_date': target.isoformat(),
-                               'error': f'抓取中断，回填窗口 {GFEX_BACKFILL_DAYS} 天内未获数据'})
+            # break 只来自上方异常分支（已记录 error），此处不再重复计数
     # 按日期升序整理（同品种），消费端按 (品种,日期) 幂等，顺序仅影响日志可读性
     entries.sort(key=lambda e: (e.variety, e.trade_date))
 
