@@ -217,8 +217,8 @@ scripts/
 /var/folders/
 
 # 部署敏感文件与离线安装包（本地保留，不入库）
+# 注：旧 deploy/mysql-init/01-users.sql 因硬编码密码被忽略；现为 deploy/prod/mysql-init/01-users.sh（密码走环境变量）可入库
 app.env
-deploy/mysql-init/01-users.sql
 docker-packages/
 gitlab-packages/
 gitlab-packages.tar.gz

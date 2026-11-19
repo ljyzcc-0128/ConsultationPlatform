@@ -111,6 +111,11 @@ deploy:local:
     DOCKER_HOST: unix:///var/run/docker.sock
   rules:
     - if: $CI_COMMIT_BRANCH == "dev" || $CI_COMMIT_BRANCH == "main"
+      changes:
+        - services/ums-main-java/**/*
+        - services/ums-web/**/*
+        - services/ums-crawler-py/**/*
+        - deploy/**/*      # 仅改部署配置（compose/nginx/mysql-init）也需同步到服务器
       when: on_success   # 构建打包成功后自动部署；如需回退手动，改回 when: manual
   script:
     # app.env 实际位于 /opt/ums/configs/app.env；compose env_file 要求 /opt/ums/app/app.env
@@ -118,8 +123,11 @@ deploy:local:
     - mkdir -p /opt/ums/app
     - if [ -f /opt/ums/configs/app.env ]; then cp -f /opt/ums/configs/app.env /opt/ums/app/app.env; fi
     - if [ -n "$UMS_APP_ENV" ] && [ -f "$UMS_APP_ENV" ]; then cp -f "$UMS_APP_ENV" /opt/ums/app/app.env; fi
-    # 仓库 compose 为唯一事实来源，部署前同步到服务器
-    - cp -f deploy/docker-compose.prod.yml /opt/ums/docker-compose.yml
+    # 仓库为唯一事实来源，部署前同步配置到服务器（compose / nginx / mysql-init）
+    - mkdir -p /opt/ums/nginx/conf /opt/ums/mysql/init
+    - cp -f deploy/prod/docker-compose.prod.yml /opt/ums/docker-compose.yml
+    - cp -f deploy/prod/nginx/default.conf /opt/ums/nginx/conf/default.conf
+    - cp -f deploy/prod/mysql-init/* /opt/ums/mysql/init/
     - cd $DEPLOY_PATH
     - docker compose up -d --force-recreate ums-web ums-main-java ums-crawler-py
     - docker image prune -f
