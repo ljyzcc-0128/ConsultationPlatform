@@ -9,8 +9,10 @@ import com.example.ums.content.service.ContentSearchService;
 import com.example.ums.content.util.CursorCodec;
 import com.example.ums.feed.mapper.ChangeEventMapper;
 import com.example.ums.feed.model.ChangeEvent;
+import com.example.ums.processing.mapper.NewsAnalysisMapper;
 import com.example.ums.processing.mapper.NewsMapper;
 import com.example.ums.processing.model.CpNews;
+import com.example.ums.processing.model.CpNewsAnalysis;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
@@ -18,6 +20,8 @@ import lombok.RequiredArgsConstructor;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * 内容搜索与关联服务实现。
@@ -31,6 +35,7 @@ public class ContentSearchServiceImpl implements ContentSearchService {
     private static final int MAX_RELATED = 5;
 
     private final NewsMapper newsMapper;
+    private final NewsAnalysisMapper newsAnalysisMapper;
     private final ChangeEventMapper changeEventMapper;
     private final ObjectMapper objectMapper;
 
@@ -55,7 +60,7 @@ public class ContentSearchServiceImpl implements ContentSearchService {
         boolean hasMore = rows.size() > pageSize;
         List<CpNews> page = hasMore ? rows.subList(0, pageSize) : rows;
 
-        List<NewsListItemDto> items = page.stream().map(this::toListItem).toList();
+        List<NewsListItemDto> items = enrichWithAnalysis(page);
         String nextCursor = hasMore && !page.isEmpty()
                 ? CursorCodec.encode(page.get(page.size() - 1).getPublishDate(),
                         page.get(page.size() - 1).getArticleId())
@@ -117,11 +122,27 @@ public class ContentSearchServiceImpl implements ContentSearchService {
                 .toList();
     }
 
-    private NewsListItemDto toListItem(CpNews n) {
+    /** 批量取本页 AI 分析行，填充 region/dimension/importanceScore（无分析行为 null，1 次批量查询） */
+    private List<NewsListItemDto> enrichWithAnalysis(List<CpNews> page) {
+        if (page.isEmpty()) {
+            return List.of();
+        }
+        List<String> ids = page.stream().map(CpNews::getArticleId).toList();
+        Map<String, CpNewsAnalysis> analysisMap = newsAnalysisMapper.selectBatchIds(ids).stream()
+                .collect(Collectors.toMap(CpNewsAnalysis::getNewsId, a -> a));
+        return page.stream()
+                .map(n -> toListItem(n, analysisMap.get(n.getArticleId())))
+                .toList();
+    }
+
+    private NewsListItemDto toListItem(CpNews n, CpNewsAnalysis a) {
         return new NewsListItemDto(n.getArticleId(), n.getSourceId(), n.getSourceName(),
                 n.getTitle(), n.getOriginalUrl(), n.getPublishDate(), n.getPublishTime(),
                 n.getAuthor(), n.getLanguage(), parseCategory(n.getCategory()),
-                n.getSummary(), n.getDuplicateGroupId());
+                n.getSummary(), n.getDuplicateGroupId(),
+                a != null ? a.getRegion() : null,
+                a != null ? a.getDimension() : null,
+                a != null ? a.getImportanceScore() : null);
     }
 
     /** category JSON 文本（["BESS","Policy"]）→ List；空或格式错返回 null */
