@@ -49,7 +49,7 @@ public class FeedServiceImpl implements FeedService {
 
         // 2. 取最新资讯（扩池 100 条，供订阅规则匹配）
         List<NewsListItemDto> allNews = newsQueryService
-                .listTimeline(null, 100, null, null, null, null, null)
+                .listTimeline(null, 100, null, null, null, null, null, null, null, null)
                 .items();
 
         // 3. 取重大变化事件关联的 articleId 集合（按检测时间倒序）

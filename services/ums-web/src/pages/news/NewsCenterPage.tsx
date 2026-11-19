@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Button, Empty, Input } from 'antd';
+import { Button, Empty, Input, Spin } from 'antd';
 import {
   ExportOutlined,
   FileTextOutlined,
@@ -9,27 +9,42 @@ import {
   SearchOutlined,
 } from '@ant-design/icons';
 import {
-  AI_NEWS_DIMENSIONS,
-  AI_NEWS_ITEMS,
-  AI_NEWS_REGIONS,
-  NEWS_THUMB_URL,
-  type AiNewsItem,
-  type Dimension,
-  type Region,
-} from './newsData';
+  DIMENSION_LABELS,
+  REGION_LABELS,
+} from '../../constants/analysis';
+import {
+  fetchNews,
+  fetchNewsDetail,
+  type NewsDetail,
+  type NewsItem,
+} from '../../api/news';
+import { getErrorMessage } from '../../api/client';
 import { EmptyState } from '../../components/EmptyState';
 import { HighlightText } from '../../components/HighlightText';
 
+/** 列表缩略图（生成式配图，与资讯主题一致的通用视觉） */
+const NEWS_THUMB_URL =
+  'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=' +
+  encodeURIComponent(
+    'solar panels and battery energy storage containers, clean energy industry news concept, blue tone, minimal flat illustration',
+  ) +
+  '&image_size=square';
+
+const REGION_OPTIONS = ['全部', ...REGION_LABELS] as const;
+const DIMENSION_OPTIONS = ['全部', ...DIMENSION_LABELS] as const;
+
+const PAGE_SIZE = 20;
+
 /**
- * 资讯中心（设计稿 v2）：不直接展示全量信源原始数据，
- * 资讯内容为 AI 结合采集信源分析提炼生成（newsData 占位，业务方后续调整），
- * 页面统一标注「AI 生成」。筛选 / 搜索为纯客户端过滤。
+ * 资讯中心（设计稿 v2）：真实采集资讯 + AI 分析（服务端筛选）。
+ * 关键词/区域/维度走后端 /api/v1/contents 服务端筛选 + 游标分页加载更多；
+ * 详情含正文与 AI 分析（cp_news_analysis），未加工的资讯显示"AI 分析生成中"。
  */
 export function NewsCenterPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const keyword = searchParams.get('q') ?? '';
-  const region = (searchParams.get('region') ?? '全部') as Region;
-  const dimension = (searchParams.get('dim') ?? '全部') as Dimension;
+  const region = searchParams.get('region') ?? '全部';
+  const dimension = searchParams.get('dim') ?? '全部';
 
   const [keywordInput, setKeywordInput] = useState(keyword);
 
@@ -48,25 +63,96 @@ export function NewsCenterPage() {
     [setSearchParams],
   );
 
-  /** 搜索 + 区域 + 维度客户端过滤（AI 生成数据集） */
-  const filtered = useMemo(() => {
-    const k = keyword.trim().toLowerCase();
-    return AI_NEWS_ITEMS.filter((item) => {
-      if (region !== '全部' && item.region !== region) return false;
-      if (dimension !== '全部' && !item.dimensions.includes(dimension)) return false;
-      if (k) {
-        const haystack = `${item.title} ${item.summary} ${item.sourceName}`.toLowerCase();
-        if (!haystack.includes(k)) return false;
-      }
-      return true;
-    });
+  // 列表：筛选条件变化时重置并拉第一页
+  const [items, setItems] = useState<NewsItem[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    fetchNews({
+      limit: PAGE_SIZE,
+      q: keyword || undefined,
+      region: region !== '全部' ? region : undefined,
+      dimension: dimension !== '全部' ? dimension : undefined,
+    })
+      .then((page) => {
+        if (cancelled) return;
+        setItems(page.items);
+        setCursor(page.nextCursor);
+        setHasMore(page.hasMore);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(getErrorMessage(e));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [keyword, region, dimension]);
 
+  const loadMore = useCallback(() => {
+    if (!cursor || loadingMore) return;
+    setLoadingMore(true);
+    fetchNews({
+      limit: PAGE_SIZE,
+      cursor,
+      q: keyword || undefined,
+      region: region !== '全部' ? region : undefined,
+      dimension: dimension !== '全部' ? dimension : undefined,
+    })
+      .then((page) => {
+        setItems((prev) => [...prev, ...page.items]);
+        setCursor(page.nextCursor);
+        setHasMore(page.hasMore);
+      })
+      .catch((e) => setError(getErrorMessage(e)))
+      .finally(() => setLoadingMore(false));
+  }, [cursor, loadingMore, keyword, region, dimension]);
+
+  // 详情：当前选中项（默认第一条），从详情接口拉正文与 AI 分析
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const currentId = filtered.some((i) => i.articleId === selectedId)
+  const currentId = items.some((i) => i.articleId === selectedId)
     ? selectedId
-    : (filtered[0]?.articleId ?? null);
-  const detail: AiNewsItem | null = filtered.find((i) => i.articleId === currentId) ?? null;
+    : (items[0]?.articleId ?? null);
+  const selectedItem = items.find((i) => i.articleId === currentId) ?? null;
+
+  const [detail, setDetail] = useState<NewsDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+
+  useEffect(() => {
+    if (!currentId) {
+      setDetail(null);
+      return;
+    }
+    let cancelled = false;
+    setDetailLoading(true);
+    setDetail(null);
+    fetchNewsDetail(currentId)
+      .then((d) => {
+        if (!cancelled) setDetail(d);
+      })
+      .catch(() => {
+        if (!cancelled) setDetail(null);
+      })
+      .finally(() => {
+        if (!cancelled) setDetailLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentId]);
+
+  // 详情展示优先取完整详情，未加载完成时回退列表项字段（标题/来源等即时可见）
+  const view: (NewsItem & { analysis?: NewsDetail['analysis'] }) | null =
+    detail ?? selectedItem;
 
   return (
     <>
@@ -92,11 +178,11 @@ export function NewsCenterPage() {
         </Button>
       </div>
 
-      {/* 两行 pill 筛选：区域 / 维度 */}
+      {/* 两行 pill 筛选：区域 / 维度（服务端筛选） */}
       <div className="pill-rows">
         <div className="pill-row">
           <span className="pill-row-label">区域</span>
-          {AI_NEWS_REGIONS.map((r) => (
+          {REGION_OPTIONS.map((r) => (
             <button
               key={r}
               type="button"
@@ -109,7 +195,7 @@ export function NewsCenterPage() {
         </div>
         <div className="pill-row">
           <span className="pill-row-label">维度</span>
-          {AI_NEWS_DIMENSIONS.map((d) => (
+          {DIMENSION_OPTIONS.map((d) => (
             <button
               key={d}
               type="button"
@@ -123,75 +209,108 @@ export function NewsCenterPage() {
       </div>
 
       {/* master-detail：左列表 + 右详情 */}
-      {filtered.length === 0 ? (
+      {error ? (
+        <EmptyState title="资讯加载失败" description={error} />
+      ) : !loading && items.length === 0 ? (
         <EmptyState
           title="没有符合条件的资讯"
-          description="当前搜索 / 筛选条件下没有匹配的 AI 分析资讯，可尝试更换关键词或放宽筛选。"
+          description="当前搜索 / 筛选条件下没有匹配的资讯，可尝试更换关键词或放宽筛选。"
         />
       ) : (
         <div className="news-layout">
-          {/* 左：AI 生成资讯列表（约 40% 宽） */}
+          {/* 左：资讯列表（约 40% 宽，游标分页加载更多） */}
           <div className="news-list-pane" data-testid="news-list">
             <div className="ai-tag" style={{ alignSelf: 'flex-start', marginBottom: 2 }}>
-              <RobotOutlined /> AI 分析生成 · {filtered.length} 条
+              <RobotOutlined /> AI 分析 · 已加载 {items.length} 条
             </div>
-            {filtered.map((item) => (
-              <div
-                key={item.articleId}
-                className={`news-item ${item.articleId === currentId ? 'active' : ''}`}
-                role="button"
-                tabIndex={0}
-                onClick={() => setSelectedId(item.articleId)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setSelectedId(item.articleId);
-                  }
-                }}
-              >
-                <div className="news-item-top">
-                  <img className="news-thumb" src={NEWS_THUMB_URL} alt="" loading="lazy" />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="news-item-title">
-                      <HighlightText text={item.title} keyword={keyword} />
-                    </div>
-                    <div className="news-item-summary">
-                      <HighlightText text={item.summary} keyword={keyword} />
-                    </div>
-                    <div className="news-item-meta">
-                      {item.dimensions.slice(0, 1).map((d) => (
-                        <span key={d} className="meta-tag dim">{d}</span>
-                      ))}
-                      <span className="meta-tag">{item.region}</span>
-                      <span className="meta-tag">{item.sourceName}</span>
-                      <span>{item.publishDate}</span>
+            {loading ? (
+              <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>
+                <Spin />
+              </div>
+            ) : (
+              <>
+                {items.map((item) => (
+                  <div
+                    key={item.articleId}
+                    className={`news-item ${item.articleId === currentId ? 'active' : ''}`}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setSelectedId(item.articleId)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedId(item.articleId);
+                      }
+                    }}
+                  >
+                    <div className="news-item-top">
+                      <img className="news-thumb" src={NEWS_THUMB_URL} alt="" loading="lazy" />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div className="news-item-title">
+                          <HighlightText text={item.title} keyword={keyword} />
+                        </div>
+                        <div className="news-item-summary">
+                          <HighlightText text={item.summary ?? ''} keyword={keyword} />
+                        </div>
+                        <div className="news-item-meta">
+                          {item.dimension && (
+                            <span className="meta-tag dim">{item.dimension}</span>
+                          )}
+                          {item.region && <span className="meta-tag">{item.region}</span>}
+                          {item.sourceName && (
+                            <span className="meta-tag">{item.sourceName}</span>
+                          )}
+                          <span>{item.publishDate ?? ''}</span>
+                        </div>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </div>
-            ))}
+                ))}
+                {hasMore && (
+                  <Button
+                    block
+                    style={{ marginTop: 8 }}
+                    loading={loadingMore}
+                    onClick={loadMore}
+                  >
+                    加载更多
+                  </Button>
+                )}
+              </>
+            )}
           </div>
 
           {/* 右：详情面板（摘要 / AI 分析 / 原文链接） */}
           <div className="news-detail-pane">
-            {!detail ? (
+            {detailLoading && !detail ? (
+              <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>
+                <Spin />
+              </div>
+            ) : !view ? (
               <Empty description="选择左侧资讯查看详情" />
             ) : (
               <>
                 <div className="news-detail-head">
-                  <h2>{detail.title}</h2>
+                  <h2>
+                    <HighlightText text={view.title} keyword={keyword} />
+                  </h2>
                   <div className="news-detail-tags">
-                    {detail.dimensions.map((d) => (
-                      <span key={d} className="meta-tag dim">{d}</span>
-                    ))}
-                    <span className="meta-tag">{detail.region}</span>
+                    {view.dimension && (
+                      <span className="meta-tag dim">{view.dimension}</span>
+                    )}
+                    {view.region && <span className="meta-tag">{view.region}</span>}
+                    {view.analysis?.importanceScore != null && (
+                      <span className="meta-tag">{view.analysis.importanceScore} 分</span>
+                    )}
                     <span className="ai-tag">
                       <RobotOutlined /> AI 生成
                     </span>
                   </div>
                   <div className="news-detail-meta">
-                    来源：{detail.sourceName} · 发布时间：{detail.publishDate} ·
-                    AI 重要性评分：{detail.analysis.importanceScore} 分
+                    来源：{view.sourceName ?? '综合信源'} · 发布时间：
+                    {view.publishDate ?? '未知'}
+                    {view.analysis?.importanceScore != null &&
+                      ` · AI 重要性评分：${view.analysis.importanceScore} 分`}
                   </div>
                 </div>
 
@@ -204,7 +323,7 @@ export function NewsCenterPage() {
                       </span>
                       <h4>摘要</h4>
                     </div>
-                    <p className="nb-text">{detail.summary}</p>
+                    <p className="nb-text">{view.summary ?? '暂无摘要'}</p>
                   </section>
 
                   <section className="news-block nb-ai">
@@ -212,45 +331,64 @@ export function NewsCenterPage() {
                       <span className="nb-icon nb-spark">✦</span>
                       <h4>AI分析</h4>
                     </div>
-                    <div className="nb-item">
-                      <span className="nb-dot" />
-                      <div className="nb-item-body">
-                        <span className="nb-label">核心要点：</span>
-                        {detail.analysis.coreViews.map((v) => (
-                          <div className="nb-text" key={v}>
-                            {v}
+                    {view.analysis ? (
+                      <>
+                        {view.analysis.coreViews?.length ? (
+                          <div className="nb-item">
+                            <span className="nb-dot" />
+                            <div className="nb-item-body">
+                              <span className="nb-label">核心要点：</span>
+                              {view.analysis.coreViews.map((v) => (
+                                <div className="nb-text" key={v}>
+                                  {v}
+                                </div>
+                              ))}
+                            </div>
                           </div>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="nb-item">
-                      <span className="nb-dot" />
-                      <div className="nb-item-body">
-                        <span className="nb-label">影响评估：</span>
-                        <span className="nb-text">{detail.analysis.impact}</span>
-                      </div>
-                    </div>
-                    <div className="nb-item">
-                      <span className="nb-dot" />
-                      <div className="nb-item-body">
-                        <span className="nb-label">相关机会：</span>
-                        <span className="nb-text">{detail.analysis.opportunity}</span>
-                      </div>
-                    </div>
+                        ) : null}
+                        {view.analysis.impact && (
+                          <div className="nb-item">
+                            <span className="nb-dot" />
+                            <div className="nb-item-body">
+                              <span className="nb-label">影响评估：</span>
+                              <span className="nb-text">{view.analysis.impact}</span>
+                            </div>
+                          </div>
+                        )}
+                        {view.analysis.opportunity && (
+                          <div className="nb-item">
+                            <span className="nb-dot" />
+                            <div className="nb-item-body">
+                              <span className="nb-label">相关机会：</span>
+                              <span className="nb-text">{view.analysis.opportunity}</span>
+                            </div>
+                          </div>
+                        )}
+                        {!view.analysis.coreViews?.length &&
+                          !view.analysis.impact &&
+                          !view.analysis.opportunity && (
+                            <p className="nb-text">AI 分析内容生成中，敬请期待。</p>
+                          )}
+                      </>
+                    ) : (
+                      <p className="nb-text">该资讯尚未完成 AI 分析，稍后刷新即可查看。</p>
+                    )}
                   </section>
 
-                  <section className="news-block nb-link">
-                    <div className="news-block-head">
-                      <span className="nb-icon nb-icon-blue">
-                        <LinkOutlined />
-                      </span>
-                      <h4>原文链接</h4>
-                    </div>
-                    <a className="nb-link" href={detail.originalUrl} target="_blank" rel="noopener">
-                      {detail.title}
-                      <ExportOutlined />
-                    </a>
-                  </section>
+                  {view.originalUrl && (
+                    <section className="news-block nb-link">
+                      <div className="news-block-head">
+                        <span className="nb-icon nb-icon-blue">
+                          <LinkOutlined />
+                        </span>
+                        <h4>原文链接</h4>
+                      </div>
+                      <a className="nb-link" href={view.originalUrl} target="_blank" rel="noopener">
+                        {view.title}
+                        <ExportOutlined />
+                      </a>
+                    </section>
+                  )}
                 </div>
               </>
             )}

@@ -31,6 +31,7 @@ public class NewsQueryController {
     /**
      * 资讯时间线（游标分页）。
      * 示例：GET /api/news?limit=5&sourceId=CN-01&category=BESS
+     * 资讯中心筛选：region/dimension 为 AI 分析字段，q 匹配标题/AI 摘要。
      * 契约收口：GET /api/v1/contents 等价同方法。
      */
     @GetMapping(path = { "/api/news", "/api/v1/contents" })
@@ -41,10 +42,13 @@ public class NewsQueryController {
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String language,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo) {
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
+            @RequestParam(required = false) String region,
+            @RequestParam(required = false) String dimension,
+            @RequestParam(required = false) String q) {
         try {
             return newsQueryService.listTimeline(cursor, limit, sourceId, category,
-                    language, dateFrom, dateTo);
+                    language, dateFrom, dateTo, region, dimension, q);
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }

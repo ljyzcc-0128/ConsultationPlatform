@@ -1,0 +1,82 @@
+import { api } from './client';
+
+/** AI 分析字段（cp_news_analysis v2，未加工的资讯为 null） */
+export interface NewsAnalysis {
+  region: string | null;
+  dimension: string | null;
+  coreViews: string[] | null;
+  impact: string | null;
+  opportunity: string | null;
+  importanceScore: number | null;
+}
+
+/** 资讯列表项（窄表，不含正文；region/dimension/importanceScore 为 AI 字段） */
+export interface NewsItem {
+  articleId: string;
+  sourceId: string;
+  sourceName: string | null;
+  title: string;
+  originalUrl: string | null;
+  publishDate: string | null;
+  publishTime: string | null;
+  author: string | null;
+  language: string | null;
+  category: string[] | null;
+  summary: string | null;
+  duplicateGroupId: string | null;
+  region: string | null;
+  dimension: string | null;
+  importanceScore: number | null;
+}
+
+/** 资讯详情：列表项全部字段 + 正文 + AI 分析 */
+export interface NewsDetail extends NewsItem {
+  body: string | null;
+  analysis: NewsAnalysis | null;
+}
+
+/** 游标分页响应（无总数，用 hasMore 判断） */
+export interface NewsPage {
+  items: NewsItem[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+export interface NewsQuery {
+  limit?: number;
+  cursor?: string;
+  q?: string;
+  region?: string;
+  dimension?: string;
+}
+
+/** 资讯时间线（服务端筛选：关键词 / 区域 / 维度 + 游标分页） */
+export function fetchNews(params: NewsQuery): Promise<NewsPage> {
+  const search = new URLSearchParams();
+  if (params.limit) search.set('limit', String(params.limit));
+  if (params.cursor) search.set('cursor', params.cursor);
+  if (params.q) search.set('q', params.q);
+  if (params.region) search.set('region', params.region);
+  if (params.dimension) search.set('dimension', params.dimension);
+  const qs = search.toString();
+  return api.get(`/v1/contents${qs ? `?${qs}` : ''}`);
+}
+
+/** 资讯详情（含正文与 AI 分析）；不存在返回 null */
+export async function fetchNewsDetail(articleId: string): Promise<NewsDetail | null> {
+  try {
+    return await api.get(`/v1/contents/${encodeURIComponent(articleId)}`);
+  } catch (e) {
+    if (isNotFound(e)) return null;
+    throw e;
+  }
+}
+
+function isNotFound(e: unknown): boolean {
+  return (
+    typeof e === 'object' &&
+    e !== null &&
+    'response' in e &&
+    (e as { response?: { status?: number } }).response?.status === 404
+  );
+}

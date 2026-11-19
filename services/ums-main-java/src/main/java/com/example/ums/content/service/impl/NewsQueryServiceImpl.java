@@ -37,7 +37,8 @@ public class NewsQueryServiceImpl implements NewsQueryService {
 
     @Override
     public NewsPageDto listTimeline(String cursor, int limit, String sourceId, String category,
-            String language, LocalDate dateFrom, LocalDate dateTo) {
+            String language, LocalDate dateFrom, LocalDate dateTo,
+            String region, String dimension, String q) {
         int pageSize = normalizeLimit(limit);
         LambdaQueryWrapper<CpNews> wrapper = new LambdaQueryWrapper<CpNews>()
                 .orderByDesc(CpNews::getPublishDate) // NULL 默认排 DESC 末尾（无发布日期数据）
@@ -64,18 +65,44 @@ public class NewsQueryServiceImpl implements NewsQueryService {
         if (dateTo != null) {
             wrapper.le(CpNews::getPublishDate, dateTo);
         }
+        if (region != null && !region.isBlank()) {
+            // AI 分析字段在 cp_news_analysis（1:1），EXISTS 过滤避免 join 放大
+            wrapper.apply("EXISTS (SELECT 1 FROM cp_news_analysis a "
+                    + "WHERE a.news_id = article_id AND a.region = {0})", region.trim());
+        }
+        if (dimension != null && !dimension.isBlank()) {
+            wrapper.apply("EXISTS (SELECT 1 FROM cp_news_analysis a "
+                    + "WHERE a.news_id = article_id AND a.dimension = {0})", dimension.trim());
+        }
+        if (q != null && !q.isBlank()) {
+            String kw = q.trim();
+            wrapper.and(w -> w.like(CpNews::getTitle, kw).or().like(CpNews::getSummary, kw));
+        }
 
         // limit+1 探测是否还有下一页
         List<CpNews> rows = newsMapper.selectList(wrapper.last("LIMIT " + (pageSize + 1)));
         boolean hasMore = rows.size() > pageSize;
         List<CpNews> page = hasMore ? rows.subList(0, pageSize) : rows;
 
-        List<NewsListItemDto> items = page.stream().map(this::toListItem).toList();
+        List<NewsListItemDto> items = enrichWithAnalysis(page);
         String nextCursor = hasMore && !page.isEmpty()
                 ? CursorCodec.encode(page.get(page.size() - 1).getPublishDate(),
                         page.get(page.size() - 1).getArticleId())
                 : null;
         return new NewsPageDto(items, nextCursor, hasMore);
+    }
+
+    /** 批量取本页 AI 分析行，填充 region/dimension/importanceScore（无分析行为 null，1 次批量查询） */
+    private List<NewsListItemDto> enrichWithAnalysis(List<CpNews> page) {
+        if (page.isEmpty()) {
+            return List.of();
+        }
+        List<String> ids = page.stream().map(CpNews::getArticleId).toList();
+        Map<String, CpNewsAnalysis> analysisMap = newsAnalysisMapper.selectBatchIds(ids).stream()
+                .collect(Collectors.toMap(CpNewsAnalysis::getNewsId, a -> a));
+        return page.stream()
+                .map(n -> toListItem(n, analysisMap.get(n.getArticleId())))
+                .toList();
     }
 
     @Override
@@ -85,7 +112,7 @@ public class NewsQueryServiceImpl implements NewsQueryService {
                         m -> (String) m.get("sourceId"),
                         m -> ((Number) m.get("cnt")).longValue()));
         return newsMapper.selectLatestPerSource().stream()
-                .map(n -> new SourceLatestDto(toListItem(n), counts.getOrDefault(n.getSourceId(), 0L)))
+                .map(n -> new SourceLatestDto(toListItem(n, null), counts.getOrDefault(n.getSourceId(), 0L)))
                 .toList();
     }
 
@@ -97,7 +124,7 @@ public class NewsQueryServiceImpl implements NewsQueryService {
         }
         CpNewsContent content = newsContentMapper.selectById(articleId);
         CpNewsAnalysis analysis = newsAnalysisMapper.selectById(articleId);
-        NewsListItemDto base = toListItem(news);
+        NewsListItemDto base = toListItem(news, analysis);
         NewsDetailDto.AnalysisDto analysisDto = analysis != null
                 ? new NewsDetailDto.AnalysisDto(analysis.getRegion(), analysis.getDimension(),
                         parseCategory(analysis.getCoreViews()), analysis.getImpact(),
@@ -110,11 +137,14 @@ public class NewsQueryServiceImpl implements NewsQueryService {
                 content != null ? content.getBody() : null, analysisDto);
     }
 
-    private NewsListItemDto toListItem(CpNews n) {
+    private NewsListItemDto toListItem(CpNews n, CpNewsAnalysis a) {
         return new NewsListItemDto(n.getArticleId(), n.getSourceId(), n.getSourceName(),
                 n.getTitle(), n.getOriginalUrl(), n.getPublishDate(), n.getPublishTime(),
                 n.getAuthor(), n.getLanguage(), parseCategory(n.getCategory()),
-                n.getSummary(), n.getDuplicateGroupId());
+                n.getSummary(), n.getDuplicateGroupId(),
+                a != null ? a.getRegion() : null,
+                a != null ? a.getDimension() : null,
+                a != null ? a.getImportanceScore() : null);
     }
 
     /** JSON 字符串数组文本（如 ["BESS","Policy"]）→ List；用于 category 与 analysis.coreViews，空或格式错返回 null */
