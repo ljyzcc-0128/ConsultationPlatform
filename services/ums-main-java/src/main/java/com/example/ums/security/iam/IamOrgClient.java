@@ -96,14 +96,17 @@ public class IamOrgClient {
                 .body(JsonNode.class);
     }
 
-    /** 网关 JWT：IAM 分配凭据 HS256 签发，5 分钟有效（与 SsoService 同款方案） */
+    /**
+     * 网关 JWT：IAM 分配凭据 HS256 签发，5 分钟有效（与 SsoService#generateGatewayJwt
+     * 完全同款：iss + iat + nbf + exp，不带 sub）。
+     */
     private String gatewayJwt() {
         SecretKey key = Keys.hmacShaKeyFor(props.getGatewaySecret().getBytes(StandardCharsets.UTF_8));
         Instant now = Instant.now();
         return Jwts.builder()
-                .subject(props.getGatewayUsername())
                 .issuer(props.getGatewayUsername())
                 .issuedAt(Date.from(now))
+                .notBefore(Date.from(now.minus(5, ChronoUnit.MINUTES)))
                 .expiration(Date.from(now.plus(5, ChronoUnit.MINUTES)))
                 .signWith(key)
                 .compact();

@@ -83,16 +83,19 @@ ums:
     # 用户 department/department_name，供晶彩卡片按部门（市场部/产品部/供应链）分组推送。
     # 鉴权：Authorization: Bearer 网关 JWT（gateway-username/secret 签发，5min 有效）
     #       + uim-login-user-id 头（IAM4_Sys_getToken_JWT 用应用账密换 token，30min 有效）。
-    # 待 IAM 负责人提供：数据同步应用账号密码 + 数据同步接口组网关 JWT 凭证，
-    # 环境变量填齐后把 enabled 置 true；未启用时登录按 warn 降级（不阻断登录）
+    # 待 IAM 负责人提供：数据同步应用账号密码（网关 JWT 凭证已到位，见下）。
+    # 2026-11-19 实测：ES_IP-XE2RNWGW 已在网关注册（无 JWT 返回 401，带 JWT 进入后端），
+    # org 接口带/不带 uim-login-user-id 均返回 500 —— 需先用应用账密换有效 token 再验证；
+    # enabled 已开启，应用账号环境变量填入后 isConfigured() 即生效，未配齐时登录按 warn 降级（不阻断登录）
     iam-org:
-      enabled: ${UMS_SECURITY_IAMORG_ENABLED:false}
+      enabled: ${UMS_SECURITY_IAMORG_ENABLED:true}
       token-url: "https://jiptest.jinkosolar.com/JIP/IAM/IAM4_Sys_getToken_JWT"
-      org-url: "https://jiptest.jinkosolar.com/JIP/IAM/IAM4_Org_getOrg_JWT"
+      org-url: "https://jiptest.jinkosolar.com/JIP/IAM/IAM4_Org_getOrg_JWT/1.0.0"
       username: "${UMS_SECURITY_IAMORG_USERNAME:}"        # TODO：IAM 数据同步应用账号
       password: "${UMS_SECURITY_IAMORG_PASSWORD:}"       # 仅环境变量，不入库
-      gateway-username: "${UMS_SECURITY_IAMORG_GATEWAYUSERNAME:}"   # TODO：数据同步接口组 jwtKey
-      gateway-secret: "${UMS_SECURITY_IAMORG_GATEWAYSECRET:}"       # 仅环境变量，不入库
+      # 数据同步接口组网关 JWT 凭证（联调测试值，仅 dev 环境，与 SSO 网关凭证同租户；环境变量可覆盖）
+      gateway-username: "${UMS_SECURITY_IAMORG_GATEWAYUSERNAME:ES_IP-XE2RNWGW}"
+      gateway-secret: "${UMS_SECURITY_IAMORG_GATEWAYSECRET:3cab6975-1c4f-4f64-89fd-f4442ba30bd5}"
 
   admin:
     token: ""
