@@ -20,5 +20,7 @@ public record DimensionDetailDto(
         /** 近 12 月月度趋势 */
         List<TrendPointDto> monthly,
         /** 该维度 Top 高重要性资讯（默认 10 条） */
-        List<TopNewsDto> topNews) {
+        List<TopNewsDto> topNews,
+        /** 最新发布日 AI 综述（null=未生成/失败/当日无新闻，前端回退静态文案；查询路径不触发 LLM） */
+        DailyBriefDto dailyBrief) {
 }

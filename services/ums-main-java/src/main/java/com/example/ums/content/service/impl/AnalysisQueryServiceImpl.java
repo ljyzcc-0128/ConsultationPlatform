@@ -5,6 +5,7 @@ import com.example.ums.content.dto.DimensionDetailDto;
 import com.example.ums.content.dto.TopNewsDto;
 import com.example.ums.content.dto.TrendPointDto;
 import com.example.ums.content.service.AnalysisQueryService;
+import com.example.ums.content.service.DimensionDailyBriefService;
 import com.example.ums.processing.mapper.NewsAnalysisMapper;
 import org.springframework.stereotype.Service;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,7 @@ public class AnalysisQueryServiceImpl implements AnalysisQueryService {
     private static final int DIMENSION_TOP_N = 10;
 
     private final NewsAnalysisMapper newsAnalysisMapper;
+    private final DimensionDailyBriefService dimensionDailyBriefService;
 
     @Override
     public AnalysisOverviewDto overview() {
@@ -64,7 +66,9 @@ public class AnalysisQueryServiceImpl implements AnalysisQueryService {
                 toDouble(agg.get("avgScore")),
                 toCountMap(newsAnalysisMapper.selectRegionCounts(dimension)),
                 toTrend(newsAnalysisMapper.selectMonthlyTrend(trendSince(), dimension)),
-                toTopNews(newsAnalysisMapper.selectTopNews(dimension, DIMENSION_TOP_N)));
+                toTopNews(newsAnalysisMapper.selectTopNews(dimension, DIMENSION_TOP_N)),
+                // 最新发布日 AI 综述（只读 DB；未生成/失败时为 null，前端回退静态文案）
+                dimensionDailyBriefService.getBrief(dimension));
     }
 
     private LocalDate trendSince() {

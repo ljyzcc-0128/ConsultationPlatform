@@ -221,7 +221,10 @@ function HomeTab({ palette }: { palette: ChartPalette }) {
                 <div className="focus-box">
                   <b>重点关注</b>
                   <ul className="focus-list">
-                    {content.focus.map((item) => (
+                    {(detail?.dailyBrief?.focusItems?.length
+                      ? detail.dailyBrief.focusItems
+                      : content.focus
+                    ).map((item) => (
                       <li
                         key={item}
                         role="button"
@@ -318,11 +321,59 @@ function DimensionTab({ dimKey, palette }: { dimKey: string; palette: ChartPalet
         </div>
       </div>
 
-      {/* 维度导语（AI 生成文案） */}
-      {content && (
+      {/* 维度概览（当日有 AI 综述用动态导语 + 洞察，否则回退静态文案） */}
+      {(detail.dailyBrief || content) && (
         <div className="dim-section">
-          <h3>维度概览</h3>
-          <p>{content.overview}</p>
+          <h3 className="dim-brief-head">
+            维度概览
+            {detail.dailyBrief ? (
+              <>
+                <span className="dim-brief-date">{detail.dailyBrief.date} AI 综述</span>
+                <AiTag />
+              </>
+            ) : null}
+          </h3>
+          <p>{detail.dailyBrief ? detail.dailyBrief.summary : content?.overview}</p>
+          {detail.dailyBrief?.keyInsights?.length ? (
+            <ul className="dim-insights">
+              {detail.dailyBrief.keyInsights.map((insight) => (
+                <li key={insight}>{insight}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      )}
+
+      {/* 重点关注（AI 综述优先，点击联动资讯中心搜索） */}
+      {(detail.dailyBrief?.focusItems?.length || content) && (
+        <div className="dim-section">
+          <h3 className="dim-brief-head">
+            重点关注
+            {detail.dailyBrief?.focusItems?.length ? <AiTag /> : null}
+          </h3>
+          <div className="dim-focus-box">
+            <ul className="focus-list">
+              {(detail.dailyBrief?.focusItems?.length
+                ? detail.dailyBrief.focusItems
+                : content?.focus ?? []
+              ).map((item) => (
+                <li
+                  key={item}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => goNews({ dim: label, q: item })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      goNews({ dim: label, q: item });
+                    }
+                  }}
+                >
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       )}
 

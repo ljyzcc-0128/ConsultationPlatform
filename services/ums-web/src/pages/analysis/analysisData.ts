@@ -1,6 +1,8 @@
 /**
- * 分析中心维度导语文案（AI 生成占位，业务方后续调整）。
- * 统计数字与图表均来自后端 /api/v1/analysis/* 实时聚合，不再此处静态占位。
+ * 分析中心维度文案（**静态兜底**）。
+ * 每日 AI 综述（后端 cp_analysis_daily 定时生成，GET dimension/* 返回 dailyBrief）
+ * 未生成 / 生成失败 / 当日无新闻时，前端用这里的 overview / focus 兜底展示；
+ * 统计数字与图表均来自后端 /api/v1/analysis/* 实时聚合。
  */
 
 export interface DimensionContent {
@@ -8,8 +10,9 @@ export interface DimensionContent {
   title: string;
   /** 首页概览卡片的一句话描述 */
   description: string;
-  /** 首页概览卡片"重点关注"要点 */
+  /** 首页概览卡片"重点关注"要点（无 AI 综述时兜底） */
   focus: string[];
+  /** 维度导语（无 AI 综述时兜底） */
   overview: string;
 }
 

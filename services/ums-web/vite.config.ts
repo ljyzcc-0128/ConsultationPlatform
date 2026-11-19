@@ -11,6 +11,11 @@ export default defineConfig({
                 target: 'http://localhost:8080',
                 changeOrigin: true,
             },
+            // mock 登录探测后端健康状态用（src/mocks/handlers.ts backendUp）
+            '/actuator': {
+                target: 'http://localhost:8080',
+                changeOrigin: true,
+            },
         },
     },
     build: {

@@ -31,6 +31,17 @@ export interface AnalysisOverview {
   topNews: TopNewsItem[];
 }
 
+/** 维度当日 AI 综述（每日定时任务生成，null=未生成/失败/当日无新闻 → 前端回退静态文案） */
+export interface DailyBrief {
+  date: string;
+  summary: string;
+  keyInsights: string[];
+  focusItems: string[];
+  newsCount: number;
+  generatedAt: string | null;
+  aiModel: string | null;
+}
+
 /** 单维度看板统计（GET /api/v1/analysis/dimension/{dimension}） */
 export interface DimensionDetail {
   dimension: string;
@@ -41,6 +52,7 @@ export interface DimensionDetail {
   regionCounts: Record<string, number>;
   monthly: TrendPoint[];
   topNews: TopNewsItem[];
+  dailyBrief: DailyBrief | null;
 }
 
 export function fetchAnalysisOverview(): Promise<AnalysisOverview> {

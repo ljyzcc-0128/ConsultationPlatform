@@ -61,6 +61,21 @@ const DIMENSION_DETAIL: DimensionDetail = {
       importanceScore: 92,
     },
   ],
+  dailyBrief: null,
+};
+
+/** 含当日 AI 综述的维度详情（动态导语 / 洞察 / 关注项优先于静态兜底文案） */
+const DIMENSION_DETAIL_WITH_BRIEF: DimensionDetail = {
+  ...DIMENSION_DETAIL,
+  dailyBrief: {
+    date: '2026-11-10',
+    summary: 'AI 当日综述：欧盟法规落地，合规窗口期明确。',
+    keyInsights: ['ITC 本土制造条款趋严', '欧洲容量市场改革加速'],
+    focusItems: ['欧盟储能法规', 'ITC 本土制造'],
+    newsCount: 4,
+    generatedAt: '2026-11-10T02:30:00',
+    aiModel: 'glm-4-flash',
+  },
 };
 
 function renderAt(path: string) {
@@ -159,6 +174,19 @@ describe('维度子页（统计 + Top 资讯）', () => {
     expect(screen.getByText('4')).toBeInTheDocument();
     expect(screen.getByText('维度概览')).toBeInTheDocument();
     expect(screen.getByText('欧盟发布新版储能法规')).toBeInTheDocument();
+  });
+
+  it('有 AI 综述时展示动态导语/洞察/重点关注，点击关注项跳转搜索', async () => {
+    vi.mocked(fetchDimensionDetail).mockResolvedValue(DIMENSION_DETAIL_WITH_BRIEF);
+    renderAt('/analysis/policy');
+
+    expect(await screen.findByText('2026-11-10 AI 综述')).toBeInTheDocument();
+    expect(screen.getByText('AI 当日综述：欧盟法规落地，合规窗口期明确。')).toBeInTheDocument();
+    expect(screen.getByText('ITC 本土制造条款趋严')).toBeInTheDocument();
+    expect(screen.getByText('欧盟储能法规')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByText('欧盟储能法规'));
+    await waitFor(() => expect(screen.getByText('NEWS_PAGE')).toBeInTheDocument());
   });
 
   it('点击 Top 资讯条目跳转资讯中心并携带维度筛选', async () => {
