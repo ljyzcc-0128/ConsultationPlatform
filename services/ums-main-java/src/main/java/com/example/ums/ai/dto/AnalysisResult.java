@@ -1,23 +1,23 @@
 package com.example.ums.ai.dto;
 
+import java.util.List;
+
 /**
- * AI 政策与影响分析结果（cp_news_analysis 回填数据源）。
+ * AI 分析结果 v2（cp_news_analysis 回填数据源，资讯中心形态）。
  * JSON 解析容错：字段缺失即为 null，由调用方按可空处理。
  *
- * @param policyStatus     政策状态（DRAFT/PUBLISHED/IN_FORCE/AMENDED/NON_POLICY，非政策类为 NON_POLICY）
- * @param policyName       政策/文件名称（非政策类为 null）
- * @param issuingAuthority 发布机构 JSON 数组文本（如 ["国家能源局"]），无发布机构时调用方写 '[]'，字段本身可为 null
- * @param effectiveDate    生效日期（yyyy-MM-dd，原文未明确为 null）
- * @param bessRelevance    与储能行业相关性（HIGH/MEDIUM/LOW）
- * @param jinkoEssRelevance 与晶科储能业务相关性（HIGH/MEDIUM/LOW）
- * @param importanceScore  重要性 1-10
+ * @param region          区域（中东/拉美/北美/欧洲/中国/亚太，单选）
+ * @param dimension       分析维度（政策与合规/市场规模与趋势/行业与竞品/项目与机会，单选）
+ * @param coreViews       核心观点要点（2-4 条）
+ * @param impact          影响判断
+ * @param opportunity     潜在机会
+ * @param importanceScore AI 重要性评分 0-100
  */
 public record AnalysisResult(
-        String policyStatus,
-        String policyName,
-        String issuingAuthority,
-        String effectiveDate,
-        String bessRelevance,
-        String jinkoEssRelevance,
+        String region,
+        String dimension,
+        List<String> coreViews,
+        String impact,
+        String opportunity,
         Integer importanceScore) {
 }

@@ -1,0 +1,49 @@
+# INT-15 AEMO（澳大利亚能源市场运营商，重要出版物与市场报告）
+# 勘察结论（2026-11-17）：
+# 1) aemo.com.au 全域名对当前网络出口一律 403（httpx / curl / Playwright / 各 UA 均被拒，
+#    属 IP 级访问策略而非 TLS 指纹），非对抗原则下无直连通道。
+# 2) 参照 INT-10 Ember 的存档方案走 Wayback Machine 镜像：entry_url 用 20991231 前缀
+#    使 Wayback 永远解析到最新快照，静态 HTML 无需 js_render。
+# 3) 遗留风险（与 INT-10 同）：列表新鲜度取决于 Internet Archive 快照频率；
+#    个别详情未存档时该条正文缺失；详情链接为 Wayback 重写后的绝对地址
+#    （/web/<ts>/https://www.aemo.com.au/...），normalize_url 直接可用。
+# 4) 联调状态：本网络 web.archive.org 通道被墙（TCP 超时）无法冒烟验证，
+#    以下选择器按 AEMO 通用文档列表结构预置，属初始占位——海外出口/代理可用后
+#    首次冒烟必须按真实结构修订，修订前 DB 侧 crawl_enabled=0 不参与调度。
+source_code: INT-15
+source_name: AEMO
+fetch_method: WEB
+entry_url: 'https://web.archive.org/web/20991231/https://www.aemo.com.au/library/major-publications'
+language: en
+pagination: false
+max_pages: 1
+max_items: 30
+request_interval_sec: 8
+request_timeout_sec: 60
+
+# 初始占位选择器（未联调，冒烟后修订）：AEMO 文档列表常见两种结构——
+# /-/media/ 文档直链卡片与 Drupal/views 渲染的 div.views-row 行
+list_item_selector: 'a[href*="/-/media/"], div.views-row'
+detail_link_selector: '::attr(href)'
+title_selector: '::text'
+exclude_link_patterns:
+  - '/library/$'
+  - 'privacy'
+  - 'terms'
+
+title_selectors:
+  - 'h1 ::text'
+  - 'h1::text'
+  - 'meta[property="og:title"]::attr(content)'
+  - 'title::text'
+body_selectors:
+  - 'div.field--name-body ::text'
+  - 'article ::text'
+date_selectors:
+  - 'time::attr(datetime)'
+  - 'meta[property="article:published_time"]::attr(content)'
+author_selectors:
+  - 'meta[name="author"]::attr(content)'
+
+headers:
+  User-Agent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'

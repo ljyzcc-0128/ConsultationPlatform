@@ -58,10 +58,12 @@ ums:
   xxl-job:
     # 执行器注册地址：本机多网卡（VPN utun）时自动探测地址对本地调度中心不可达，固定回环
     ip: 127.0.0.1
+    # 旧 Java 实例（8080 端口进程）仍占用默认 9999，本地联调改用 9998
+    port: 9998
     # 执行器日志目录：macOS 无法在只读根目录创建 /data/applogs，落到用户目录
     log-path: ${user.home}/logs/ums-xxl-job
     enabled: true
-    admin-addresses: http://127.0.0.1:8081/xxl-job-admin
+    admin-addresses: http://127.0.0.1:8088/xxl-job-admin
     access-token: default_token
 
 logging:

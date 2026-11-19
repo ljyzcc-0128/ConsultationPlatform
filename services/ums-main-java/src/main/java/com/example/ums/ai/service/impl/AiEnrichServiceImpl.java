@@ -22,7 +22,6 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Service;
 import lombok.RequiredArgsConstructor;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -77,9 +76,9 @@ public class AiEnrichServiceImpl implements AiEnrichService {
         boolean needSummary = news.getSummary() == null || news.getSummary().isBlank();
         boolean needCategory = news.getCategory() == null || news.getCategory().isBlank();
         CpNewsAnalysis existingAnalysis = newsAnalysisMapper.selectById(articleId);
-        // 分析行存在但缺发布机构 → 补分析（ issuing_authority 为空视为早期版本未产出）
+        // 分析行存在但缺区域 → 补分析（region 为空视为旧版本未产出，回填幂等判据）
         boolean needAnalysis = existingAnalysis == null
-                || existingAnalysis.getIssuingAuthority() == null;
+                || existingAnalysis.getRegion() == null;
         if (!needSummary && !needCategory && !needAnalysis) {
             log.info("AI 加工字段已齐全，跳过 articleId={}", articleId);
             return;
@@ -134,7 +133,7 @@ public class AiEnrichServiceImpl implements AiEnrichService {
             newsMapper.updateById(update);
         }
 
-        // 4. 政策与影响分析（写 cp_news_analysis，失败降级不阻断）
+        // 4. AI 分析（写 cp_news_analysis，v2 结构：region/dimension/coreViews/impact/opportunity，失败降级不阻断）
         boolean analysisOk = false;
         if (needAnalysis) {
             long t2 = System.currentTimeMillis();
@@ -143,15 +142,13 @@ public class AiEnrichServiceImpl implements AiEnrichService {
                 boolean isUpdate = existingAnalysis != null;
                 CpNewsAnalysis row = isUpdate ? existingAnalysis : new CpNewsAnalysis();
                 row.setNewsId(articleId);
-                row.setPolicyStatus(analysis.policyStatus());
-                row.setPolicyName(analysis.policyName());
-                // 非政策/未提及发布机构写 '[]' 而非 NULL：NULL 表示"尚未分析"，'[]' 表示"已分析但无发布机构"（回填幂等判据）
-                row.setIssuingAuthority(analysis.issuingAuthority() != null ? analysis.issuingAuthority() : "[]");
-                if (analysis.effectiveDate() != null && analysis.effectiveDate().matches("\\d{4}-\\d{2}-\\d{2}")) {
-                    row.setEffectiveDate(LocalDate.parse(analysis.effectiveDate()));
-                }
-                row.setBessRelevance(analysis.bessRelevance());
-                row.setJinkoEssRelevance(analysis.jinkoEssRelevance());
+                row.setRegion(analysis.region());
+                row.setDimension(analysis.dimension());
+                // 核心观点写 '[]' 而非 NULL：NULL 表示"尚未分析"，'[]' 表示"已分析但无要点"（回填幂等判据）
+                row.setCoreViews(analysis.coreViews() != null
+                        ? toJson(analysis.coreViews()) : "[]");
+                row.setImpact(analysis.impact());
+                row.setOpportunity(analysis.opportunity());
                 row.setImportanceScore(analysis.importanceScore());
                 row.setAiModel(aiService.modelName());
                 LocalDateTime now = LocalDateTime.now();
@@ -168,7 +165,7 @@ public class AiEnrichServiceImpl implements AiEnrichService {
             } catch (Exception e) {
                 record(articleId, "analyze", "FAILED",
                         (int) (System.currentTimeMillis() - t2), inputDigest, e.getMessage());
-                log.warn("政策分析失败，降级继续 articleId={}", articleId, e);
+                log.warn("AI 分析失败，降级继续 articleId={}", articleId, e);
             }
         }
 
@@ -189,19 +186,18 @@ public class AiEnrichServiceImpl implements AiEnrichService {
     }
 
     /**
-     * 政策与影响分析：JSON 结构化输出，解析容错（截取首个 { 到末个 } 之间的内容）。
+     * AI 分析 v2：区域×维度结构化输出，JSON 解析容错（截取首个 { 到末个 } 之间的内容）。
      */
     private AnalysisResult analyze(String input) throws Exception {
         String systemPrompt = """
                 你是储能行业资讯分析助手。基于文章标题与正文输出 JSON 分析结果，只输出 JSON，不要解释。
                 字段定义：
-                - policyStatus: 政策状态，枚举 DRAFT(征求意见/草案) / PUBLISHED(已发布) / IN_FORCE(已生效) / AMENDED(修订) / NON_POLICY(非政策类资讯)
-                - policyName: 政策或文件全称，非政策类或原文未提及时为 null
-                - issuingAuthority: 发布机构全称数组（如 ["国家能源局","国家发改委"]），非政策类或原文未明确提及为 null，禁止推断
-                - effectiveDate: 生效日期 yyyy-MM-dd，原文未明确提及为 null，禁止推断
-                - bessRelevance: 与储能(BESS)行业相关性 HIGH / MEDIUM / LOW
-                - jinkoEssRelevance: 与晶科能源储能业务(Jinko ESS)相关性 HIGH / MEDIUM / LOW
-                - importanceScore: 行业重要性 1-10 整数
+                - region: 资讯主要涉及区域，枚举单选：中东 / 拉美 / 北美 / 欧洲 / 中国 / 亚太；全球性或多区域内容选影响最大区域
+                - dimension: 分析维度，枚举单选：政策与合规 / 市场规模与趋势 / 行业与竞品 / 项目与机会
+                - coreViews: 核心观点数组，2-4 条，每条一句话提炼关键事实或判断，基于原文，禁止臆造
+                - impact: 影响判断，一段话说明该资讯对储能行业格局的影响，未涉及则为 null
+                - opportunity: 潜在机会，一段话说明可关注的市场或业务机会点，未涉及则为 null
+                - importanceScore: AI 重要性评分，0-100 整数。评分标准：90-100 行业重大变化（重大政策/巨额投资/龙头重大动作）；70-89 重要（明确市场信号/较大项目）；40-69 一般关注（常规项目/区域性动态）；0-39 常规资讯
                 """;
         String raw = aiService.complete(systemPrompt, truncateForAnalyze(input));
         int start = raw.indexOf('{');
@@ -212,29 +208,27 @@ public class AiEnrichServiceImpl implements AiEnrichService {
         JsonNode node = objectMapper.readTree(raw.substring(start, end + 1));
         Integer score = node.path("importanceScore").isNumber()
                 ? node.path("importanceScore").asInt() : null;
-        String effective = node.path("effectiveDate").isTextual() ? node.path("effectiveDate").asText() : null;
-        String authority = null;
-        JsonNode authNode = node.path("issuingAuthority");
-        if (authNode.isArray() && authNode.size() > 0) {
+        List<String> coreViews = null;
+        JsonNode viewsNode = node.path("coreViews");
+        if (viewsNode.isArray() && viewsNode.size() > 0) {
             List<String> list = new ArrayList<>();
-            authNode.forEach(n -> {
+            viewsNode.forEach(n -> {
                 String s = n.isTextual() ? n.asText().trim() : null;
                 if (s != null && !s.isBlank() && !"null".equalsIgnoreCase(s)) {
                     list.add(s);
                 }
             });
             if (!list.isEmpty()) {
-                authority = objectMapper.writeValueAsString(list);
+                coreViews = list;
             }
         }
         return new AnalysisResult(
-                textOrNull(node, "policyStatus"),
-                textOrNull(node, "policyName"),
-                authority,
-                effective,
-                textOrNull(node, "bessRelevance"),
-                textOrNull(node, "jinkoEssRelevance"),
-                score == null || score < 1 || score > 10 ? null : score);
+                textOrNull(node, "region"),
+                textOrNull(node, "dimension"),
+                coreViews,
+                textOrNull(node, "impact"),
+                textOrNull(node, "opportunity"),
+                score == null || score < 0 || score > 100 ? null : score);
     }
 
     private String truncateForAnalyze(String text) {

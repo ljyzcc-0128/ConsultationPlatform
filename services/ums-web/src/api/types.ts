@@ -1,41 +1,4 @@
-/** 真实后端接口类型（Java ums-main 8080） */
-
-export interface NewsItem {
-  articleId: string;
-  sourceId: string;
-  sourceName: string;
-  title: string;
-  originalUrl: string | null;
-  publishDate: string;
-  publishTime: string | null;
-  author: string | null;
-  language: 'zh-CN' | 'en';
-  category: string[];
-  summary: string | null;
-  duplicateGroupId: string | null;
-}
-
-export interface NewsAnalysis {
-  policyStatus: string | null;
-  policyName: string | null;
-  /** 发布机构 JSON 数组文本（如 ["国家能源局"]），原文未提及为 null */
-  issuingAuthority: string | null;
-  effectiveDate: string | null;
-  bessRelevance: string | null;
-  jinkoEssRelevance: string | null;
-  importanceScore: number | null;
-}
-
-export interface NewsDetail extends NewsItem {
-  body: string | null;
-  analysis: NewsAnalysis | null;
-}
-
-export interface NewsListResponse {
-  items: NewsItem[];
-  nextCursor: string | null;
-  hasMore: boolean;
-}
+/** 真实后端接口类型（Java ums-main 8080）：管理后台 + AI 问答仍走后端接口 */
 
 export interface Source {
   sourceId: string;
@@ -104,22 +67,6 @@ export interface DlqMessage {
   headers: Record<string, unknown>;
 }
 
-/** 分类字典（12 个） */
-export const CATEGORY_DICT = [
-  'BESS',
-  'Policy',
-  'Power Market',
-  'Electricity Price',
-  'Renewable Energy',
-  'Supply Chain',
-  'Technology',
-  'Market Analysis',
-  'Company News',
-  'Regulation',
-  'Safety',
-  'Finance',
-] as const;
-
 export const AUDIT_ACTION_TEXT: Record<string, string> = {
   SOURCE_CREATE: '新增信源',
   SOURCE_UPDATE: '信源配置更新',
@@ -132,55 +79,13 @@ export const AUDIT_ACTION_TEXT: Record<string, string> = {
   PUSH_TOGGLE: '推送任务启停',
 };
 
-// ---------- Phase 5：用户 / 订阅 / Feed / 推送 ----------
+// ---------- 用户 / 推送 ----------
 
 export type Role = 'USER' | 'ADMIN';
-
-export interface FeedItem {
-  articleId: string;
-  title: string;
-  summary: string | null;
-  sourceName: string;
-  publishDate: string;
-  publishTime: string | null;
-  language: string;
-  category: string[];
-  readStatus: boolean;
-  changeType: 'MAJOR' | 'NORMAL';
-  importance: 'HIGH' | 'NORMAL';
-  aiGeneratedFields: string[];
-}
-
-export interface PushRecord {
-  id: string;
-  contentTitle: string;
-  channel: Channel;
-  sentAt: string;
-  status: PushMessageStatus;
-}
-
-export type SubscriptionType =
-  | 'CONTENT_DOMAIN'
-  | 'THEME'
-  | 'COMPANY'
-  | 'KEYWORD'
-  | 'INDICATOR'
-  | 'EVENT';
-
+export type UserStatus = 'ACTIVE' | 'DISABLED';
 export type Frequency = 'INSTANT' | 'DAILY' | 'WEEKLY';
 export type Channel = 'IN_APP' | 'EMAIL' | 'WECHAT';
-export type UserStatus = 'ACTIVE' | 'DISABLED';
 export type PushTaskStatus = 'RUNNING' | 'PAUSED' | 'FINISHED';
-export type PushMessageStatus = 'SENT' | 'DELIVERED' | 'CLICKED' | 'FAILED';
-
-export interface Subscription {
-  id: string;
-  type: SubscriptionType;
-  value: string;
-  frequency: Frequency;
-  channel: Channel;
-  enabled: boolean;
-}
 
 export interface AdminUser {
   id: string;
@@ -206,15 +111,6 @@ export interface PushTask {
 }
 
 /** 枚举码 → 中文标签（DB/API 用英文码，前端展示翻译） */
-export const SUBSCRIPTION_TYPE_TEXT: Record<SubscriptionType, string> = {
-  CONTENT_DOMAIN: '内容域',
-  THEME: '主题',
-  COMPANY: '企业',
-  KEYWORD: '关键词',
-  INDICATOR: '指标',
-  EVENT: '事件',
-};
-
 export const FREQUENCY_TEXT: Record<Frequency, string> = {
   INSTANT: '实时',
   DAILY: '日报',
@@ -226,118 +122,6 @@ export const CHANNEL_TEXT: Record<Channel, string> = {
   EMAIL: '邮件',
   WECHAT: '企业微信',
 };
-
-export const PUSH_MSG_STATUS_TEXT: Record<PushMessageStatus, string> = {
-  SENT: '已发送',
-  DELIVERED: '已送达',
-  CLICKED: '已点击',
-  FAILED: '发送失败',
-};
-
-export const PUSH_TASK_STATUS_TEXT: Record<PushTaskStatus, string> = {
-  RUNNING: '运行中',
-  PAUSED: '已暂停',
-  FINISHED: '已结束',
-};
-
-export const USER_STATUS_TEXT: Record<UserStatus, string> = {
-  ACTIVE: '启用',
-  DISABLED: '已禁用',
-};
-
-// ---------- Phase 6.1：搜索 / 相关内容 / 事件时间线 ----------
-
-export interface RelatedContent {
-  articleId: string;
-  title: string;
-  sourceName: string;
-  publishDate: string;
-  relevance: 'HIGH' | 'NORMAL';
-}
-
-export interface TimelineEvent {
-  detectedAt: string;
-  eventType: 'FIRST_DETECTED' | 'HEAT_UP' | 'MAJOR_CHANGE' | 'STABLE_TRACKING';
-  description: string;
-}
-
-export const RELEVANCE_TEXT: Record<RelatedContent['relevance'], string> = {
-  HIGH: '高',
-  NORMAL: '中',
-};
-
-export const EVENT_TYPE_TEXT: Record<TimelineEvent['eventType'], string> = {
-  FIRST_DETECTED: '首次检测',
-  HEAT_UP: '热度上升',
-  MAJOR_CHANGE: '重大变化',
-  STABLE_TRACKING: '进入稳定跟踪',
-};
-
-// ---------- Phase 6.2：供应链看板 ----------
-
-export interface IndicatorPoint {
-  date: string;
-  value: number;
-}
-
-/** 同指标多市场明细（卓创华东各省市行）：市场名 + 最新价 */
-export interface IndicatorSubjectPoint {
-  subject: string;
-  value: number;
-  date: string;
-}
-
-/** 一个交易日下各市场的价格快照（多市场按日趋势，供横轴市场、多日曲线对比图） */
-export interface IndicatorSubjectDay {
-  date: string;
-  points: IndicatorSubjectPoint[];
-}
-
-export interface IndicatorSeries {
-  code: string;
-  name: string;
-  unit: string;
-  dataScope: 'EXTERNAL_MARKET_DATA' | 'INTERNAL';
-  sourceName: string;
-  latestValue: number;
-  momChange: number;
-  points: IndicatorPoint[];
-  /** 明细主体最新值；无细分指标为空数组（此时展示大数值） */
-  subjects: IndicatorSubjectPoint[];
-  /** 多市场按日趋势（最新 3 个交易日，日期升序）；无细分指标为空数组 */
-  subjectTrend: IndicatorSubjectDay[];
-}
-
-export interface InventoryBlock {
-  months: string[];
-  series: Array<{
-    name: string;
-    type: 'bar' | 'line';
-    unit: string;
-    data: number[];
-    dataScope: 'EXTERNAL_MARKET_DATA' | 'INTERNAL';
-    sourceName: string;
-  }>;
-}
-
-export interface TradeRecord {
-  id: string;
-  goods: string;
-  counterparty: string;
-  route: string;
-  date: string;
-  status: '在途' | '已到港' | '清关中' | '已完成';
-  timeline: Array<{ time: string; event: string }>;
-}
-
-export interface SupplierUpdate {
-  id: number;
-  supplierName: string;
-  updateType: '扩产' | '减产' | '停产' | '信用风险上升' | '信用风险下降' | '新品发布';
-  riskLevel: 'high' | 'medium' | 'low';
-  date: string;
-  description: string;
-}
 
 // ---------- AI 智能问答（POST /v1/qa/ask） ----------
 
@@ -357,7 +141,7 @@ export interface QaAnswer {
   model: string;
 }
 
-// ---------- Phase 6.3：采集任务记录 ----------
+// ---------- 采集任务记录 ----------
 
 export interface CrawlTaskRecord {
   taskId: string;

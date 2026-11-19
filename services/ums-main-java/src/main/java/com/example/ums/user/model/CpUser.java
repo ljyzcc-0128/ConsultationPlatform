@@ -32,6 +32,12 @@ public class CpUser {
 
     private String provider;
 
+    /** 部门编码（IAM ORG_SN），登录时若为空经 IAM4_Org_getOrg_JWT 按部门名称补全 */
+    private String department;
+
+    /** 部门名称（IAM ORG_NAME），推送晶彩卡片按市场部/产品部/供应链分组 */
+    private String departmentName;
+
     private String externalId;
 
     @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
@@ -54,6 +60,10 @@ public class CpUser {
     public void setStatus(String status) { this.status = status; }
     public String getProvider() { return provider; }
     public void setProvider(String provider) { this.provider = provider; }
+    public String getDepartment() { return department; }
+    public void setDepartment(String department) { this.department = department; }
+    public String getDepartmentName() { return departmentName; }
+    public void setDepartmentName(String departmentName) { this.departmentName = departmentName; }
     public String getExternalId() { return externalId; }
     public void setExternalId(String externalId) { this.externalId = externalId; }
     public LocalDateTime getCreatedAt() { return createdAt; }

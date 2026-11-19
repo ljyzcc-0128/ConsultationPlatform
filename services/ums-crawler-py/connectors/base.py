@@ -11,6 +11,9 @@ class ItemRef:
     detail_url: str
     list_title: str | None = None
     list_publish_time: datetime | None = None
+    # 内联条目（inline_items 模式）：列表卡片自带摘要正文、无独立详情页
+    # （如 INT-03 eszoneo 未登录仅摘要），fetch_detail 直接复用不再发请求
+    list_body: str | None = None
 
 
 @dataclass

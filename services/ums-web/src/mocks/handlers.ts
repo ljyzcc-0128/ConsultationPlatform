@@ -1,33 +1,27 @@
-import { bypass } from 'msw';
-import { FALLBACK_NEWS } from './data';
+import { http, HttpResponse } from 'msw';
 
 /**
- * Phase 6.2/6.3 后端已全部切真实后端：
- * 供应链看板（/v1/supply-chain/*）+ 采集任务（/v1/admin/tasks）已移除 mock。
- * 仅保留搜索兜底数据（后端不可用时降级到静态新闻列表）。
+ * DEV 兜底 mock：仅本地开发（后端 ums-main 未启动）时生效（main.tsx 只在 DEV 挂载 worker）。
+ * 资讯中心 / 分析中心内容均由前端 AI 分析生成，不再请求信源数据接口；
+ * 此处仅保留 /auth/login、/auth/me 免密本地登录兜底。生产构建不含任何 mock。
  */
 
-interface RawNewsItem {
-  articleId: string;
-  title: string;
-  summary: string | null;
-  sourceName: string;
-  publishDate: string;
-  publishTime: string | null;
-  language: string;
-  category: string[];
-}
+const MOCK_USER = {
+  userId: 'mock-user-1',
+  username: 'demo',
+  displayName: '演示用户',
+  roles: ['ADMIN'] as const,
+  provider: 'LOCAL',
+  externalId: null,
+};
 
-/** 尝试取真实 /api/news 数据，失败（后端未启动/测试环境）则回退静态数据 */
-export async function fetchLiveNews(limit: number): Promise<RawNewsItem[]> {
-  try {
-    const res = await fetch(bypass(`/api/news?limit=${limit}`));
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = (await res.json()) as { items: RawNewsItem[] };
-    return data.items ?? [];
-  } catch {
-    return FALLBACK_NEWS.slice(0, limit) as RawNewsItem[];
-  }
-}
-
-export const handlers: import('msw').HttpHandler[] = [];
+export const handlers: import('msw').HttpHandler[] = [
+  http.post('/api/auth/login', async ({ request }) => {
+    const body = (await request.json().catch(() => ({}))) as { username?: string };
+    return HttpResponse.json({
+      token: 'mock-dev-token',
+      user: { ...MOCK_USER, username: body.username?.trim() || 'demo' },
+    });
+  }),
+  http.get('/api/auth/me', () => HttpResponse.json({ ...MOCK_USER })),
+];

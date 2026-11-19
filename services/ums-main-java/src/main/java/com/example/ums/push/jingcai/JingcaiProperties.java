@@ -41,6 +41,12 @@ public class JingcaiProperties {
     /** 卡片"打开看板"按钮链接（IAM SSO 授权地址，含 URL 编码的 redirect_uri 与 target 参数） */
     private String cardLink;
 
+    /** 资讯每日精选卡片按钮链接（市场部/产品部，IAM SSO 授权地址，target=/news） */
+    private String newsCardLink;
+
+    /** 资讯每日精选卡片"分析中心"按钮链接（IAM SSO 授权地址，target=/analysis） */
+    private String analysisCardLink;
+
     /** 调用钉钉接口超时秒数 */
     private int timeoutSeconds = 10;
 
@@ -79,6 +85,12 @@ public class JingcaiProperties {
 
     public String getCardLink() { return cardLink; }
     public void setCardLink(String cardLink) { this.cardLink = cardLink; }
+
+    public String getNewsCardLink() { return newsCardLink; }
+    public void setNewsCardLink(String newsCardLink) { this.newsCardLink = newsCardLink; }
+
+    public String getAnalysisCardLink() { return analysisCardLink; }
+    public void setAnalysisCardLink(String analysisCardLink) { this.analysisCardLink = analysisCardLink; }
 
     public int getTimeoutSeconds() { return timeoutSeconds; }
     public void setTimeoutSeconds(int timeoutSeconds) { this.timeoutSeconds = timeoutSeconds; }

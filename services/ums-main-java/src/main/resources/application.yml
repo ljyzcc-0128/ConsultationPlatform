@@ -56,6 +56,17 @@ ums:
       timeout-seconds: 10
       auto-provision: true
       default-roles: USER
+    # IAM 数据同步组织接口（IAM4_Org_getOrg_JWT，文档 2.1.1）：SSO userinfo 未携带
+    # 部门 id（ORG_SN）时按部门名称补全用户部门，供晶彩卡片按部门分组推送。
+    # 鉴权 = Bearer 网关 JWT（gateway-username/secret 签发，5min）
+    #       + uim-login-user-id（IAM4_Sys_getToken 应用账密换取的 token，30min）。
+    # 凭证齐全后在 profile 中 enabled: true；未启用时登录链路按 warn 降级不阻断
+    iam-org:
+      enabled: false
+      # token-url / org-url 默认指向 JIP 测试环境，生产在 profile 覆盖
+      # username / password：IAM 数据同步应用账号（UMS_SECURITY_IAMORG_USERNAME / PASSWORD，密码仅环境变量）
+      # gateway-username / gateway-secret：数据同步接口组网关 JWT 凭证（UMS_SECURITY_IAMORG_GATEWAYUSERNAME / GATEWAYSECRET）
+      timeout-seconds: 10
 
   scheduler:
     trigger-limit: 10
@@ -67,6 +78,9 @@ ums:
     auto-subscribe: true
     # 日报头部 AI 综述（依赖 ums.llm 配置，未配置或调用失败自动降级纯数据版）
     ai-summary: true
+    # 部门定向推送卡片按钮链接（市场部/产品部 → 资讯每日精选卡片），
+    # 在 profile 中配置：news-card-link（资讯中心，target=/news）、
+    # analysis-card-link（分析中心，target=/analysis）
 
   llm:
     # LLM 统一接入层（OpenAI 兼容协议），GLM 公网/公司网关/内网 vLLM 均可通过环境变量切换

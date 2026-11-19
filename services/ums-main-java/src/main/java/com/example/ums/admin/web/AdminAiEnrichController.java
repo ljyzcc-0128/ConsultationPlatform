@@ -43,11 +43,13 @@ public class AdminAiEnrichController {
     @PostMapping("/enrich-backfill")
     public Map<String, Object> enrichBackfill(@RequestParam(defaultValue = "50") int limit) {
         int batchSize = Math.min(Math.max(limit, 1), MAX_BATCH);
-        // 待补：缺摘要 或 缺分析行 或 分析行缺发布机构（幂等重跑不重复消耗 tokens）
+        // 待补：缺摘要 / 缺分析行 / 缺发布机构 / 缺 v2 结构字段（region，V12 迁移后老数据回填；
+        // enrich 幂等：已有摘要仅补分析，不重复消耗 tokens）
         List<CpNews> pending = newsMapper.selectList(new LambdaQueryWrapper<CpNews>()
                 .and(w -> w.isNull(CpNews::getSummary)
                         .or().notExists("SELECT 1 FROM cp_news_analysis a WHERE a.news_id = article_id")
-                        .or().exists("SELECT 1 FROM cp_news_analysis a WHERE a.news_id = article_id AND a.issuing_authority IS NULL"))
+                        .or().exists("SELECT 1 FROM cp_news_analysis a WHERE a.news_id = article_id AND a.issuing_authority IS NULL")
+                        .or().exists("SELECT 1 FROM cp_news_analysis a WHERE a.news_id = article_id AND a.region IS NULL"))
                 .orderByDesc(CpNews::getUpdatedAt)
                 .last("LIMIT " + batchSize));
 

@@ -3,6 +3,7 @@ package com.example.ums.security.iam.sso;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.example.ums.security.UserPrincipal;
+import com.example.ums.security.iam.IamOrgClient;
 import com.example.ums.security.iam.IamUserStore;
 import com.example.ums.user.model.CpUser;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -54,6 +55,7 @@ public class SsoService {
 
     private final SsoProperties props;
     private final IamUserStore userStore;
+    private final IamOrgClient iamOrgClient;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private final HttpClient httpClient = HttpClient.newBuilder()
@@ -106,6 +108,19 @@ public class SsoService {
         String email = extractField(info, "email", "mail");
         List<String> roles = extractRoles(info);
 
+        // 部门提取（IAM userinfo 可配置返回 ORG_SN/ORG_NAME，多命名兼容）；
+        // 部门 id 为空时经 IAM4_Org_getOrg_JWT 按部门名称查询补全（失败降级不阻断登录）
+        String department = extractField(info, "ORG_SN", "orgSn", "orgId", "deptId", "departmentId");
+        String departmentName = extractField(info, "ORG_NAME", "orgName", "deptName",
+                "department", "departmentName");
+        if ((department == null || department.isBlank()) && departmentName != null && !departmentName.isBlank()) {
+            IamOrgClient.IamOrg org = resolveDepartment(departmentName);
+            if (org != null) {
+                department = org.orgSn();
+                departmentName = org.orgName() != null ? org.orgName() : departmentName;
+            }
+        }
+
         if (externalId == null || externalId.isBlank()) {
             externalId = username;
         }
@@ -135,7 +150,7 @@ public class SsoService {
 
         // 4. 查/建本地账户 + 状态检查
         CpUser user = userStore.findOrCreate(externalId, username, displayName, email, roles,
-                props.isAutoProvision(), props.getDefaultRoles());
+                props.isAutoProvision(), props.getDefaultRoles(), department, departmentName);
         if (!"ACTIVE".equals(user.getStatus())) {
             throw new BadCredentialsException("用户已禁用");
         }
@@ -306,6 +321,27 @@ public class SsoService {
         } catch (Exception e) {
             log.error("SSO {} 调用异常: url={}", endpointName, url, e);
             throw new BadCredentialsException("IAM " + endpointName + " 调用异常: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 部门 id 为空时按部门名称调 IAM 组织同步接口（IAM4_Org_getOrg_JWT）补全。
+     * 未配置或调用失败仅 warn 降级（部门缺失不影响登录），下次登录会再尝试。
+     */
+    private com.example.ums.security.iam.IamOrgClient.IamOrg resolveDepartment(String orgName) {
+        if (!iamOrgClient.isConfigured()) {
+            log.warn("IAM 组织同步接口未配置（ums.security.iam-org.*），跳过部门补全: {}", orgName);
+            return null;
+        }
+        try {
+            com.example.ums.security.iam.IamOrgClient.IamOrg org = iamOrgClient.findByName(orgName);
+            if (org == null) {
+                log.warn("IAM 组织接口未查到部门: {}（请核对 userinfo 部门名称与 IAM 组织数据）", orgName);
+            }
+            return org;
+        } catch (Exception e) {
+            log.warn("IAM 组织同步接口调用失败，部门补全降级跳过: {}", orgName, e);
+            return null;
         }
     }
 

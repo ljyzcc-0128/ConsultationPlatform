@@ -59,8 +59,12 @@ public class JingcaiCardSender {
             .connectTimeout(Duration.ofSeconds(5))
             .build();
 
+    /** 卡片按钮（action_card 多按钮模式：按钮文案 + 跳转链接） */
+    public record CardButton(String title, String url) {
+    }
+
     /**
-     * 发送供应链日报卡片到配置的接收人。
+     * 发送供应链日报卡片到配置的接收人（全体名单 + "打开供应链看板"单按钮）。
      *
      * @return 钉钉返回的 task_id（errcode=0 时）
      */
@@ -68,23 +72,59 @@ public class JingcaiCardSender {
         if (!props.isEnabled()) {
             throw new BadCredentialsException("晶彩推送未启用（ums.jingcai.enabled=false）");
         }
+        requireConfigured(props.getCardLink(), "ums.jingcai.card-link / UMS_JINGCAI_CARD_LINK");
+        return send(title, markdown, null, List.of(new CardButton("打开供应链看板", props.getCardLink())));
+    }
+
+    /**
+     * 发送卡片（部门定向推送）：指定接收人钉钉 userid 列表与自定义按钮组。
+     *
+     * @param receivers 接收人列表；null 时回退全体名单（JingcaiReceiverResolver.resolve）
+     * @param buttons   卡片按钮：单按钮走 single 模式，多按钮走横排 btns 模式（如"资讯中心/分析中心"）
+     */
+    public long send(String title, String markdown, List<String> receivers, List<CardButton> buttons) {
+        if (!props.isEnabled()) {
+            throw new BadCredentialsException("晶彩推送未启用（ums.jingcai.enabled=false）");
+        }
         requireConfigured(props.getAppKey(), "ums.jingcai.app-key / UMS_JINGCAI_APP_KEY");
         requireConfigured(props.getAppSecret(), "ums.jingcai.app-secret / UMS_JINGCAI_APP_SECRET");
         requireConfigured(props.getAgentId(), "ums.jingcai.agent-id / UMS_JINGCAI_AGENT_ID");
-        requireConfigured(props.getCardLink(), "ums.jingcai.card-link / UMS_JINGCAI_CARD_LINK");
+        if (buttons == null || buttons.isEmpty()) {
+            throw new BadCredentialsException("卡片按钮不能为空");
+        }
+        for (CardButton btn : buttons) {
+            requireConfigured(btn.url(), "卡片按钮链接（如 ums.jingcai.news-card-link）");
+        }
 
-        List<String> receivers = receiverResolver.resolve();
+        if (receivers == null) {
+            receivers = receiverResolver.resolve();
+        }
         if (receivers.isEmpty()) {
             throw new BadCredentialsException(
                     "接收人列表为空：请检查 UMS_JINGCAI_RECEIVERS 配置，或是否有 IAM 用户已登录（auto-subscribe）");
         }
 
-        // action_card 消息体：markdown 正文 + 单按钮（打开看板）
+        // action_card 消息体：markdown 正文 + 单按钮（single）或多按钮（btns 横排）
+        String buttonJson;
+        if (buttons.size() == 1) {
+            CardButton btn = buttons.get(0);
+            buttonJson = "\"single_title\":\"" + escape(btn.title())
+                    + "\",\"single_url\":\"" + escape(btn.url()) + "\"";
+        } else {
+            StringBuilder btns = new StringBuilder();
+            for (CardButton btn : buttons) {
+                if (btns.length() > 0) {
+                    btns.append(',');
+                }
+                btns.append("{\"action_url_title\":\"").append(escape(btn.title()))
+                        .append("\",\"action_url\":\"").append(escape(btn.url())).append("\"}");
+            }
+            buttonJson = "\"btn_orientation\":\"1\",\"btns\":[" + btns + "]";
+        }
         String msg = """
                 {"msgtype":"action_card","action_card":{
-                  "title":"%s","markdown":%s,
-                  "single_title":"打开供应链看板","single_url":"%s"}}
-                """.formatted(escape(title), jsonString(markdown), escape(props.getCardLink()));
+                  "title":"%s","markdown":%s,%s}}
+                """.formatted(escape(title), jsonString(markdown), buttonJson);
 
         String body = "{\"agent_id\":\"" + escape(props.getAgentId())
                 + "\",\"userid_list\":\"" + escape(String.join(",", receivers))

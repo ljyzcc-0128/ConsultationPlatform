@@ -1,8 +1,7 @@
 package com.example.ums.scheduler;
 
+import com.example.ums.push.jingcai.JingcaiDepartmentPushService;
 import com.example.ums.push.jingcai.JingcaiProperties;
-import com.example.ums.push.jingcai.JingcaiCardSender;
-import com.example.ums.push.jingcai.SupplyChainDigestService;
 import com.xxl.job.core.context.XxlJobHelper;
 import com.xxl.job.core.handler.annotation.XxlJob;
 import org.slf4j.Logger;
@@ -12,10 +11,14 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 晶彩卡片推送定时任务：供应链看板日报。
+ * 晶彩卡片推送定时任务（按部门分组）。
  *
  * <p>在 xxl-job 调度中心注册执行器 handler "jingcaiDigestJob"
  * （JobHandler 填 jingcaiDigestJob，建议每个工作日早上调度）。
+ *
+ * <p>分组推送（见 JingcaiDepartmentPushService）：
+ * 供应链 → 供应链看板日报卡片；市场部+产品部 → 资讯每日精选卡片
+ * （资讯中心/分析中心双按钮）。空分组自动跳过并在结果中报告。
  * 未启用晶彩推送（UMS_JINGCAI_ENABLED）时任务直接失败并给出原因，便于发现配置缺失。
  */
 @Component
@@ -25,8 +28,7 @@ public class JingcaiDigestJob {
 
     private static final Logger log = LoggerFactory.getLogger(JingcaiDigestJob.class);
 
-    private final SupplyChainDigestService digestService;
-    private final JingcaiCardSender sender;
+    private final JingcaiDepartmentPushService departmentPushService;
     private final JingcaiProperties jingcaiProperties;
 
     @XxlJob("jingcaiDigestJob")
@@ -36,11 +38,21 @@ public class JingcaiDigestJob {
             return;
         }
         try {
-            SupplyChainDigestService.DigestCard card = digestService.build();
-            long taskId = sender.send(card.title(), card.markdown());
-            XxlJobHelper.handleSuccess("已推送供应链日报卡片，钉钉 task_id=" + taskId);
+            JingcaiDepartmentPushService.DeptPushReport report = departmentPushService.pushByDepartment();
+            if (report.taskIds().isEmpty()) {
+                String msg = "无分组发起推送：各组接收人为空（或用户部门未补全）、或当日无资讯内容";
+                log.warn(msg);
+                XxlJobHelper.handleFail(msg);
+                return;
+            }
+            StringBuilder msg = new StringBuilder("已按部门推送：");
+            report.taskIds().forEach((group, taskId) -> msg.append(group)
+                    .append(" → task_id=").append(taskId).append("；"));
+            report.groups().forEach((group, ids) ->
+                    msg.append(group).append(" ").append(ids.size()).append("人；"));
+            XxlJobHelper.handleSuccess(msg.toString());
         } catch (Exception e) {
-            log.error("供应链日报卡片推送失败", e);
+            log.error("晶彩卡片部门分组推送失败", e);
             XxlJobHelper.handleFail("推送失败：" + e.getMessage());
         }
     }

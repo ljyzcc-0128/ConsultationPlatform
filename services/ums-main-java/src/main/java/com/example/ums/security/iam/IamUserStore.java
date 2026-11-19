@@ -33,6 +33,19 @@ public class IamUserStore {
     public CpUser findOrCreate(String externalId, String username, String displayName,
                                String email, List<String> roles,
                                boolean autoProvision, List<String> defaultRoles) {
+        return findOrCreate(externalId, username, displayName, email, roles,
+                autoProvision, defaultRoles, null, null);
+    }
+
+    /**
+     * 查找或自动创建 IAM 用户（带部门，ORG_SN/ORG_NAME）。
+     * department/departmentName 可空（userinfo 未携带且组织接口补全失败时为 null）；
+     * 已存在用户仅在本地部门为空且新值非空时回填（不覆盖已有值），下次登录可再补。
+     */
+    public CpUser findOrCreate(String externalId, String username, String displayName,
+                               String email, List<String> roles,
+                               boolean autoProvision, List<String> defaultRoles,
+                               String department, String departmentName) {
         LambdaQueryWrapper<CpUser> qw = new LambdaQueryWrapper<>();
         qw.eq(CpUser::getExternalId, externalId)
           .eq(CpUser::getProvider, "IAM");
@@ -51,6 +64,14 @@ public class IamUserStore {
             String rolesJson = serializeRoles(roles, defaultRoles);
             if (rolesJson != null && !rolesJson.equals(user.getRoles())) {
                 user.setRoles(rolesJson);
+                changed = true;
+            }
+            if (department != null && user.getDepartment() == null) {
+                user.setDepartment(department);
+                changed = true;
+            }
+            if (departmentName != null && user.getDepartmentName() == null) {
+                user.setDepartmentName(departmentName);
                 changed = true;
             }
             if (changed) {
@@ -73,6 +94,8 @@ public class IamUserStore {
         user.setStatus("ACTIVE");
         user.setProvider("IAM");
         user.setExternalId(externalId);
+        user.setDepartment(department);
+        user.setDepartmentName(departmentName);
         try {
             userMapper.insert(user);
             log.info("IAM auto-provisioned user: externalId={} username={}", externalId, username);

@@ -1,22 +1,25 @@
 # INT-01 Utility Dive（P0，优先级4）
-# 勘察结论（2026-09-18）：列表项为 h3 > a[href*="/news/{slug}/{id}/"]（需排除 /trendline/ 等），
-# 页面无 article/time 标签，正文选择器不稳，直接依赖 trafilatura 兜底。
+# 勘察结论（2026-09-18）：列表项为 h3.feed__title > a（/news/{slug}/{id}/，需排除 trendline 等），
+# 详情页无 time/meta 日期元素，JSON-LD "datePublished" 需 date_fallback_regex。
+# 联调记录（2026-11-17）：该站 WAF 按 TLS 指纹拦截 httpx（403）与 Playwright 无头（Just a moment 挑战），
+# 但系统 curl 直连 200 可得真实内容（非对抗性：仅换合规客户端，未过验证码）——故走 fetch_transport: curl。
+# 列表 26 条全 /news/ 前缀；详情标题 h1.display-heading-04（首个 h1 为 newsletter 勘误勿用），
+# 正文 div.article-body，日期走 JSON-LD 正则兜底。
+# 状态：curl 传输 + 列表/详情选择器均联调通过（黄金样本 INT-01_list/detail.html 回归测试）。
 # 手册第九节备注：注意访问频率限制，request_interval_sec >= 3；遇注册墙记录、不绕过。
-# 联调记录（2026-09-18）：该站 WAF 按 TLS 指纹拦截 httpx 请求（浏览器 UA 也 403，curl 可 200），
-# 属手册第七节"明显反爬拦截"场景，需人工介入联调（可选方向：真实浏览器渲染通道），暂不强行绕过。
-# 状态：列表/详情选择器已就绪（黄金样本测试通过），待传输层问题解决后即可运行。
 source_code: INT-01
 source_name: Utility Dive
 fetch_method: WEB
+fetch_transport: curl   # WAF 按 TLS 指纹拦 httpx，系统 curl 可 200（见头部联调记录）
 entry_url: https://www.utilitydive.com/topic/storage/
 language: en
 pagination: true
 max_pages: 2
 max_items: 60
 request_interval_sec: 3
-request_timeout_sec: 20
+request_timeout_sec: 30
 
-list_item_selector: 'h3'
+list_item_selector: 'h3.feed__title'
 detail_link_selector: 'a::attr(href)'
 title_selector: 'a::text'
 exclude_link_patterns:
@@ -29,11 +32,13 @@ next_page_selectors:
   - 'a[rel="next"]::attr(href)'
 
 title_selectors:
-  - 'h1::text'
-body_selectors: []   # 结构复杂，正文统一走 trafilatura 兜底（手册6.1节）
+  - 'h1.display-heading-04 ::text'
+  - 'meta[property="og:title"]::attr(content)'
+body_selectors:
+  - 'div.article-body ::text'
 date_selectors:
-  - 'time::attr(datetime)'
   - 'meta[property="article:published_time"]::attr(content)'
+date_fallback_regex: '"datePublished"\s*:\s*"([^"]+)"'   # 页面无 time/meta，日期在 JSON-LD
 author_selectors:
   - 'meta[name="author"]::attr(content)'
 

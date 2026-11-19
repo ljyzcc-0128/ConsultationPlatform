@@ -78,6 +78,22 @@ ums:
       # IAM 出网打通后改回 false 即恢复真实校验（生产默认 false）
       debug-bypass: false
 
+    # ---------- IAM 数据同步组织接口（IAM4_Org_getOrg_JWT，文档 2.1.1） ----------
+    # 用途：SSO 登录 userinfo 未携带部门 id（ORG_SN）时，按部门名称调组织接口补全
+    # 用户 department/department_name，供晶彩卡片按部门（市场部/产品部/供应链）分组推送。
+    # 鉴权：Authorization: Bearer 网关 JWT（gateway-username/secret 签发，5min 有效）
+    #       + uim-login-user-id 头（IAM4_Sys_getToken_JWT 用应用账密换 token，30min 有效）。
+    # 待 IAM 负责人提供：数据同步应用账号密码 + 数据同步接口组网关 JWT 凭证，
+    # 环境变量填齐后把 enabled 置 true；未启用时登录按 warn 降级（不阻断登录）
+    iam-org:
+      enabled: ${UMS_SECURITY_IAMORG_ENABLED:false}
+      token-url: "https://jiptest.jinkosolar.com/JIP/IAM/IAM4_Sys_getToken_JWT"
+      org-url: "https://jiptest.jinkosolar.com/JIP/IAM/IAM4_Org_getOrg_JWT"
+      username: "${UMS_SECURITY_IAMORG_USERNAME:}"        # TODO：IAM 数据同步应用账号
+      password: "${UMS_SECURITY_IAMORG_PASSWORD:}"       # 仅环境变量，不入库
+      gateway-username: "${UMS_SECURITY_IAMORG_GATEWAYUSERNAME:}"   # TODO：数据同步接口组 jwtKey
+      gateway-secret: "${UMS_SECURITY_IAMORG_GATEWAYSECRET:}"       # 仅环境变量，不入库
+
   admin:
     token: ""
 
@@ -98,6 +114,9 @@ ums:
     agent-id: "5099743148"
     receivers: "971880798"                 # TODO：接收人钉钉 userid，逗号分隔
     card-link: "${UMS_JINGCAI_CARDLINK:http://10.21.13.77/supply-chain}"   # 卡片跳转地址，生产用环境变量覆盖
+    # 资讯每日精选卡片双按钮（市场部/产品部定向推送，对齐推送模板）
+    news-card-link: "${UMS_JINGCAI_NEWSCARDLINK:http://10.21.13.77/news}"               # 资讯中心按钮
+    analysis-card-link: "${UMS_JINGCAI_ANALYSISCARDLINK:http://10.21.13.77/analysis}"   # 分析中心按钮
 
   xxl-job:
     enabled: ${UMS_XXL_JOB_ENABLED:true}               # 随应用启动；需临时关闭时 export UMS_XXL_JOB_ENABLED=false

@@ -1,0 +1,45 @@
+# P-20 SolarPower Europe 报告/出版物页（信源清单 P#20）
+# 勘察联调结论（2026-11-18）：
+# 1) 站点当日恢复可达（此前 2026-11-12 勘察时 /publications JS 注入无稳定结构，今日实测 200）。
+# 2) 列表为 Nuxt SPA 客户端渲染（与 INT-13 /news 同构）：div.publications__row > div.publication，
+#    单页 20 条，含报告类型标签 div.publication__type（Position / Briefing Paper 等）。
+# 3) 详情链接混合三类：/advocacy/policy-letters/、/advocacy/position-papers/、
+#    /insights/thematic-reports/，均 SSR 静态可达且结构一致（实测两类详情均命中
+#    h1 + div.c-text-full-width__content + p.specialTitle__subtitle 日期）——
+#    公开 PDF 下载才需表单/会员，详情页本身公开，采集无碍。
+# 4) 分页参数被站点忽略（与 INT-13 相同，Load more 前端按钮），故 pagination: false 单页 20 条。
+# 5) 黄金样本：tests/fixtures/P-20_list.html（2026-11-18 Playwright 渲染快照）、
+#    P-20_detail.html（SSR 详情快照），回归测试见 test_connectors.py。
+source_code: P-20
+source_name: SolarPower Europe 报告出版物
+fetch_method: WEB
+entry_url: https://www.solarpowereurope.org/publications
+language: en
+pagination: false
+max_pages: 1
+max_items: 20
+request_interval_sec: 5
+request_timeout_sec: 45
+js_render: true          # 列表页 Nuxt 客户端渲染，静态 HTML 无条目（2026-11-18 实测）
+render_wait_sec: 9       # domcontentloaded 后约 9s 条目全部注入
+
+list_item_selector: 'div.publication'
+detail_link_selector: 'a.publication__link::attr(href)'
+title_selector: 'div.publication__title ::text'
+list_date_selector: 'div.publication__date ::text'
+exclude_link_patterns:
+  - '/search'
+
+title_selectors:
+  - 'h1::text'
+body_selectors:
+  - 'div.c-text-full-width__content ::text'
+  - 'main ::text'
+date_selectors:
+  - 'p.specialTitle__subtitle::text'   # 详情页日期（如 "10 November 2026"）
+  - 'meta[property="article:published_time"]::attr(content)'
+author_selectors:
+  - 'meta[name="author"]::attr(content)'
+
+headers:
+  User-Agent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36'

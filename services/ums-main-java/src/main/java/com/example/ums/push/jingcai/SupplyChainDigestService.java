@@ -12,7 +12,6 @@ import org.springframework.stereotype.Service;
 import lombok.RequiredArgsConstructor;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -32,6 +31,8 @@ public class SupplyChainDigestService {
     private static final Logger log = LoggerFactory.getLogger(SupplyChainDigestService.class);
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("M月d日");
+    /** 数据日期标注口径：与看板图表 tooltip 一致（如 11-09） */
+    private static final DateTimeFormatter POINT_DATE_FMT = DateTimeFormatter.ofPattern("M-dd");
 
     private final SupplyChainService supplyChainService;
     private final LlmAdapter llmAdapter;
@@ -50,10 +51,16 @@ public class SupplyChainDigestService {
         if (!materials.isEmpty()) {
             md.append("### 原材料市场\n\n");
             for (IndicatorSeriesDto ind : materials) {
-                String value = formatValue(ind.latestValue());
-                String trend = formatTrend(ind.momChange());
-                md.append("- ").append(ind.name()).append("：")
-                        .append(value).append(" ").append(ind.unit()).append(" ").append(trend).append('\n');
+                if (ind.subjects() != null && !ind.subjects().isEmpty()) {
+                    // 多市场指标（如卓创华东各省市）：按看板图表口径推送最新交易日各市场主体价格
+                    appendSubjectLine(md, ind);
+                } else {
+                    String value = formatValue(ind.latestValue());
+                    String trend = formatTrend(ind.momChange());
+                    String dateTag = latestPointDateTag(ind);
+                    md.append("- ").append(ind.name()).append(dateTag).append("：")
+                            .append(value).append(" ").append(ind.unit()).append(" ").append(trend).append('\n');
+                }
             }
             md.append('\n');
         }
@@ -109,15 +116,15 @@ public class SupplyChainDigestService {
         }
     }
 
-    /** 数值格式化：保留 2 位小数 */
+    /** 数值格式化：与看板展示一致，去除多余小数尾零（23760.00 → 23760） */
     private String formatValue(BigDecimal value) {
         if (value == null) {
             return "—";
         }
-        return value.setScale(2, RoundingMode.HALF_UP).toPlainString();
+        return value.stripTrailingZeros().toPlainString();
     }
 
-    /** 环比涨跌标记：↑2.3% / ↓1.1% / 持平 */
+    /** 环比涨跌标记：与看板环比徽标口径一致（↑9.39% 环比 / ↓1.1% 环比 / 持平） */
     private String formatTrend(BigDecimal momChange) {
         if (momChange == null) {
             return "";
@@ -127,7 +134,33 @@ public class SupplyChainDigestService {
             return "（持平）";
         }
         String percent = momChange.abs().stripTrailingZeros().toPlainString() + "%";
-        return sign > 0 ? "↑" + percent : "↓" + percent;
+        return sign > 0 ? "↑" + percent + " 环比" : "↓" + percent + " 环比";
+    }
+
+    /** 单市场指标的数据日期标注（取最新数据点日期，如「（11-09）」）；无数据点返回空串 */
+    private String latestPointDateTag(IndicatorSeriesDto ind) {
+        if (ind.points() == null || ind.points().isEmpty()) {
+            return "";
+        }
+        return "（" + ind.points().get(ind.points().size() - 1).date().format(POINT_DATE_FMT) + "）";
+    }
+
+    /** 多市场指标行：列最新交易日各市场主体价格，与看板「市场-价格」快照一致 */
+    private void appendSubjectLine(StringBuilder md, IndicatorSeriesDto ind) {
+        LocalDate latestDate = ind.subjects().stream()
+                .map(IndicatorSeriesDto.SubjectPoint::date)
+                .max(LocalDate::compareTo)
+                .orElse(null);
+        String joined = ind.subjects().stream()
+                .filter(sp -> latestDate == null || latestDate.equals(sp.date()))
+                .map(sp -> sp.subject() + " " + formatValue(sp.value()))
+                .collect(java.util.stream.Collectors.joining("、"));
+        if (joined.isEmpty()) {
+            return;
+        }
+        md.append("- ").append(ind.name())
+                .append(latestDate == null ? "" : "（" + latestDate.format(POINT_DATE_FMT) + "）")
+                .append("：").append(joined).append(" ").append(ind.unit()).append('\n');
     }
 
     private String latestValue(List<BigDecimal> data) {

@@ -45,6 +45,16 @@ ums:
       gateway-authorization: ${UMS_SECURITY_SSO_GATEWAYAUTHORIZATION:}
       gateway-date-header: ${UMS_SECURITY_SSO_GATEWAYDATEHEADER:}
       frontend-landing-url: ${UMS_SSO_LANDING_URL:}
+    # IAM 数据同步组织接口（IAM4_Org_getOrg_JWT）：登录未携带部门 id 时按名称补全，
+    # 供晶彩卡片按部门（市场部/产品部/供应链）分组推送；未启用时登录降级不阻断
+    iam-org:
+      enabled: ${UMS_SECURITY_IAMORG_ENABLED:false}
+      token-url: ${UMS_SECURITY_IAMORG_TOKENURL:https://jiptest.jinkosolar.com/JIP/IAM/IAM4_Sys_getToken_JWT}
+      org-url: ${UMS_SECURITY_IAMORG_ORGURL:https://jiptest.jinkosolar.com/JIP/IAM/IAM4_Org_getOrg_JWT}
+      username: ${UMS_SECURITY_IAMORG_USERNAME:}
+      password: ${UMS_SECURITY_IAMORG_PASSWORD:}
+      gateway-username: ${UMS_SECURITY_IAMORG_GATEWAYUSERNAME:}
+      gateway-secret: ${UMS_SECURITY_IAMORG_GATEWAYSECRET:}
 
   admin:
     token: ""                                # 已下线，保留空
@@ -64,6 +74,9 @@ ums:
     agent-id: ${UMS_JINGCAI_AGENT_ID:}
     receivers: ${UMS_JINGCAI_RECEIVERS:}
     card-link: ${UMS_JINGCAI_CARD_LINK:}
+    # 资讯每日精选卡片双按钮（市场部/产品部部门定向推送）
+    news-card-link: ${UMS_JINGCAI_NEWSCARDLINK:}
+    analysis-card-link: ${UMS_JINGCAI_ANALYSISCARDLINK:}
 
   xxl-job:
     enabled: ${UMS_XXL_JOB_ENABLED:false}

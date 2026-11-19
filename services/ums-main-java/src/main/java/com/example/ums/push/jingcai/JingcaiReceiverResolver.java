@@ -7,8 +7,10 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 晶彩日报接收人解析器。
@@ -23,6 +25,9 @@ import java.util.List;
  * </ol>
  *
  * <p>自动名单可通过 ums.jingcai.auto-subscribe / UMS_JINGCAI_AUTO_SUBSCRIBE=false 关闭。
+ *
+ * <p>部门分组（部门推送）：登录时落库的 department_name（IAM ORG_NAME）匹配
+ * 市场部 / 产品部 / 供应链三组，各组独立推送对应内容的卡片。
  */
 @Component
 @RequiredArgsConstructor
@@ -30,6 +35,11 @@ public class JingcaiReceiverResolver {
 
     private final JingcaiProperties props;
     private final UserMapper userMapper;
+
+    /** 部门推送分组（按推送内容划分）：市场部 → 资讯每日精选；产品部 → 资讯每日精选；供应链 → 供应链日报 */
+    public static final String DEPT_MARKETING = "市场部";
+    public static final String DEPT_PRODUCT = "产品部";
+    public static final String DEPT_SUPPLY_CHAIN = "供应链";
 
     /** 解析本次推送的接收人钉钉 userid 列表（手动名单在前，自动名单随后，去重保序）。 */
     public List<String> resolve() {
@@ -46,5 +56,55 @@ public class JingcaiReceiverResolver {
             }
         }
         return new ArrayList<>(ids);
+    }
+
+    /**
+     * 按部门分组解析接收人（部门定向推送）：department_name（IAM ORG_NAME，含组织路径
+     * ORG_NAME_PATH 场景按包含匹配）归入市场部 / 产品部 / 供应链三组；未匹配部门、
+     * 部门未补全的用户不进入任何组（不推送部门定向卡片）。
+     *
+     * @return 组名 → 钉钉 userid 列表（固定三组顺序，空组也保留占位，便于调用方报告）
+     */
+    public Map<String, List<String>> resolveGroupedByDepartment() {
+        Map<String, List<String>> groups = new LinkedHashMap<>();
+        groups.put(DEPT_MARKETING, new ArrayList<>());
+        groups.put(DEPT_PRODUCT, new ArrayList<>());
+        groups.put(DEPT_SUPPLY_CHAIN, new ArrayList<>());
+        if (!props.isAutoSubscribe()) {
+            return groups;
+        }
+        LambdaQueryWrapper<CpUser> qw = new LambdaQueryWrapper<>();
+        qw.eq(CpUser::getProvider, "IAM")
+          .eq(CpUser::getStatus, "ACTIVE");
+        for (CpUser user : userMapper.selectList(qw)) {
+            String externalId = user.getExternalId();
+            String deptName = user.getDepartmentName();
+            if (externalId == null || externalId.isBlank() || deptName == null || deptName.isBlank()) {
+                continue;
+            }
+            String group = matchDepartment(deptName);
+            if (group != null) {
+                List<String> ids = groups.get(group);
+                if (!ids.contains(externalId.trim())) {
+                    ids.add(externalId.trim());
+                }
+            }
+        }
+        return groups;
+    }
+
+    /** 部门名称匹配推送分组：供应链优先（含"供应链"字样），其后产品部/市场部（包含匹配） */
+    private String matchDepartment(String deptName) {
+        String name = deptName.trim();
+        if (name.contains("供应链") || name.contains("supply") || name.contains("Supply")) {
+            return DEPT_SUPPLY_CHAIN;
+        }
+        if (name.contains("产品") || name.contains("Product") || name.contains("product")) {
+            return DEPT_PRODUCT;
+        }
+        if (name.contains("市场") || name.contains("Market") || name.contains("market")) {
+            return DEPT_MARKETING;
+        }
+        return null;
     }
 }

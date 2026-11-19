@@ -99,10 +99,9 @@ public class NewsQueryServiceImpl implements NewsQueryService {
         CpNewsAnalysis analysis = newsAnalysisMapper.selectById(articleId);
         NewsListItemDto base = toListItem(news);
         NewsDetailDto.AnalysisDto analysisDto = analysis != null
-                ? new NewsDetailDto.AnalysisDto(analysis.getPolicyStatus(), analysis.getPolicyName(),
-                        analysis.getIssuingAuthority(),
-                        analysis.getEffectiveDate(), analysis.getBessRelevance(),
-                        analysis.getJinkoEssRelevance(), analysis.getImportanceScore())
+                ? new NewsDetailDto.AnalysisDto(analysis.getRegion(), analysis.getDimension(),
+                        parseCategory(analysis.getCoreViews()), analysis.getImpact(),
+                        analysis.getOpportunity(), analysis.getImportanceScore())
                 : null;
         return new NewsDetailDto(base.articleId(), base.sourceId(), base.sourceName(),
                 base.title(), base.originalUrl(), base.publishDate(), base.publishTime(),
@@ -118,7 +117,7 @@ public class NewsQueryServiceImpl implements NewsQueryService {
                 n.getSummary(), n.getDuplicateGroupId());
     }
 
-    /** category JSON 文本（["BESS","Policy"]）→ List；空或格式错返回 null */
+    /** JSON 字符串数组文本（如 ["BESS","Policy"]）→ List；用于 category 与 analysis.coreViews，空或格式错返回 null */
     private List<String> parseCategory(String categoryJson) {
         if (categoryJson == null || categoryJson.isBlank()) {
             return null;

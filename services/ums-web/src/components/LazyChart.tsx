@@ -12,10 +12,13 @@ export function LazyChart({
   option,
   height = 300,
   fallback,
+  onEvents,
 }: {
   option: Record<string, unknown>;
   height?: number;
   fallback?: ReactNode;
+  /** echarts 事件回调（如 click 联动跳转资讯中心），透传给 echarts-for-react */
+  onEvents?: Record<string, (params: { name: string; seriesName?: string }) => void>;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
@@ -52,6 +55,7 @@ export function LazyChart({
             lazyUpdate
             style={{ height, width: '100%' }}
             opts={{ renderer: 'svg' }}
+            onEvents={onEvents}
           />
         </Suspense>
       ) : (

@@ -1,0 +1,47 @@
+# M-07 Energy-Storage.news Premium 订阅栏目（信源清单 M#7）
+# 勘察结论（2026-11-17，2026-11-18 复测维持）：
+# 1) /premium/ 栏目独立于免费主站（INT-02），Cloudflare "Just a moment" 挑战页 403——
+#    同站异库（付费内容库），本栏目不强行绕过，非对抗原则下未登录无可用通道。
+# 2) 启用条件：账号订阅 + IP 白名单或 Cloudflare 放行；届时按本 yaml（复用 INT-02
+#    WordPress/Elementor 选择器，列表 h2/h3 + 详情 elementor 正文）直接联调，
+#    栏目 URL 前缀 /premium/，排除免费站栏目跳转。
+# 3) 预置状态：DB 种子已在 V11 落地（crawl_enabled=0 不参与调度），本 yaml 为
+#    预置占位——首次真实访问成功后必须按实际 DOM 冒烟修订再启用。
+source_code: M-07
+source_name: ESN Premium
+fetch_method: WEB
+entry_url: https://www.energy-storage.news/premium/
+language: en
+pagination: true
+max_pages: 2
+max_items: 40
+request_interval_sec: 3
+request_timeout_sec: 20
+
+list_item_selector: 'h2, h3'
+detail_link_selector: 'a::attr(href)'
+title_selector: 'a::text'
+exclude_link_patterns:
+  - '/category/'
+  - 'newsletter'
+  - '/tag/'
+  - '/author/'
+  - '/events/'
+  - '/premium/signup'
+next_page_selectors:
+  - 'a[rel="next"]::attr(href)'
+
+title_selectors:
+  - 'h1::text'
+body_selectors:
+  - 'div.elementor-widget-theme-post-content ::text'
+  - 'div.post__content ::text'
+date_selectors:
+  - 'time::attr(datetime)'
+  - 'meta[property="article:published_time"]::attr(content)'
+author_selectors:
+  - 'meta[name="author"]::attr(content)'
+  - '.post-author a::text'
+
+headers:
+  User-Agent: 'Mozilla/5.0 (compatible; UMSBot/1.0; +internal-crawler)'

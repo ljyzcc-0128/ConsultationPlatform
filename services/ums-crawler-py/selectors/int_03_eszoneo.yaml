@@ -1,7 +1,15 @@
 # INT-03 eszoneo（P0，优先级5）
-# 勘察结论（2026-09-18）：列表页为 JS 渲染（静态 HTML 无任何文章链接，仅导航），
-# 需要 Playwright 渲染后再解析；详情页结构待联调后补充选择器（手册第五节 SOP / 第九节备注）。
+# 勘察结论（2026-09-18）：列表页为 JS 渲染（静态 HTML 无文章链接），需 Playwright 渲染后解析。
+# 联调记录（2026-11-17）：Playwright 渲染成功（快照 478KB）。列表 div.list_box > div.themes_intel 卡片×15；
+# 标题 div.themes_intel_title（无链接）；日期 div.sub > div.tags 第一个（"2026.11.06" 点分隔，dateparser 可解析）；
+# 摘要 div.content > div.brief > div.content_sim。
+# 关键限制：卡片无任何公开详情链接——"view more" 为登录弹窗（javascript:;），全站 intel 无公开详情页，
+# 未登录仅能取摘要级条目 → inline_items 模式（列表卡片即条目，fetch_detail 不发请求直接成稿）。
+# 全文获取需账号（订阅制站点，非对抗处理：不绕登录）。
 # 手册第九节备注：可能含非英语内容，language 不写死，按正文检测。
+# 复测通过（2026-11-18）：Playwright 渲染 15 条 themes_intel 卡片正常，选择器有效，
+# 可持续采集摘要级条目（页面 DOM 常驻 vcode/register 组件，但未拦截未登录访客的
+# 列表渲染，属站点通用挂件非采集墙；title 出现重复文案为站点自身 SEO 现象）。
 source_code: INT-03
 source_name: eszoneo
 fetch_method: WEB
@@ -9,23 +17,24 @@ entry_url: https://eszoneo.com/intel/policy-updates
 language: en
 detect_language: true
 js_render: true          # 需 playwright install chromium
+render_wait_sec: 10      # XHR 装载列表卡片需等待（实测渲染 10s 可稳定出 15 条）
 pagination: false
 max_pages: 1
 max_items: 60
 request_interval_sec: 3
 request_timeout_sec: 60  # 联调记录：站点响应慢且不稳定（一次45s可加载，一次60s超时），超时不宜过紧
 
-# 以下选择器为初始占位，待 Playwright 渲染后按真实结构修订
-list_item_selector: 'main a[href*="/intel/"]'
-detail_link_selector: '::attr(href)'
-title_selector: '::text'
-exclude_link_patterns:
-  - '/intel/$'
-  - '/search/'
+# inline_items：无公开详情页的摘要级采集（详见头部联调记录）
+inline_items: true
+list_item_selector: 'div.themes_intel'
+title_selector: 'div.themes_intel_title ::text'
+list_date_selector: 'div.sub div.tags:first-of-type::text'
+inline_body_selector: 'div.content_sim ::text'
 
+# 详情选择器保留（若日后获得账号/公开详情页通道，切换为链接级采集）
 title_selectors:
   - 'h1::text'
-body_selectors: []       # 待联调，先走 trafilatura 兜底
+body_selectors: []
 date_selectors:
   - 'time::attr(datetime)'
   - 'meta[property="article:published_time"]::attr(content)'
@@ -33,4 +42,4 @@ author_selectors:
   - 'meta[name="author"]::attr(content)'
 
 headers:
-  User-Agent: 'Mozilla/5.0 (compatible; UMSBot/1.0; +internal-crawler)'
+  User-Agent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36'

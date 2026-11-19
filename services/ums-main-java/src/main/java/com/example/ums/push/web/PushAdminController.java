@@ -1,9 +1,7 @@
 package com.example.ums.push.web;
 
 import com.example.ums.push.dto.PushTaskDto;
-import com.example.ums.push.jingcai.JingcaiCardSender;
-import com.example.ums.push.jingcai.JingcaiReceiverResolver;
-import com.example.ums.push.jingcai.SupplyChainDigestService;
+import com.example.ums.push.jingcai.JingcaiDepartmentPushService;
 import com.example.ums.push.service.PushTaskService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import lombok.RequiredArgsConstructor;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -24,9 +23,7 @@ import java.util.Map;
 public class PushAdminController {
 
     private final PushTaskService pushTaskService;
-    private final SupplyChainDigestService digestService;
-    private final JingcaiCardSender jingcaiCardSender;
-    private final JingcaiReceiverResolver receiverResolver;
+    private final JingcaiDepartmentPushService departmentPushService;
 
     /** 推送任务列表（含统计）。 */
     @GetMapping
@@ -41,18 +38,23 @@ public class PushAdminController {
     }
 
     /**
-     * 手动触发晶彩卡片推送：发送当前供应链看板快照日报。
-     * 用于联调验证与定时任务外的按需推送。
+     * 手动触发晶彩卡片部门分组推送：
+     * 供应链 → 供应链看板日报；市场部+产品部 → 资讯每日精选（资讯中心/分析中心双按钮）。
+     * 用于联调验证与定时任务外的按需推送，返回各组接收人数与钉钉 task_id。
      */
     @PostMapping("/jingcai/digest")
     public Map<String, Object> sendJingcaiDigest() {
         try {
-            SupplyChainDigestService.DigestCard card = digestService.build();
-            long taskId = jingcaiCardSender.send(card.title(), card.markdown());
-            return Map.of(
-                    "title", card.title(),
-                    "taskId", taskId,
-                    "receivers", receiverResolver.resolve());
+            JingcaiDepartmentPushService.DeptPushReport report = departmentPushService.pushByDepartment();
+            Map<String, Object> result = new LinkedHashMap<>();
+            Map<String, Integer> groupSizes = new LinkedHashMap<>();
+            report.groups().forEach((group, ids) -> groupSizes.put(group, ids.size()));
+            result.put("groups", groupSizes);
+            result.put("taskIds", report.taskIds());
+            if (report.taskIds().isEmpty()) {
+                result.put("message", "无任何分组发起推送：各组接收人为空（或部门未补全）、或当日无资讯内容");
+            }
+            return result;
         } catch (Exception e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }

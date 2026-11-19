@@ -1,12 +1,9 @@
 import { Suspense, lazy } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Spin } from 'antd';
-import { AppLayout } from './layouts/AppLayout';
-import { FeedPage } from './pages/feed/FeedPage';
-import { SubscriptionsPage } from './pages/feed/SubscriptionsPage';
-import { CenterPage } from './pages/center/CenterPage';
-import { ContentDetailPage } from './pages/center/ContentDetailPage';
-import { SupplyChainPage } from './pages/supplychain/SupplyChainPage';
+import { AppLayoutShell } from './layouts/AppLayoutShell';
+import { NewsCenterPage } from './pages/news/NewsCenterPage';
+import { AnalysisPage } from './pages/analysis/AnalysisPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { SsoLandingPage } from './pages/auth/SsoLandingPage';
 import { ProfilePage } from './pages/profile/ProfilePage';
@@ -54,16 +51,15 @@ export default function App() {
       <Route
         element={
           <RequireAuth>
-            <AppLayout />
+            <AppLayoutShell />
           </RequireAuth>
         }
       >
-        <Route path="/" element={<Navigate to="/feed" replace />} />
-        <Route path="/feed" element={<FeedPage />} />
-        <Route path="/feed/subscriptions" element={<SubscriptionsPage />} />
-        <Route path="/center" element={<CenterPage />} />
-        <Route path="/center/:contentId" element={<ContentDetailPage />} />
-        <Route path="/supply-chain" element={<SupplyChainPage />} />
+        <Route path="/" element={<Navigate to="/news" replace />} />
+        <Route path="/news" element={<NewsCenterPage />} />
+        <Route path="/news/:contentId" element={<NewsCenterPage />} />
+        <Route path="/analysis" element={<AnalysisPage />} />
+        <Route path="/analysis/:tab" element={<AnalysisPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/403" element={<ForbiddenPage />} />
         <Route
@@ -76,7 +72,7 @@ export default function App() {
             </AdminRoute>
           }
         />
-        <Route path="*" element={<Navigate to="/feed" replace />} />
+        <Route path="*" element={<Navigate to="/news" replace />} />
       </Route>
     </Routes>
   );

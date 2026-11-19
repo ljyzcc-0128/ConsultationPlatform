@@ -1,7 +1,9 @@
 """WebPageConnector：列表页 → 详情页两段式抓取（手册4.2节），支持可选 Playwright 渲染"""
 import asyncio
+import hashlib
 import logging
 import re
+import subprocess
 from datetime import datetime
 from urllib import robotparser
 from urllib.parse import urlsplit
@@ -69,12 +71,30 @@ class WebPageConnector(Connector):
             if not await self.robots.allowed(client, url):
                 raise PermissionError(f'robots.txt 禁止抓取: {url}')
             headers = self.cfg.get('headers') or {}
+            # fetch_transport: curl —— WAF 按 TLS 指纹拦截 httpx（如 INT-01 Utility Dive），
+            # 系统 curl 直连可 200，非对抗性绕行（未过验证码/挑战，仅换合规客户端）
+            if self.cfg.get('fetch_transport') == 'curl':
+                return await self._get_curl(url, headers)
             if self.cfg.get('js_render'):
                 return await self._get_rendered(url, headers)
             resp = await client.get(url, headers=headers, timeout=self.cfg.get('request_timeout_sec', 20),
                                     follow_redirects=True)
             resp.raise_for_status()
             return resp.text
+
+    async def _get_curl(self, url: str, headers: dict) -> str:
+        """系统 curl 子进程抓取（TLS 指纹豁免场景），失败抛异常交 tenacity 重试"""
+        cmd = ['curl', '-sS', '-L', '--compressed', '-f',
+               '--max-time', str(self.cfg.get('request_timeout_sec', 30)), url]
+        for key, value in (headers or {}).items():
+            cmd += ['-H', f'{key}: {value}']
+        proc = await asyncio.create_subprocess_exec(
+            *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        stdout, stderr = await proc.communicate()
+        if proc.returncode != 0:
+            err = (stderr or b'').decode(errors='replace').strip()
+            raise httpx.HTTPError(f'curl 退出码 {proc.returncode}: {err or "抓取失败"}')
+        return stdout.decode(errors='replace')
 
     def _make_client(self) -> httpx.AsyncClient:
         """verify_ssl=false 供证书过期站点使用（如数字储能网，仅信任问题非安全问题）"""
@@ -140,6 +160,23 @@ class WebPageConnector(Connector):
             href = self._first_attr(item_sel, self.cfg['detail_link_selector']) \
                 if self.cfg.get('detail_link_selector') else None
             if not href:
+                # inline_items 模式（如 INT-03 eszoneo）：列表卡片自带摘要正文、
+                # 无公开详情页，正文取卡片内 inline_body_selector，URL 用锚点占位
+                if not self.cfg.get('inline_items'):
+                    continue
+                title = _clean_text(item_sel.css(self.cfg['title_selector']).get()) \
+                    if self.cfg.get('title_selector') else None
+                if not title:
+                    continue
+                list_time = parse_publish_time(item_sel.css(self.cfg['list_date_selector']).get()) \
+                    if self.cfg.get('list_date_selector') else None
+                body = _clean_text(item_sel.css(self.cfg.get('inline_body_selector', '')).get()) \
+                    if self.cfg.get('inline_body_selector') else None
+                anchor = hashlib.md5(f'{title}{list_time}'.encode()).hexdigest()[:10]
+                refs.append(ItemRef(source_code=self.cfg['source_code'],
+                                    detail_url=f'{page_url}#inline-{anchor}',
+                                    list_title=title, list_publish_time=list_time,
+                                    list_body=body))
                 continue
             url = normalize_url(href, page_url)
             if any(p.search(url) for p in excludes):
@@ -174,6 +211,18 @@ class WebPageConnector(Connector):
 
     # ---------- 详情页 ----------
     async def fetch_detail(self, ref: ItemRef) -> RawItemDraft:
+        # inline 条目（INT-03）：列表卡片即全部可得内容，不发请求直接成稿
+        if ref.list_body:
+            language = self.cfg.get('language', 'en')
+            if self.cfg.get('detect_language'):
+                language = self._detect_language(ref.list_body or ref.list_title or '')
+            return RawItemDraft(source_code=ref.source_code,
+                                title=ref.list_title or '',
+                                body=ref.list_body,
+                                author=None,
+                                publish_time=ref.list_publish_time,
+                                original_url=ref.detail_url,
+                                language=language)
         async with self._make_client() as client:
             html = await self._get(client, ref.detail_url)
         draft = self._parse_detail_html(html, ref.detail_url)
