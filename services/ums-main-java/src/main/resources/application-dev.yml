@@ -86,7 +86,7 @@ ums:
     # 2026-11-19 实测：ES_IP-XE2RNWGW 已在网关注册（无 JWT 返回 401，带 JWT 进入后端），
     # org 接口带/不带 uim-login-user-id 均返回 500 —— 需先用应用账密换有效 token 再验证；
     # 2026-11-20 IAM 提供应用账密（即网关测试凭证同租户账号），已填入下方联调测试默认值；
-    #   实测 getToken_JWT 返回 100000003「账号被禁用」—— 需 IAM 负责人解禁后链路即通。
+    #   实测 getToken_JWT 返回 100000003「账号被禁用」—— 不着急，登录联调时会提供测试账号，解禁后链路即通。
     # enabled 已开启，未配齐时登录按 warn 降级（不阻断登录）
     iam-org:
       enabled: ${UMS_SECURITY_IAMORG_ENABLED:true}
