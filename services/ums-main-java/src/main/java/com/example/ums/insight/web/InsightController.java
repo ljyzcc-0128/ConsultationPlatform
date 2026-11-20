@@ -4,6 +4,8 @@ import com.example.ums.insight.dto.InsightDtos.InsightDetailDto;
 import com.example.ums.insight.dto.InsightDtos.InsightPageDto;
 import com.example.ums.insight.dto.InsightDtos.InsightStatsDto;
 import com.example.ums.insight.service.InsightAnalysisService;
+import com.example.ums.insight.service.InsightDimensionBriefService;
+import com.example.ums.processing.model.CpInsightDimensionBrief;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,6 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class InsightController {
 
     private final InsightAnalysisService insightAnalysisService;
+    private final InsightDimensionBriefService dimensionBriefService;
 
     /**
      * 情报列表（分页 + 筛选）。
@@ -56,5 +59,18 @@ public class InsightController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "情报不存在或不可见");
         }
         return detail;
+    }
+
+    /**
+     * 某维度最新每日综述（v2.0 文档 5.2 四维度综述，维度子页顶部展示）。
+     * 示例：GET /api/v1/insights/dimension-briefs?dimension=policy
+     */
+    @GetMapping("/api/v1/insights/dimension-briefs")
+    public CpInsightDimensionBrief dimensionBrief(@RequestParam String dimension) {
+        CpInsightDimensionBrief brief = dimensionBriefService.latest(dimension);
+        if (brief == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "该维度暂无综述");
+        }
+        return brief;
     }
 }

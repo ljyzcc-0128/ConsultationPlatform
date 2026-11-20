@@ -157,3 +157,22 @@ export function fetchInsightStats(): Promise<InsightStats> {
 export function fetchInsightDetail(insightId: string): Promise<InsightDetail> {
   return api.get(`/v1/insights/${encodeURIComponent(insightId)}`);
 }
+
+/** 四维度每日综述（v2.0 文档 5.2，维度子页顶部展示） */
+export interface DimensionBrief {
+  id: number;
+  dimension: string;
+  briefDate: string;
+  content: string;
+  eventCount: number;
+  p1Count: number;
+  p2Count: number;
+  p3Count: number;
+  sourceInsights: string | null;
+  aiModel: string | null;
+}
+
+/** 某维度最新每日综述（404=暂无综述） */
+export function fetchDimensionBrief(dimension: string): Promise<DimensionBrief> {
+  return api.get('/v1/insights/dimension-briefs', { params: { dimension } });
+}

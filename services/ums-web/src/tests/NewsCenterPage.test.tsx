@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -8,8 +8,13 @@ vi.mock('../api/news', () => ({
   fetchNewsDetail: vi.fn(),
 }));
 
+vi.mock('../api/insight', () => ({
+  fetchInsightStats: vi.fn(),
+}));
+
 import { NewsCenterPage } from '../pages/news/NewsCenterPage';
 import { fetchNews, fetchNewsDetail } from '../api/news';
+import { fetchInsightStats } from '../api/insight';
 import type { NewsDetail, NewsItem, NewsPage } from '../api/news';
 
 const ITEM: NewsItem = {
@@ -60,13 +65,27 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(fetchNews).mockResolvedValue(page());
   vi.mocked(fetchNewsDetail).mockResolvedValue(DETAIL);
+  // 事件情报条：默认无情报（不渲染 insight-strip）
+  vi.mocked(fetchInsightStats).mockResolvedValue({
+    total: 0,
+    readyCount: 0,
+    countryCount: 0,
+    byImportance: {},
+    byPolicyStatus: {},
+    byCategory: {},
+    byRegion: {},
+    byPublishStatus: {},
+    monthly: [],
+    latest: [],
+  });
 });
 
 describe('资讯中心（真实接口 + 服务端筛选）', () => {
   it('渲染真实资讯列表与 AI 分析详情', async () => {
     renderAt('/news');
 
-    expect(await screen.findByText('欧盟发布新版储能法规')).toBeInTheDocument();
+    const list = await screen.findByTestId('news-list');
+    expect(await within(list).findByText('欧盟发布新版储能法规')).toBeInTheDocument();
     expect(screen.getAllByText('政策与合规').length).toBeGreaterThan(0);
     await waitFor(() =>
       expect(screen.getByText('并网准入趋严')).toBeInTheDocument(),

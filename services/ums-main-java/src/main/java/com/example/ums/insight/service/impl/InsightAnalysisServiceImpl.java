@@ -16,6 +16,7 @@ import com.example.ums.insight.dto.InsightDtos.KeyMetricDto;
 import com.example.ums.insight.dto.InsightDtos.MonthCountDto;
 import com.example.ums.insight.dto.InsightDtos.SourceDto;
 import com.example.ums.insight.service.InsightAnalysisService;
+import com.example.ums.insight.service.InsightDimensionBriefService;
 import com.example.ums.llm.LlmAdapter;
 import com.example.ums.llm.LlmOptions;
 import com.example.ums.llm.LlmProperties;
@@ -144,6 +145,7 @@ public class InsightAnalysisServiceImpl implements InsightAnalysisService {
     private final LlmAdapter llmAdapter;
     private final LlmProperties llmProperties;
     private final ObjectMapper objectMapper;
+    private final InsightDimensionBriefService dimensionBriefService;
 
     // ---------------- 生成 ----------------
 
@@ -191,6 +193,15 @@ public class InsightAnalysisServiceImpl implements InsightAnalysisService {
                 + "，失败 " + failed + "，跳过(无正文) " + skipped;
         messages.add(0, head);
         log.info(head);
+        // 批次后生成四维度每日综述（v2.0 文档 5.2；逐维度失败隔离，不影响批次结果）
+        try {
+            int dims = dimensionBriefService.generateAll();
+            messages.add("四维度每日综述：完成 " + dims + "/4");
+        } catch (Exception e) {
+            log.warn("四维度每日综述生成异常", e);
+            messages.add("四维度每日综述生成异常：" + truncate(
+                    e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName(), 120));
+        }
         return new GenerationReport(candidates.size(), generated, failed, skipped, messages);
     }
 

@@ -3,79 +3,83 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
-vi.mock('../api/analysis', () => ({
-  fetchAnalysisOverview: vi.fn(),
-  fetchDimensionDetail: vi.fn(),
-}));
-vi.mock('../components/LazyChart', () => ({
-  LazyChart: () => <div data-testid="lazy-chart" />,
+vi.mock('../api/insight', () => ({
+  fetchInsights: vi.fn(),
+  fetchDimensionBrief: vi.fn(),
+  fetchInsightStats: vi.fn(),
+  fetchInsightDetail: vi.fn(),
 }));
 
 import { AnalysisPage } from '../pages/analysis/AnalysisPage';
 import { ThemeProvider } from '../theme/ThemeProvider';
-import { fetchAnalysisOverview, fetchDimensionDetail } from '../api/analysis';
-import type { AnalysisOverview, DimensionDetail } from '../api/analysis';
+import { fetchDimensionBrief, fetchInsights } from '../api/insight';
+import type { DimensionBrief, InsightListItem, InsightPage } from '../api/insight';
 
-const OVERVIEW: AnalysisOverview = {
-  total: 12,
-  avgScore: 66.5,
-  highImpactCount: 3,
-  latestPublishDate: '2026-11-10',
-  dimensionCounts: {
-    政策与合规: 4,
-    市场规模与趋势: 3,
-    行业与竞品: 2,
-    项目与机会: 3,
+/** 可发布情报（模拟真实数据形态：分类对齐四维度映射） */
+const INSIGHTS: InsightListItem[] = [
+  {
+    insightId: 'i-1',
+    title: '辽宁发布电网侧独立储能电站可靠容量补偿机制',
+    region: '中国',
+    country: '中国',
+    category: '政策与监管',
+    eventDate: '2026-11-10',
+    policyStatus: 'Published',
+    projectStatus: null,
+    relevance: 'R3',
+    importance: 'P1',
+    noveltyLevel: 'N3',
+    publishStatus: 'READY',
+    summary: '2027年按370元/kW·年执行（媒体转述，原文口径待核）。',
+    analysisAsOf: '2026-11-20T10:00:00',
   },
-  regionCounts: { 中国: 12 },
-  monthly: [{ month: '2026-11', dimension: '政策与合规', count: 4 }],
-  topNews: [
-    {
-      articleId: 'a-1',
-      title: '欧盟发布新版储能法规',
-      summary: null,
-      sourceName: 'ES News',
-      publishDate: '2026-11-10',
-      region: '欧洲',
-      importanceScore: 92,
-    },
-  ],
-};
-
-const DIMENSION_DETAIL: DimensionDetail = {
-  dimension: '政策与合规',
-  total: 4,
-  highImpactCount: 2,
-  regionCount: 1,
-  avgScore: 71.5,
-  regionCounts: { 中国: 4 },
-  monthly: [{ month: '2026-11', dimension: '政策与合规', count: 4 }],
-  topNews: [
-    {
-      articleId: 'a-1',
-      title: '欧盟发布新版储能法规',
-      summary: null,
-      sourceName: 'ES News',
-      publishDate: '2026-11-10',
-      region: '欧洲',
-      importanceScore: 92,
-    },
-  ],
-  dailyBrief: null,
-};
-
-/** 含当日 AI 综述的维度详情（动态导语 / 洞察 / 关注项优先于静态兜底文案） */
-const DIMENSION_DETAIL_WITH_BRIEF: DimensionDetail = {
-  ...DIMENSION_DETAIL,
-  dailyBrief: {
-    date: '2026-11-10',
-    summary: 'AI 当日综述：欧盟法规落地，合规窗口期明确。',
-    keyInsights: ['ITC 本土制造条款趋严', '欧洲容量市场改革加速'],
-    focusItems: ['欧盟储能法规', 'ITC 本土制造'],
-    newsCount: 4,
-    generatedAt: '2026-11-10T02:30:00',
-    aiModel: 'glm-4-flash',
+  {
+    insightId: 'i-2',
+    title: 'Sungrow等公司宣布超过4GWh的储能合作协议和订单',
+    region: '全球',
+    country: null,
+    category: '竞争格局与供应链',
+    eventDate: '2026-11-10',
+    policyStatus: null,
+    projectStatus: null,
+    relevance: 'R2',
+    importance: 'P2',
+    noveltyLevel: 'N3',
+    publishStatus: 'READY',
+    summary: '合作协议口径，不等同于确认交付量。',
+    analysisAsOf: '2026-11-20T10:00:00',
   },
+  {
+    insightId: 'i-3',
+    title: '广州市发布新型储能电站推荐布局清单',
+    region: '中国',
+    country: '中国',
+    category: '项目与招投标',
+    eventDate: '2026-11-10',
+    policyStatus: 'Published',
+    projectStatus: null,
+    relevance: 'R3',
+    importance: 'P2',
+    noveltyLevel: 'N3',
+    publishStatus: 'READY',
+    summary: '电网侧集中式储能43个；推荐清单不等于采购量。',
+    analysisAsOf: '2026-11-20T10:00:00',
+  },
+];
+
+const INSIGHT_PAGE: InsightPage = { page: 1, size: 100, total: 3, items: INSIGHTS };
+
+const POLICY_BRIEF: DimensionBrief = {
+  id: 1,
+  dimension: 'policy',
+  briefDate: '2026-11-20',
+  content: '辽宁省发布电网侧独立储能电站补偿机制，吉林发布独立储能参与调频市场细则。',
+  eventCount: 1,
+  p1Count: 1,
+  p2Count: 0,
+  p3Count: 0,
+  sourceInsights: '["i-1"]',
+  aiModel: 'glm-4-flash',
 };
 
 function renderAt(path: string) {
@@ -85,7 +89,7 @@ function renderAt(path: string) {
         <Routes>
           <Route path="/analysis/:tab" element={<AnalysisPage />} />
           <Route path="/analysis" element={<AnalysisPage />} />
-          <Route path="/news" element={<div>NEWS_PAGE</div>} />
+          <Route path="/analysis/insights/:insightId" element={<div>DETAIL_PAGE</div>} />
         </Routes>
       </MemoryRouter>
     </ThemeProvider>,
@@ -97,13 +101,9 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe('分析中心首页（四大分析维度概览）', () => {
-  beforeEach(() => {
-    vi.mocked(fetchDimensionDetail).mockResolvedValue(DIMENSION_DETAIL);
-  });
-
-  it('渲染四维度概览卡片：计数、描述与重点关注', async () => {
-    vi.mocked(fetchAnalysisOverview).mockResolvedValue(OVERVIEW);
+describe('分析中心首页（四大分析维度概览，事件情报统计）', () => {
+  it('渲染四维度概览卡片：事件数/P1 统计与维度描述', async () => {
+    vi.mocked(fetchInsights).mockResolvedValue(INSIGHT_PAGE);
     renderAt('/analysis');
 
     expect(await screen.findByText('四大分析维度概览')).toBeInTheDocument();
@@ -111,100 +111,67 @@ describe('分析中心首页（四大分析维度概览）', () => {
     expect(screen.getByText('市场规模与趋势')).toBeInTheDocument();
     expect(screen.getByText('行业与竞品')).toBeInTheDocument();
     expect(screen.getByText('项目与机会')).toBeInTheDocument();
-    expect(screen.getByText('补贴退坡与市场化机制')).toBeInTheDocument();
-    expect(screen.getByText('表前/表后装机结构')).toBeInTheDocument();
-    expect(screen.getByText('头部厂商海外布局')).toBeInTheDocument();
-    expect(screen.getByText('并网排队与付款条件')).toBeInTheDocument();
-  });
-
-  it('点击维度计数跳转资讯中心并携带维度筛选', async () => {
-    vi.mocked(fetchAnalysisOverview).mockResolvedValue(OVERVIEW);
-    renderAt('/analysis');
-
-    const countBadge = await screen.findByRole('button', { name: '政策与合规 4 条' });
-    await userEvent.click(countBadge);
-
-    await waitFor(() => expect(screen.getByText('NEWS_PAGE')).toBeInTheDocument());
-  });
-
-  it('点击重点关注条目跳转资讯中心（维度 + 关键词检索）', async () => {
-    vi.mocked(fetchAnalysisOverview).mockResolvedValue(OVERVIEW);
-    renderAt('/analysis');
-
-    await userEvent.click(await screen.findByText('补贴退坡与市场化机制'));
-    await waitFor(() => expect(screen.getByText('NEWS_PAGE')).toBeInTheDocument());
+    // 政策维度 1 条事件（i-1）
+    expect(screen.getByTestId('dimension-stats-policy').textContent).toContain('事件');
+    expect(screen.getByTestId('dimension-stats-policy').textContent).toContain('1');
   });
 
   it('点击维度标题进入对应维度子页', async () => {
-    vi.mocked(fetchAnalysisOverview).mockResolvedValue(OVERVIEW);
+    vi.mocked(fetchInsights).mockResolvedValue(INSIGHT_PAGE);
+    vi.mocked(fetchDimensionBrief).mockResolvedValue(POLICY_BRIEF);
     renderAt('/analysis');
 
     await userEvent.click(await screen.findByRole('button', { name: '政策与合规' }));
-    expect(await screen.findByText('关键指标')).toBeInTheDocument();
+    expect(await screen.findByText('每日综述')).toBeInTheDocument();
   });
 
   it('接口失败时显示错误空态', async () => {
-    vi.mocked(fetchAnalysisOverview).mockRejectedValue(new Error('网络异常'));
+    vi.mocked(fetchInsights).mockRejectedValue(new Error('网络异常'));
     renderAt('/analysis');
 
     expect(await screen.findByText('分析数据加载失败')).toBeInTheDocument();
   });
 
   it('暂无数据时显示空态提示', async () => {
-    vi.mocked(fetchAnalysisOverview).mockResolvedValue({
-      ...OVERVIEW,
-      total: 0,
-      dimensionCounts: {},
-      regionCounts: {},
-      monthly: [],
-      topNews: [],
-    });
+    vi.mocked(fetchInsights).mockResolvedValue({ page: 1, size: 100, total: 0, items: [] });
     renderAt('/analysis');
 
     expect(await screen.findByText('暂无分析数据')).toBeInTheDocument();
   });
 });
 
-describe('维度子页（统计 + Top 资讯）', () => {
-  it('渲染关键指标与 Top 资讯列表', async () => {
-    vi.mocked(fetchDimensionDetail).mockResolvedValue(DIMENSION_DETAIL);
+describe('维度子页（每日综述 + 事件情报）', () => {
+  it('渲染每日综述与本维度事件情报卡片，点击卡片进详情', async () => {
+    vi.mocked(fetchDimensionBrief).mockResolvedValue(POLICY_BRIEF);
+    vi.mocked(fetchInsights).mockResolvedValue(INSIGHT_PAGE);
     renderAt('/analysis/policy');
 
-    expect(await screen.findByText('关键指标')).toBeInTheDocument();
-    expect(screen.getByText('4')).toBeInTheDocument();
-    expect(screen.getByText('维度概览')).toBeInTheDocument();
-    expect(screen.getByText('欧盟发布新版储能法规')).toBeInTheDocument();
+    expect(await screen.findByText('每日综述')).toBeInTheDocument();
+    expect(screen.getByText('2026-11-20 生成')).toBeInTheDocument();
+    expect(screen.getByText(POLICY_BRIEF.content)).toBeInTheDocument();
+    // 政策维度事件卡片（i-1）
+    expect(await screen.findByText('事件情报 · 1 条')).toBeInTheDocument();
+    expect(screen.getByText('辽宁发布电网侧独立储能电站可靠容量补偿机制')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByText('辽宁发布电网侧独立储能电站可靠容量补偿机制'));
+    await waitFor(() => expect(screen.getByText('DETAIL_PAGE')).toBeInTheDocument());
   });
 
-  it('有 AI 综述时展示动态导语/洞察/重点关注，点击关注项跳转搜索', async () => {
-    vi.mocked(fetchDimensionDetail).mockResolvedValue(DIMENSION_DETAIL_WITH_BRIEF);
-    renderAt('/analysis/policy');
+  it('综述未生成时展示占位说明，事件情报仍展示', async () => {
+    vi.mocked(fetchDimensionBrief).mockRejectedValue(new Error('404'));
+    vi.mocked(fetchInsights).mockResolvedValue(INSIGHT_PAGE);
+    renderAt('/analysis/industry');
 
-    expect(await screen.findByText('2026-11-10 AI 综述')).toBeInTheDocument();
-    expect(screen.getByText('AI 当日综述：欧盟法规落地，合规窗口期明确。')).toBeInTheDocument();
-    expect(screen.getByText('ITC 本土制造条款趋严')).toBeInTheDocument();
-    expect(screen.getByText('欧盟储能法规')).toBeInTheDocument();
-
-    await userEvent.click(screen.getByText('欧盟储能法规'));
-    await waitFor(() => expect(screen.getByText('NEWS_PAGE')).toBeInTheDocument());
+    expect(await screen.findByText('事件情报 · 1 条')).toBeInTheDocument();
+    expect(screen.getByText('Sungrow等公司宣布超过4GWh的储能合作协议和订单')).toBeInTheDocument();
+    expect(screen.getByText(/综述尚未生成/)).toBeInTheDocument();
   });
 
-  it('点击 Top 资讯条目跳转资讯中心并携带维度筛选', async () => {
-    vi.mocked(fetchDimensionDetail).mockResolvedValue(DIMENSION_DETAIL);
-    renderAt('/analysis/policy');
+  it('维度无事件时展示空态说明', async () => {
+    vi.mocked(fetchDimensionBrief).mockRejectedValue(new Error('404'));
+    vi.mocked(fetchInsights).mockResolvedValue(INSIGHT_PAGE);
+    renderAt('/analysis/market');
 
-    await userEvent.click(await screen.findByText('欧盟发布新版储能法规'));
-    await waitFor(() => expect(screen.getByText('NEWS_PAGE')).toBeInTheDocument());
-  });
-
-  it('维度无数据时显示空态', async () => {
-    vi.mocked(fetchDimensionDetail).mockResolvedValue({
-      ...DIMENSION_DETAIL,
-      total: 0,
-      topNews: [],
-    });
-    renderAt('/analysis/policy');
-
-    expect(await screen.findByText('政策与合规 · 暂无分析数据')).toBeInTheDocument();
+    expect(await screen.findByText(/暂无事件情报/)).toBeInTheDocument();
   });
 });

@@ -2002,6 +2002,27 @@ body.theme-cool {
 }
 
 /* ---------- 咨询中心：事件情报条 ---------- */
+
+/* 维度统计行（首页概览卡片 / 维度子页每日综述复用） */
+.dim-brief-stats {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.dim-brief-stats b {
+  font-size: 15px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.dim-brief-stats .is-p1 b {
+  color: #d93025;
+}
+
 .insight-strip {
   margin-bottom: 14px;
   padding: 12px 16px;
