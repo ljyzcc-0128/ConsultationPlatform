@@ -441,6 +441,415 @@ body.theme-cool {
   color: var(--ink);
 }
 
+/* ---------- 供应链看板：页面骨架 ---------- */
+.sc-page {
+  max-width: 1280px;
+}
+
+/* 一级区块卡：白底细边框，模块识别色左条在 .sc-section + nth 定制 */
+.sc-section {
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px 20px;
+  margin-bottom: 18px;
+  box-shadow: var(--shadow-sm);
+}
+
+.sc-section:nth-child(1) { border-left: 4px solid var(--sc-m1); }
+.sc-section:nth-child(2) { border-left: 4px solid var(--sc-m2); }
+.sc-section:nth-child(3) { border-left: 4px solid var(--sc-m3); }
+
+.sc-section .section-title {
+  margin: 0;
+}
+
+.sc-section-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sc-badges {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sc-badges .ant-tag {
+  margin-inline-end: 0;
+}
+
+/* ---------- SC-001 核心指标 KPI 条 + 分组总表 ---------- */
+.sc-kpi {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  flex-wrap: wrap;
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 18px;
+  margin-bottom: 16px;
+}
+
+.sc-kpi .k-name {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sc-kpi .k-value-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.sc-kpi .k-value {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-kpi .k-unit {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sc-kpi .k-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sc-kpi .k-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sc-kpi .k-text {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+/* 分组表：跨全表分组头行 */
+.sc-group-row-tr > .ant-table-cell {
+  background: var(--surface-muted);
+}
+
+.sc-group-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.sc-group-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sc-group-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* 分组表最新价：数值 + 单位 */
+.sc-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sc-num-unit {
+  font-size: 11px;
+  color: var(--muted);
+  margin-left: 4px;
+}
+
+/* ---------- SC-002 仓单日报 / 排产双列小表 ---------- */
+
+/* 库存合计统计行（图表上方） */
+.sc-inv-stat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+
+.sc-inv-stat .inv-label {
+  color: var(--muted);
+}
+
+.sc-inv-stat .inv-num {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-inv-stat .inv-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sc-duo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.sc-subhead {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+
+@media (max-width: 900px) {
+  .sc-duo {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 仓单日报 / 排产表内的涨跌数字色（红涨绿跌，与 .ind-chip 同语义） */
+.sc-up {
+  color: var(--trend-up);
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-down {
+  color: var(--trend-down);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 环比角标基础样式（涨跌语义色见下方 .ind-chip.up/.down） */
+.ind-chip {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- SC-004 供应商档案（单供应商：搜索 + 完整档案） ---------- */
+.sup-search {
+  margin-bottom: 14px;
+}
+
+.sup-profile {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* 档案头卡：左侧识别条按综合风险分着色 */
+.sup-head-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--success);
+  border-radius: 12px;
+  padding: 16px 18px;
+}
+
+.sup-head-card.risk-high {
+  border-left-color: var(--danger);
+}
+
+.sup-head-card.risk-medium {
+  border-left-color: var(--warning);
+}
+
+.sup-head-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sup-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.sup-risk-badge {
+  margin-left: auto;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sup-risk-badge.risk-high {
+  color: var(--danger);
+  background: var(--trend-up-soft);
+}
+
+.sup-risk-badge.risk-medium {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.sup-risk-badge.risk-low {
+  color: var(--success);
+  background: var(--brand-soft);
+}
+
+.sup-info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px 24px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.sup-info-grid span,
+.sup-scope span {
+  color: var(--muted);
+  margin-right: 8px;
+}
+
+.sup-scope {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+/* 综合信用摘要：弱底色块承载 AI/人工提炼结论 */
+.sup-summary {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink);
+  background: var(--surface-muted);
+  padding: 10px 12px;
+  border-radius: 8px;
+}
+
+.sup-report-note {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sup-block {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px 18px;
+}
+
+/* 模块标题旁的更新频率角标 */
+.sup-freq-tag {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  background: var(--surface-muted);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+/* 司法风险统计 chip：数量越多越红 */
+.sup-stat-chips {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.sup-stat-chip {
+  min-width: 140px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  background: var(--surface-raised);
+}
+
+.sup-stat-num {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sup-stat-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sup-stat-chip.risk-high .sup-stat-num {
+  color: var(--danger);
+}
+
+.sup-stat-chip.risk-medium .sup-stat-num {
+  color: var(--warning);
+}
+
+.sup-stat-chip.risk-low .sup-stat-num {
+  color: var(--success);
+}
+
+/* 上市供应商财务简析 KPI 卡 */
+.sup-fin-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.sup-fin-kpi {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--surface-raised);
+}
+
+.sup-fin-kpi span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sup-fin-kpi strong {
+  font-size: 18px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.sup-fin-kpi em {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* 非上市供应商财报区提示 */
+.sup-unlisted-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+/* 财报表卡（利润表 / 现金流量表 / 主要指标） */
+.sup-card {
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
 /* ---------- 供应链看板：可折叠模块卡（html-style.md module-card 体系） ---------- */
 /* 模块识别色映射：--module-accent → --sc-m1~m8，从前往后稳定取用，不因新增模块改色 */
 /* 一级模块卡：白底细边框 + 左侧 4px 识别条，悬停只上移 2px */
@@ -587,29 +996,7 @@ body.theme-cool {
   background: #fff;
 }
 
-/* 03 供应商动态列表 */
-.supplier-item .sup-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.supplier-item .sup-name {
-  font-weight: 600;
-  font-size: 14px;
-  color: var(--ink);
-}
-.supplier-item .sup-date {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--ink-2, #64748b);
-}
-.supplier-item .sup-desc {
-  margin-top: 6px;
-  font-size: 13px;
-  color: var(--ink-2, #475569);
-  line-height: 1.6;
-}
+/* 03 供应商动态列表样式已迁移至「SC-004 供应商档案」区块（sup-* 类） */
 
 /* ---------- 登录页 ---------- */
 .login-page {

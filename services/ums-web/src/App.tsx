@@ -7,6 +7,7 @@ import { AnalysisPage } from './pages/analysis/AnalysisPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { SsoLandingPage } from './pages/auth/SsoLandingPage';
 import { ProfilePage } from './pages/profile/ProfilePage';
+import { SupplyChainPage } from './pages/supplychain/SupplyChainPage';
 import { EmptyState } from './components/EmptyState';
 import { AdminRoute } from './components/AdminRoute';
 import { useAuth } from './auth/AuthContext';
@@ -60,6 +61,8 @@ export default function App() {
         <Route path="/news/:contentId" element={<NewsCenterPage />} />
         <Route path="/analysis" element={<AnalysisPage />} />
         <Route path="/analysis/:tab" element={<AnalysisPage />} />
+        <Route path="/supply-chain" element={<Navigate to="/supply-chain/materials" replace />} />
+        <Route path="/supply-chain/:tab" element={<SupplyChainPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/403" element={<ForbiddenPage />} />
         <Route
