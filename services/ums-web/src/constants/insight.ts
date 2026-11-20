@@ -96,6 +96,18 @@ export const DATA_TYPE_LABELS: Record<string, string> = {
 /** 未知/空值统一展示 */
 export const UNKNOWN_LABEL = '未确认';
 
+/**
+ * 四大分析维度 ↔ 情报分类（规范 5.1）映射。
+ * 事件情报不设独立板块，按维度分布展示在 /analysis/:tab 各子页，
+ * 与 v2.0 解析文档 5.2「四维度每日综述」的归类口径一致。
+ */
+export const DIMENSION_CATEGORIES: Record<string, readonly string[]> = {
+  policy: ['政策与监管', '政策与合规', '电力市场与商业模式'],
+  market: ['市场规模与趋势', '市场规模与需求'],
+  industry: ['竞争格局与供应链', '技术与产品'],
+  project: ['项目与招投标'],
+};
+
 export function importanceMeta(key: string | null) {
   return (key && IMPORTANCE_META[key]) || { label: '未定级', color: '#94a3b8' };
 }

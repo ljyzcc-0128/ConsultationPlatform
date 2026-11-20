@@ -566,7 +566,7 @@ public class InsightAnalysisServiceImpl implements InsightAnalysisService {
                   "region": "中国/北美/欧洲/亚太/中东/拉美/全球",
                   "country": "国家及细分地区",
                   "market": "电力市场名称，如 PJM/山东，无则 null",
-                  "category": "一级分类，从：政策与监管/电力市场与商业模式/市场规模与需求/项目与招投标/技术与产品/竞争格局与供应链/ESG与合规",
+                  "category": "一级分类，从：政策与监管/电力市场与商业模式/市场规模与需求/项目与招投标/技术与产品/竞争格局与供应链/ESG与合规。分类纪律：企业订单/合作协议/合资设厂/产能建设动态一律归「竞争格局与供应链」（订单是商业行为不是招投标项目）；「项目与招投标」仅限具体的储能电站项目立项/招标/建设/投运或政府推荐布局清单；电价机制/容量补偿/辅助服务规则归「电力市场与商业模式」",
                   "subcategories": ["二级标签"],
                   "eventDate": "YYYY-MM-DD 或 null",
                   "publicationDate": "YYYY-MM-DD 或 null",

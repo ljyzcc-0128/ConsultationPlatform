@@ -29,7 +29,8 @@ import {
 } from '../../api/analysis';
 import { getErrorMessage } from '../../api/client';
 import { DIMENSION_CONTENT } from './analysisData';
-import { DashboardTab } from './DashboardTab';
+import { fetchInsights, type InsightListItem } from '../../api/insight';
+import { DIMENSION_CATEGORIES, importanceMeta } from '../../constants/insight';
 
 /** 维度子页 key（导航在侧边栏，路由 /analysis/:tab 驱动） */
 const TAB_KEYS = ['policy', 'market', 'industry', 'project'] as const;
@@ -248,9 +249,6 @@ function HomeTab({ palette }: { palette: ChartPalette }) {
           );
         })}
       </div>
-
-      {/* 事件情报聚合 dashboard（AI 实质性分析，A–I 模块数据） */}
-      <DashboardTab palette={palette} />
     </>
   );
 }
@@ -381,6 +379,9 @@ function DimensionTab({ dimKey, palette }: { dimKey: string; palette: ChartPalet
         </div>
       )}
 
+      {/* 事件情报（AI 实质性分析，按本维度归类的事件级 Insight） */}
+      <DimensionInsights dimKey={dimKey} />
+
       <div className="chart-grid">
         {hasRegion && (
           <div className="chart-card">
@@ -420,6 +421,65 @@ function DimensionTab({ dimKey, palette }: { dimKey: string; palette: ChartPalet
         </div>
       )}
     </>
+  );
+}
+
+/* ---------------- 维度事件情报（AI 实质性分析，v2.0 文档 5.2 四维度归类） ---------------- */
+
+/** 维度子页内嵌的事件情报区：取该维度分类下的 Insight，P1 优先，点击进 A–I 详情 */
+function DimensionInsights({ dimKey }: { dimKey: string }) {
+  const navigate = useNavigate();
+  const [items, setItems] = useState<InsightListItem[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    // 单次拉取全量可发布情报（量级小），前端按维度分类过滤，避免多分类多次请求
+    fetchInsights({ page: 1, size: 100 })
+      .then((d) => { if (!cancelled) setItems(d.items); })
+      .catch(() => { if (!cancelled) setItems([]); });
+    return () => { cancelled = true; };
+  }, []);
+
+  if (items === null) return null;
+  const categories = DIMENSION_CATEGORIES[dimKey] ?? [];
+  const matched = items
+    .filter((i) => categories.includes((i.category ?? '').trim()))
+    .sort((a, b) => (a.importance ?? 'P9').localeCompare(b.importance ?? 'P9'));
+  if (matched.length === 0) return null;
+
+  return (
+    <div className="dim-section" data-testid={`dimension-insights-${dimKey}`}>
+      <h3 className="dim-brief-head">
+        事件情报 · {matched.length} 条
+        <span className="dim-brief-date">AI 实质性分析</span>
+        <AiTag />
+      </h3>
+      <div className="insight-card-list">
+        {matched.map((item) => {
+          const imp = importanceMeta(item.importance);
+          return (
+            <button
+              key={item.insightId}
+              type="button"
+              className="insight-card"
+              onClick={() => navigate(`/analysis/insights/${item.insightId}`)}
+            >
+              <span className="insight-card-head">
+                <span className="insight-badge" style={{ background: `${imp.color}1a`, color: imp.color }}>
+                  {item.importance ?? 'P-'}
+                </span>
+                <span className="insight-card-cat">{item.category ?? '未分类'}</span>
+                <span className="insight-card-flex" />
+                {item.region && <span>{item.region}</span>}
+                <span className="insight-card-date">{item.eventDate ?? item.analysisAsOf?.slice(0, 10) ?? '-'}</span>
+              </span>
+              <span className="insight-card-title">{item.title}</span>
+              {item.summary && <p className="insight-card-summary">{item.summary}</p>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 

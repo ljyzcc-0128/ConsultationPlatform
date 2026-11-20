@@ -15,7 +15,6 @@ const NAV_ITEMS = [
 /** 分析中心二级导航（设计稿：红框范围=侧边栏，子菜单挂"分析中心"下） */
 const ANALYSIS_SUB_ITEMS = [
   { key: '/analysis', label: '首页' },
-  { key: '/analysis/insights', label: '事件情报' },
   { key: '/analysis/policy', label: '政策与合规' },
   { key: '/analysis/market', label: '市场规模与趋势' },
   { key: '/analysis/industry', label: '行业与竞品' },
@@ -41,7 +40,6 @@ function useTopBarTitle(): string {
   const { pathname } = useLocation();
   if (pathname.startsWith('/admin')) return '管理后台';
   if (pathname.startsWith('/analysis')) {
-    if (pathname.startsWith('/analysis/insights')) return '分析中心 - 事件情报';
     const sub = ANALYSIS_SUB_ITEMS.find((i) => i.key === pathname);
     return sub && sub.key !== '/analysis' ? `分析中心 - ${sub.label}` : '分析中心';
   }

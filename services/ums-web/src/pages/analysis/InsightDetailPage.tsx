@@ -59,8 +59,16 @@ export function InsightDetailPage({ insightId }: { insightId: string }) {
     <div className="insight-detail" data-testid="insight-detail">
       {/* A 基础信息 */}
       <div className="insight-detail-head">
-        <button type="button" className="insight-back" onClick={() => navigate('/analysis/insights')}>
-          ← 返回情报列表
+        <button
+          type="button"
+          className="insight-back"
+          onClick={() => {
+            // 优先返回来源页（维度子页/咨询中心）；直接打开时回事件情报列表
+            if (window.history.state?.idx > 0) navigate(-1);
+            else navigate('/analysis/insights');
+          }}
+        >
+          ← 返回
         </button>
         <h2>{data.title}</h2>
         {data.originalTitle && <p className="insight-original">{data.originalTitle}</p>}
