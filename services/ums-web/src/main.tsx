@@ -19,7 +19,9 @@ const queryClient = new QueryClient({
 });
 
 async function enableMocking() {
-  if (!import.meta.env.DEV) return;
+  // DEV 常驻 mock；生产构建仅在 URL 带 ?demo=1 时加载（部署后预览供应链看板 mock 版式）
+  const isDemo = new URLSearchParams(window.location.search).has('demo');
+  if (!import.meta.env.DEV && !isDemo) return;
   const { worker } = await import('./mocks/browser');
   // 只拦截 mock handlers 中注册的接口，其余（真实后端接口）放行
   return worker.start({ onUnhandledRequest: 'bypass', serviceWorker: { url: '/mockServiceWorker.js' } });
