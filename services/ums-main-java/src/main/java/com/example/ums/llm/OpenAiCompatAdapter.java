@@ -48,6 +48,11 @@ public class OpenAiCompatAdapter implements LlmAdapter {
 
     @Override
     public String chat(String systemPrompt, String userPrompt, LlmOptions options) {
+        return chat(systemPrompt, userPrompt, options, false);
+    }
+
+    /** @param jsonMode true=附加 response_format json_object（GLM 须用对象形式，字符串形式报错） */
+    private String chat(String systemPrompt, String userPrompt, LlmOptions options, boolean jsonMode) {
         requireConfigured();
 
         String model = options.getModel() != null && !options.getModel().isBlank()
@@ -64,11 +69,21 @@ public class OpenAiCompatAdapter implements LlmAdapter {
         if (options.getMaxTokens() != null) {
             body.put("max_tokens", options.getMaxTokens());
         }
+        if (jsonMode) {
+            body.put("response_format", Map.of("type", "json_object"));
+        }
 
         JsonNode resp = postChatCompletions(body);
         String content = resp.path("choices").path(0).path("message").path("content").asText(null);
+        String finishReason = resp.path("choices").path(0).path("finish_reason").asText("");
+        if ("length".equals(finishReason)) {
+            log.error("LLM 输出被 max_tokens 截断: model={} maxTokens={}", model, options.getMaxTokens());
+            throw new IllegalStateException("LLM 输出被 max_tokens 截断（finish_reason=length，model="
+                    + model + "），需降低输出规模或提高上限");
+        }
         if (content == null || content.isBlank()) {
-            throw new IllegalStateException("LLM 返回内容为空（model=" + model + "）");
+            throw new IllegalStateException("LLM 返回内容为空（model=" + model
+                    + "，finish_reason=" + finishReason + "）");
         }
         logUsage(model, resp);
         return content;
@@ -76,9 +91,14 @@ public class OpenAiCompatAdapter implements LlmAdapter {
 
     @Override
     public <T> T structured(String systemPrompt, String userPrompt, Class<T> type) {
-        String raw = chat(systemPrompt, userPrompt + JSON_ONLY_SUFFIX,
-                LlmOptions.builder().temperature(0.1).build());
-        String json = stripCodeFence(raw.trim());
+        return structured(systemPrompt, userPrompt, type, LlmOptions.builder().temperature(0.1).build());
+    }
+
+    @Override
+    public <T> T structured(String systemPrompt, String userPrompt, Class<T> type, LlmOptions options) {
+        LlmOptions opts = options != null ? options : LlmOptions.builder().temperature(0.1).build();
+        String raw = chat(systemPrompt, userPrompt + JSON_ONLY_SUFFIX, opts, true);
+        String json = extractJson(raw.trim());
         try {
             return objectMapper.readValue(json, type);
         } catch (Exception e) {
@@ -130,6 +150,35 @@ public class OpenAiCompatAdapter implements LlmAdapter {
         if (!usage.isMissingNode() && !usage.isNull()) {
             log.info("LLM 调用完成: model={} prompt_tokens={} completion_tokens={}",
                     model, usage.path("prompt_tokens").asLong(-1), usage.path("completion_tokens").asLong(-1));
+        }
+    }
+
+    /**
+     * 提取 JSON：先剥离 ```json 代码围栏；仍非法时截取首个 '{' 到末个 '}' 之间的
+     * 片段再试（容错模型在 JSON 前后附加解释文字的情况），由调用方解析。
+     */
+    private String extractJson(String text) {
+        String stripped = stripCodeFence(text);
+        if (isValidJson(stripped)) {
+            return stripped;
+        }
+        int start = stripped.indexOf('{');
+        int end = stripped.lastIndexOf('}');
+        if (start >= 0 && end > start) {
+            String candidate = stripped.substring(start, end + 1);
+            if (isValidJson(candidate)) {
+                return candidate;
+            }
+        }
+        return stripped;
+    }
+
+    private boolean isValidJson(String text) {
+        try {
+            objectMapper.readTree(text);
+            return true;
+        } catch (Exception e) {
+            return false;
         }
     }
 

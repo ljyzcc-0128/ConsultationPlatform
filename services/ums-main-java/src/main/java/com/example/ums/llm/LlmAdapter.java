@@ -25,4 +25,10 @@ public interface LlmAdapter {
      * 模型输出带 ```json 代码围栏时自动剥离；解析失败抛出异常并携带原始输出便于排查。
      */
     <T> T structured(String systemPrompt, String userPrompt, Class<T> type);
+
+    /**
+     * 结构化输出（带参数）：大 JSON 输出（如情报 A–I 全量模块）可通过
+     * maxTokens 提高输出上限，通过 temperature 控制抽取稳定性。
+     */
+    <T> T structured(String systemPrompt, String userPrompt, Class<T> type, LlmOptions options);
 }

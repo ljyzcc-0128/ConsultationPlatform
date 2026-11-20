@@ -1,9 +1,11 @@
 import { Suspense, lazy } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { Spin } from 'antd';
 import { AppLayoutShell } from './layouts/AppLayoutShell';
 import { NewsCenterPage } from './pages/news/NewsCenterPage';
 import { AnalysisPage } from './pages/analysis/AnalysisPage';
+import { InsightsListPage } from './pages/analysis/InsightsListPage';
+import { InsightDetailPage } from './pages/analysis/InsightDetailPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { SsoLandingPage } from './pages/auth/SsoLandingPage';
 import { ProfilePage } from './pages/profile/ProfilePage';
@@ -34,6 +36,12 @@ function ForbiddenPage() {
   );
 }
 
+/** 情报详情路由包装：从 URL 取 insightId */
+function InsightDetailRoute() {
+  const { insightId } = useParams();
+  return <InsightDetailPage insightId={insightId ?? ''} />;
+}
+
 /** 受保护路由：未登录跳 /login */
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
@@ -60,6 +68,8 @@ export default function App() {
         <Route path="/news" element={<NewsCenterPage />} />
         <Route path="/news/:contentId" element={<NewsCenterPage />} />
         <Route path="/analysis" element={<AnalysisPage />} />
+        <Route path="/analysis/insights" element={<InsightsListPage />} />
+        <Route path="/analysis/insights/:insightId" element={<InsightDetailRoute />} />
         <Route path="/analysis/:tab" element={<AnalysisPage />} />
         <Route path="/supply-chain" element={<Navigate to="/supply-chain/materials" replace />} />
         <Route path="/supply-chain/:tab" element={<SupplyChainPage />} />

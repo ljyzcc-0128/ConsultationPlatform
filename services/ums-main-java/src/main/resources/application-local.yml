@@ -16,12 +16,14 @@ ums:
     enabled: ${UMS_AI_ENABLED:true}
     api-key: ${UMS_AI_API_KEY:9e3b495236444c79b60596367f54eedc.xq6e6CmcqEuE7TBA}          # 本地可留空，功能自动降级
 
-  # LLM 统一接入层（LlmAdapter）：晶彩日报 AI 综述 / 分析中心维度每日综述依赖。
+  # LLM 统一接入层（LlmAdapter）：晶彩日报 AI 综述 / 分析中心维度每日综述 / 事件情报生成依赖。
   # 不配置时生成任务 skipped，页面回退静态文案；本地复用 ums.ai 的 GLM 凭证。
   llm:
     base-url: ${UMS_LLM_BASE_URL:https://open.bigmodel.cn/api/paas/v4}
     api-key: ${UMS_LLM_API_KEY:9e3b495236444c79b60596367f54eedc.xq6e6CmcqEuE7TBA}
     model: ${UMS_LLM_MODEL:glm-4-flash}
+    # 事件情报为单次大 JSON 输出（A–I 全量模块），glm-4-flash 常超 60s，放宽到 180s
+    timeout-seconds: ${UMS_LLM_TIMEOUT_SECONDS:180}
 
   security:
     jwt:

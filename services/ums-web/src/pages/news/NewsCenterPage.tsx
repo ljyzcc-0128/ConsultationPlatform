@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Empty, Input, Spin } from 'antd';
 import {
   ExportOutlined,
@@ -18,6 +18,8 @@ import {
   type NewsDetail,
   type NewsItem,
 } from '../../api/news';
+import { fetchInsightStats, type InsightListItem } from '../../api/insight';
+import { importanceMeta } from '../../constants/insight';
 import { getErrorMessage } from '../../api/client';
 import { EmptyState } from '../../components/EmptyState';
 import { HighlightText } from '../../components/HighlightText';
@@ -154,6 +156,16 @@ export function NewsCenterPage() {
   const view: (NewsItem & { analysis?: NewsDetail['analysis'] }) | null =
     detail ?? selectedItem;
 
+  // 事件情报条：AI 实质性分析的最新事件卡片（引流分析中心 /analysis/insights）
+  const [latestInsights, setLatestInsights] = useState<InsightListItem[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    fetchInsightStats()
+      .then((s) => { if (!cancelled) setLatestInsights(s.latest.slice(0, 4)); })
+      .catch(() => { /* 情报未生成时静默隐藏该条 */ });
+    return () => { cancelled = true; };
+  }, []);
+
   return (
     <>
       {/* 搜索框 + 蓝色搜索按钮 */}
@@ -177,6 +189,35 @@ export function NewsCenterPage() {
           搜索
         </Button>
       </div>
+
+      {/* 事件情报条：AI 按事件归并的实质性分析（点击进入分析中心详情） */}
+      {latestInsights.length > 0 && (
+        <div className="insight-strip" data-testid="insight-strip">
+          <div className="insight-strip-head">
+            <b>今日事件情报</b>
+            <span className="ai-tag"><RobotOutlined /> AI 实质性分析</span>
+            <Link to="/analysis/insights" className="insight-strip-more">全部情报 →</Link>
+          </div>
+          <div className="insight-strip-list">
+            {latestInsights.map((item) => {
+              const imp = importanceMeta(item.importance);
+              return (
+                <Link
+                  key={item.insightId}
+                  to={`/analysis/insights/${item.insightId}`}
+                  className="insight-strip-card"
+                >
+                  <span className="insight-badge" style={{ background: `${imp.color}1a`, color: imp.color }}>
+                    {item.importance ?? 'P-'}
+                  </span>
+                  <span className="insight-strip-title">{item.title}</span>
+                  {item.region && <span className="meta-tag">{item.region}</span>}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* 两行 pill 筛选：区域 / 维度（服务端筛选） */}
       <div className="pill-rows">

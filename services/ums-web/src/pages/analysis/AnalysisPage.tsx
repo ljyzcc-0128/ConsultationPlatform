@@ -29,6 +29,7 @@ import {
 } from '../../api/analysis';
 import { getErrorMessage } from '../../api/client';
 import { DIMENSION_CONTENT } from './analysisData';
+import { DashboardTab } from './DashboardTab';
 
 /** 维度子页 key（导航在侧边栏，路由 /analysis/:tab 驱动） */
 const TAB_KEYS = ['policy', 'market', 'industry', 'project'] as const;
@@ -247,6 +248,9 @@ function HomeTab({ palette }: { palette: ChartPalette }) {
           );
         })}
       </div>
+
+      {/* 事件情报聚合 dashboard（AI 实质性分析，A–I 模块数据） */}
+      <DashboardTab palette={palette} />
     </>
   );
 }
