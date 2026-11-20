@@ -49,7 +49,7 @@ ums:
     # 供晶彩卡片按部门（市场部/产品部/供应链）分组推送；未启用时登录降级不阻断
     iam-org:
       enabled: ${UMS_SECURITY_IAMORG_ENABLED:false}
-      token-url: ${UMS_SECURITY_IAMORG_TOKENURL:https://jiptest.jinkosolar.com/JIP/IAM/IAM4_Sys_getToken_JWT}
+      token-url: ${UMS_SECURITY_IAMORG_TOKENURL:https://jiptest.jinkosolar.com/JIP/IAM/IAM4_Sys_getToken_JWT/1.0.0}
       org-url: ${UMS_SECURITY_IAMORG_ORGURL:https://jiptest.jinkosolar.com/JIP/IAM/IAM4_Org_getOrg_JWT}
       username: ${UMS_SECURITY_IAMORG_USERNAME:}
       password: ${UMS_SECURITY_IAMORG_PASSWORD:}

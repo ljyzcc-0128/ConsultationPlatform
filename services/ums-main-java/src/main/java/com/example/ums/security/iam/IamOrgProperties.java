@@ -21,8 +21,8 @@ public class IamOrgProperties {
     /** 是否启用组织接口补全（username/password/gateway 配置齐全才有实际意义） */
     private boolean enabled = false;
 
-    /** 获取 token 接口（IAM4_Sys_getToken_XXX，body 为应用账号/密码） */
-    private String tokenUrl = "https://jiptest.jinkosolar.com/JIP/IAM/IAM4_Sys_getToken_JWT";
+    /** 获取 token 接口（IAM4_Sys_getToken_JWT/1.0.0，body 为应用账号/密码） */
+    private String tokenUrl = "https://jiptest.jinkosolar.com/JIP/IAM/IAM4_Sys_getToken_JWT/1.0.0";
 
     /** 组织同步接口（2.1.1 IAM4_Org_getOrg_JWT） */
     private String orgUrl = "https://jiptest.jinkosolar.com/JIP/IAM/IAM4_Org_getOrg_JWT";
