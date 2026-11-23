@@ -9,13 +9,8 @@ vi.mock('../api/news', () => ({
   fetchNewsDetail: vi.fn(),
 }));
 
-vi.mock('../api/insight', () => ({
-  fetchInsightStats: vi.fn(),
-}));
-
 import { NewsCenterPage } from '../pages/news/NewsCenterPage';
 import { fetchNews, fetchNewsDetail } from '../api/news';
-import { fetchInsightStats } from '../api/insight';
 import type { NewsDetail, NewsItem, NewsPage } from '../api/news';
 
 const ITEM: NewsItem = {
@@ -69,19 +64,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(fetchNews).mockResolvedValue(page());
   vi.mocked(fetchNewsDetail).mockResolvedValue(DETAIL);
-  // 事件情报条：默认无情报（不渲染 insight-strip）
-  vi.mocked(fetchInsightStats).mockResolvedValue({
-    total: 0,
-    readyCount: 0,
-    countryCount: 0,
-    byImportance: {},
-    byPolicyStatus: {},
-    byCategory: {},
-    byRegion: {},
-    byPublishStatus: {},
-    monthly: [],
-    latest: [],
-  });
 });
 
 describe('资讯中心（真实接口 + 服务端筛选）', () => {
