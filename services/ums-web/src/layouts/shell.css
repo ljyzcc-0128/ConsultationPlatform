@@ -389,6 +389,14 @@
   margin: 0 0 12px;
 }
 
+/* 外部直达（分析中心"查看来源资讯原文"）：返回列表链接 */
+.news-back-link {
+  display: inline-block;
+  margin-bottom: 14px;
+  color: var(--brand-text, #2f6bff);
+  font-size: 13px;
+}
+
 .news-detail-tags {
   display: flex;
   gap: 8px;

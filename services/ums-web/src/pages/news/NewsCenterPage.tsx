@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Button, Empty, Input, Spin } from 'antd';
 import {
   ExportOutlined,
@@ -41,8 +41,11 @@ const PAGE_SIZE = 20;
  * 资讯中心（设计稿 v2）：真实采集资讯 + AI 分析（服务端筛选）。
  * 关键词/区域/维度走后端 /api/v1/contents 服务端筛选 + 游标分页加载更多；
  * 详情含正文与 AI 分析（cp_news_analysis），未加工的资讯显示"AI 分析生成中"。
+ * 外部直达 /news/:contentId（如分析中心"查看来源资讯原文"）只展示对应资讯详情。
  */
 export function NewsCenterPage() {
+  const { contentId } = useParams();
+  const isDirect = Boolean(contentId);
   const [searchParams, setSearchParams] = useSearchParams();
   const keyword = searchParams.get('q') ?? '';
   const region = searchParams.get('region') ?? '全部';
@@ -75,6 +78,13 @@ export function NewsCenterPage() {
 
   useEffect(() => {
     let cancelled = false;
+    if (isDirect) {
+      // 直达模式不拉列表（只展示 URL 指定的那条资讯）
+      setLoading(false);
+      return () => {
+        cancelled = true;
+      };
+    }
     setLoading(true);
     setError(null);
     fetchNews({
@@ -98,7 +108,7 @@ export function NewsCenterPage() {
     return () => {
       cancelled = true;
     };
-  }, [keyword, region, dimension]);
+  }, [keyword, region, dimension, isDirect]);
 
   const loadMore = useCallback(() => {
     if (!cursor || loadingMore) return;
@@ -119,11 +129,14 @@ export function NewsCenterPage() {
       .finally(() => setLoadingMore(false));
   }, [cursor, loadingMore, keyword, region, dimension]);
 
-  // 详情：当前选中项（默认第一条），从详情接口拉正文与 AI 分析
+  // 详情：当前选中项（直达模式取 URL contentId，否则默认第一条），从详情接口拉正文与 AI 分析
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const currentId = items.some((i) => i.articleId === selectedId)
-    ? selectedId
-    : (items[0]?.articleId ?? null);
+  const currentId =
+    isDirect && contentId
+      ? contentId
+      : items.some((i) => i.articleId === selectedId)
+        ? selectedId
+        : (items[0]?.articleId ?? null);
   const selectedItem = items.find((i) => i.articleId === currentId) ?? null;
 
   const [detail, setDetail] = useState<NewsDetail | null>(null);
@@ -153,8 +166,10 @@ export function NewsCenterPage() {
   }, [currentId]);
 
   // 详情展示优先取完整详情，未加载完成时回退列表项字段（标题/来源等即时可见）
-  const view: (NewsItem & { analysis?: NewsDetail['analysis'] }) | null =
-    detail ?? selectedItem;
+  const view: (NewsItem & {
+    analysis?: NewsDetail['analysis'];
+    body?: string | null;
+  }) | null = detail ?? selectedItem;
 
   // 事件情报条：AI 实质性分析的最新事件卡片（引流分析中心 /analysis/insights）
   const [latestInsights, setLatestInsights] = useState<InsightListItem[]>([]);
@@ -165,6 +180,30 @@ export function NewsCenterPage() {
       .catch(() => { /* 情报未生成时静默隐藏该条 */ });
     return () => { cancelled = true; };
   }, []);
+
+  // 详情面板内容（master-detail 右栏 / 外部直达整页共用）
+  const detailNode =
+    detailLoading && !detail ? (
+      <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>
+        <Spin />
+      </div>
+    ) : !view ? (
+      <Empty description={isDirect ? '未找到该资讯' : '选择左侧资讯查看详情'} />
+    ) : (
+      <NewsDetailView view={view} keyword={keyword} showBody={isDirect} />
+    );
+
+  // 外部直达（如分析中心"查看来源资讯原文"）：只展示 URL 指定的那条资讯详情，不带列表/筛选
+  if (isDirect) {
+    return (
+      <>
+        <Link to="/news" className="news-back-link">
+          ← 返回资讯列表
+        </Link>
+        <div className="news-detail-pane">{detailNode}</div>
+      </>
+    );
+  }
 
   return (
     <>
@@ -323,119 +362,142 @@ export function NewsCenterPage() {
 
           {/* 右：详情面板（摘要 / AI 分析 / 原文链接） */}
           <div className="news-detail-pane">
-            {detailLoading && !detail ? (
-              <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>
-                <Spin />
-              </div>
-            ) : !view ? (
-              <Empty description="选择左侧资讯查看详情" />
-            ) : (
-              <>
-                <div className="news-detail-head">
-                  <h2>
-                    <HighlightText text={view.title} keyword={keyword} />
-                  </h2>
-                  <div className="news-detail-tags">
-                    {view.dimension && (
-                      <span className="meta-tag dim">{view.dimension}</span>
-                    )}
-                    {view.region && <span className="meta-tag">{view.region}</span>}
-                    {view.analysis?.importanceScore != null && (
-                      <span className="meta-tag">{view.analysis.importanceScore} 分</span>
-                    )}
-                    <span className="ai-tag">
-                      <RobotOutlined /> AI 生成
-                    </span>
-                  </div>
-                  <div className="news-detail-meta">
-                    来源：{view.sourceName ?? '综合信源'} · 发布时间：
-                    {view.publishDate ?? '未知'}
-                    {view.analysis?.importanceScore != null &&
-                      ` · AI 重要性评分：${view.analysis.importanceScore} 分`}
-                  </div>
-                </div>
-
-                {/* 详情内容：纵向三卡片（摘要 / AI分析 / 原文链接，设计稿 v2） */}
-                <div className="news-detail-blocks">
-                  <section className="news-block nb-summary">
-                    <div className="news-block-head">
-                      <span className="nb-icon nb-icon-blue">
-                        <FileTextOutlined />
-                      </span>
-                      <h4>摘要</h4>
-                    </div>
-                    <p className="nb-text">{view.summary ?? '暂无摘要'}</p>
-                  </section>
-
-                  <section className="news-block nb-ai">
-                    <div className="news-block-head">
-                      <span className="nb-icon nb-spark">✦</span>
-                      <h4>AI分析</h4>
-                    </div>
-                    {view.analysis ? (
-                      <>
-                        {view.analysis.coreViews?.length ? (
-                          <div className="nb-item">
-                            <span className="nb-dot" />
-                            <div className="nb-item-body">
-                              <span className="nb-label">核心要点：</span>
-                              {view.analysis.coreViews.map((v) => (
-                                <div className="nb-text" key={v}>
-                                  {v}
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        ) : null}
-                        {view.analysis.impact && (
-                          <div className="nb-item">
-                            <span className="nb-dot" />
-                            <div className="nb-item-body">
-                              <span className="nb-label">影响评估：</span>
-                              <span className="nb-text">{view.analysis.impact}</span>
-                            </div>
-                          </div>
-                        )}
-                        {view.analysis.opportunity && (
-                          <div className="nb-item">
-                            <span className="nb-dot" />
-                            <div className="nb-item-body">
-                              <span className="nb-label">相关机会：</span>
-                              <span className="nb-text">{view.analysis.opportunity}</span>
-                            </div>
-                          </div>
-                        )}
-                        {!view.analysis.coreViews?.length &&
-                          !view.analysis.impact &&
-                          !view.analysis.opportunity && (
-                            <p className="nb-text">AI 分析内容生成中，敬请期待。</p>
-                          )}
-                      </>
-                    ) : (
-                      <p className="nb-text">该资讯尚未完成 AI 分析，稍后刷新即可查看。</p>
-                    )}
-                  </section>
-
-                  {view.originalUrl && (
-                    <section className="news-block nb-link">
-                      <div className="news-block-head">
-                        <span className="nb-icon nb-icon-blue">
-                          <LinkOutlined />
-                        </span>
-                        <h4>原文链接</h4>
-                      </div>
-                      <a className="nb-link" href={view.originalUrl} target="_blank" rel="noopener">
-                        {view.title}
-                        <ExportOutlined />
-                      </a>
-                    </section>
-                  )}
-                </div>
-              </>
-            )}
+            {detailNode}
           </div>
         </div>
       )}
+    </>
+  );
+}
+
+/** 详情面板内容（摘要 / AI 分析 / 原文链接三卡片，master-detail 右栏与外部直达共用；直达模式额外展示原文正文） */
+function NewsDetailView({
+  view,
+  keyword,
+  showBody = false,
+}: {
+  view: (NewsItem & {
+    analysis?: NewsDetail['analysis'];
+    body?: string | null;
+  }) | null;
+  keyword: string;
+  showBody?: boolean;
+}) {
+  if (!view) return null;
+  return (
+    <>
+      <div className="news-detail-head">
+        <h2>
+          <HighlightText text={view.title} keyword={keyword} />
+        </h2>
+        <div className="news-detail-tags">
+          {view.dimension && (
+            <span className="meta-tag dim">{view.dimension}</span>
+          )}
+          {view.region && <span className="meta-tag">{view.region}</span>}
+          {view.analysis?.importanceScore != null && (
+            <span className="meta-tag">{view.analysis.importanceScore} 分</span>
+          )}
+          <span className="ai-tag">
+            <RobotOutlined /> AI 生成
+          </span>
+        </div>
+        <div className="news-detail-meta">
+          来源：{view.sourceName ?? '综合信源'} · 发布时间：
+          {view.publishDate ?? '未知'}
+          {view.analysis?.importanceScore != null &&
+            ` · AI 重要性评分：${view.analysis.importanceScore} 分`}
+        </div>
+      </div>
+
+      {/* 详情内容：纵向三卡片（摘要 / AI分析 / 原文链接，设计稿 v2） */}
+      <div className="news-detail-blocks">
+        <section className="news-block nb-summary">
+          <div className="news-block-head">
+            <span className="nb-icon nb-icon-blue">
+              <FileTextOutlined />
+            </span>
+            <h4>摘要</h4>
+          </div>
+          <p className="nb-text">{view.summary ?? '暂无摘要'}</p>
+        </section>
+
+        {showBody && view.body && (
+          <section className="news-block nb-summary">
+            <div className="news-block-head">
+              <span className="nb-icon nb-icon-blue">
+                <FileTextOutlined />
+              </span>
+              <h4>原文正文</h4>
+            </div>
+            <p className="nb-text" style={{ whiteSpace: 'pre-wrap' }}>{view.body}</p>
+          </section>
+        )}
+
+        <section className="news-block nb-ai">
+          <div className="news-block-head">
+            <span className="nb-icon nb-spark">✦</span>
+            <h4>AI分析</h4>
+          </div>
+          {view.analysis ? (
+            <>
+              {view.analysis.coreViews?.length ? (
+                <div className="nb-item">
+                  <span className="nb-dot" />
+                  <div className="nb-item-body">
+                    <span className="nb-label">核心要点：</span>
+                    {view.analysis.coreViews.map((v) => (
+                      <div className="nb-text" key={v}>
+                        {v}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              {view.analysis.impact && (
+                <div className="nb-item">
+                  <span className="nb-dot" />
+                  <div className="nb-item-body">
+                    <span className="nb-label">影响评估：</span>
+                    <span className="nb-text">{view.analysis.impact}</span>
+                  </div>
+                </div>
+              )}
+              {view.analysis.opportunity && (
+                <div className="nb-item">
+                  <span className="nb-dot" />
+                  <div className="nb-item-body">
+                    <span className="nb-label">相关机会：</span>
+                    <span className="nb-text">{view.analysis.opportunity}</span>
+                  </div>
+                </div>
+              )}
+              {!view.analysis.coreViews?.length &&
+                !view.analysis.impact &&
+                !view.analysis.opportunity && (
+                  <p className="nb-text">AI 分析内容生成中，敬请期待。</p>
+                )}
+            </>
+          ) : (
+            <p className="nb-text">该资讯尚未完成 AI 分析，稍后刷新即可查看。</p>
+          )}
+        </section>
+
+        {view.originalUrl && (
+          <section className="news-block nb-link">
+            <div className="news-block-head">
+              <span className="nb-icon nb-icon-blue">
+                <LinkOutlined />
+              </span>
+              <h4>原文链接</h4>
+            </div>
+            <a className="nb-link" href={view.originalUrl} target="_blank" rel="noopener">
+              {view.title}
+              <ExportOutlined />
+            </a>
+          </section>
+        )}
+      </div>
     </>
   );
 }

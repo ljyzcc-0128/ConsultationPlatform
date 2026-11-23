@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 vi.mock('../api/news', () => ({
   fetchNews: vi.fn(),
@@ -55,7 +55,10 @@ function page(overrides: Partial<NewsPage> = {}): NewsPage {
 function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <NewsCenterPage />
+      <Routes>
+        <Route path="/news" element={<NewsCenterPage />} />
+        <Route path="/news/:contentId" element={<NewsCenterPage />} />
+      </Routes>
     </MemoryRouter>,
   );
 }
@@ -127,5 +130,26 @@ describe('资讯中心（真实接口 + 服务端筛选）', () => {
     renderAt('/news');
 
     expect(await screen.findByText('资讯加载失败')).toBeInTheDocument();
+  });
+});
+
+describe('资讯直达详情（分析中心"查看来源资讯原文"跳转 /news/:id）', () => {
+  it('只展示 URL 指定资讯的详情，不渲染列表与筛选', async () => {
+    renderAt('/news/a-1');
+
+    expect(await screen.findByText('正文内容')).toBeInTheDocument();
+    expect(screen.getAllByText('欧盟发布新版储能法规').length).toBeGreaterThan(0);
+    expect(fetchNewsDetail).toHaveBeenCalledWith('a-1');
+    expect(fetchNews).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('news-list')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('news-search')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '← 返回资讯列表' })).toBeInTheDocument();
+  });
+
+  it('直达资讯不存在时展示未找到提示', async () => {
+    vi.mocked(fetchNewsDetail).mockRejectedValue(new Error('404'));
+    renderAt('/news/not-exist');
+
+    expect(await screen.findByText('未找到该资讯')).toBeInTheDocument();
   });
 });
