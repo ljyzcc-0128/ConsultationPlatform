@@ -6,5 +6,6 @@ public record SourceUpdateRequest(
         Boolean crawlEnabled,
         String crawlFrequency,
         String priority,
+        Integer credibilityTier,
         String remark) {
 }

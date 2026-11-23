@@ -452,7 +452,9 @@ public class InsightAnalysisServiceImpl implements InsightAnalysisService {
             return null;
         }
         return new InsightDetailDto(
-                row.getInsightId(), row.getNewsId(), row.getTitle(), row.getOriginalTitle(),
+                row.getInsightId(), row.getNewsId(),
+                // 主来源口子：当前单来源 = newsId；事件级归并后改按 cp_source.credibility_tier 取最高（见 InsightDetailDto 注释）
+                row.getNewsId(), row.getTitle(), row.getOriginalTitle(),
                 row.getRegion(), row.getCountry(), row.getMarket(), row.getCategory(),
                 parseList(row.getSubcategories(), new TypeReference<List<String>>() {}),
                 row.getEventDate(), row.getPublicationDate(), row.getPolicyStatus(), row.getProjectStatus(),

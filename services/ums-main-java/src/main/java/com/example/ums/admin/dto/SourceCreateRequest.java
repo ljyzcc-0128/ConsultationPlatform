@@ -11,6 +11,7 @@ public record SourceCreateRequest(
         Boolean crawlEnabled,
         String crawlFrequency,
         String priority,
+        Integer credibilityTier,
         Boolean pagination,
         Boolean fetchDetail,
         Boolean dateFilter,

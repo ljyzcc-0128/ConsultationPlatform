@@ -29,6 +29,13 @@ const FREQUENCY_OPTIONS = ['1/day', '1/12h', '1/6h', '1/hour'].map((f) => ({
 
 const PRIORITY_OPTIONS = ['P0', 'P1', 'P2'].map((p) => ({ value: p, label: p }));
 
+/** 信源可信度排级（人工维护）：同事件多来源情报时按此选择跳转信源 */
+const CREDIBILITY_TIER_OPTIONS = [
+  { value: 1, label: 'T1 · 最高（官方/一手权威）' },
+  { value: 2, label: 'T2 · 常规（主流行业媒体）' },
+  { value: 3, label: 'T3 · 低（转述/聚合类）' },
+];
+
 const LANGUAGE_OPTIONS = [
   { value: 'zh-CN', label: '中文' },
   { value: 'en', label: 'English' },
@@ -112,6 +119,7 @@ export function SourcesPage() {
       crawlEnabled: record.crawlEnabled,
       crawlFrequency: record.crawlFrequency,
       priority: record.priority,
+      credibilityTier: record.credibilityTier ?? 2,
       remark: record.remark ?? '',
     });
   };
@@ -184,6 +192,12 @@ export function SourcesPage() {
               },
               { title: '频率', dataIndex: 'crawlFrequency', width: 90 },
               { title: '优先级', dataIndex: 'priority', width: 80 },
+              {
+                title: '可信度',
+                dataIndex: 'credibilityTier',
+                width: 80,
+                render: (v: number | null) => `T${v ?? 2}`,
+              },
               {
                 title: '最近抓取',
                 dataIndex: 'lastCrawlTime',
@@ -266,6 +280,7 @@ export function SourcesPage() {
                 crawlEnabled: values.crawlEnabled,
                 crawlFrequency: values.crawlFrequency,
                 priority: values.priority,
+                credibilityTier: values.credibilityTier,
                 remark: values.remark ?? undefined,
               };
               updateMutation.mutate({ id: editing.sourceId, body });
@@ -279,6 +294,13 @@ export function SourcesPage() {
             </Form.Item>
             <Form.Item name="priority" label="优先级">
               <Select options={PRIORITY_OPTIONS} />
+            </Form.Item>
+            <Form.Item
+              name="credibilityTier"
+              label="可信度排级"
+              tooltip="人工维护；同事件多条来源资讯时，情报原文跳转按此排级选最高可信度信源"
+            >
+              <Select options={CREDIBILITY_TIER_OPTIONS} />
             </Form.Item>
             <Form.Item name="crawlEnabled" label="启用定时抓取" valuePropName="checked">
               <Switch />
@@ -325,6 +347,14 @@ export function SourcesPage() {
             </Form.Item>
             <Form.Item name="priority" label="优先级">
               <Select options={PRIORITY_OPTIONS} />
+            </Form.Item>
+            <Form.Item
+              name="credibilityTier"
+              label="可信度排级"
+              initialValue={2}
+              tooltip="人工维护；同事件多条来源资讯时，情报原文跳转按此排级选最高可信度信源"
+            >
+              <Select options={CREDIBILITY_TIER_OPTIONS} />
             </Form.Item>
             <Form.Item name="crawlEnabled" label="启用定时抓取" valuePropName="checked">
               <Switch />

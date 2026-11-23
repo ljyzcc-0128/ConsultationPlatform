@@ -32,6 +32,9 @@ public class CpSource {
 
     private String priority;
 
+    /** 信源可信度排级（人工维护）：1=最高/2=常规/3=低；多来源时按此选跳转目标 */
+    private Integer credibilityTier;
+
     private Boolean pagination;
 
     private Boolean fetchDetail;
@@ -71,6 +74,8 @@ public class CpSource {
     public void setCrawlFrequency(String crawlFrequency) { this.crawlFrequency = crawlFrequency; }
     public String getPriority() { return priority; }
     public void setPriority(String priority) { this.priority = priority; }
+    public Integer getCredibilityTier() { return credibilityTier; }
+    public void setCredibilityTier(Integer credibilityTier) { this.credibilityTier = credibilityTier; }
     public Boolean getPagination() { return pagination; }
     public void setPagination(Boolean pagination) { this.pagination = pagination; }
     public Boolean getFetchDetail() { return fetchDetail; }

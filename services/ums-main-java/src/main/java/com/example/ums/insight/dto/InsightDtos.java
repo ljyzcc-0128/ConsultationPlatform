@@ -111,6 +111,13 @@ public final class InsightDtos {
     public record InsightDetailDto(
             String insightId,
             String newsId,
+            /**
+             * 主来源资讯 ID（"查看来源资讯原文"跳转目标）。
+             * 口子预留：当前单篇资讯生成一份情报，= newsId；
+             * 后续事件级归并（一份情报对应多条来源资讯）时，
+             * 按来源信源的 cp_source.credibility_tier（人工排级 1=最高/2=常规/3=低）取最高可信度信源的资讯。
+             */
+            String primarySourceNewsId,
             String title,
             String originalTitle,
             String region,

@@ -58,6 +58,7 @@ public class AdminSourceServiceImpl implements AdminSourceService {
         source.setCrawlEnabled(request.crawlEnabled() != null ? request.crawlEnabled() : true);
         source.setCrawlFrequency(request.crawlFrequency() != null && !request.crawlFrequency().isBlank() ? request.crawlFrequency() : "1/day");
         source.setPriority(request.priority() != null && !request.priority().isBlank() ? request.priority() : "P1");
+        source.setCredibilityTier(request.credibilityTier() != null ? request.credibilityTier() : 2);
         source.setPagination(request.pagination() != null ? request.pagination() : true);
         source.setFetchDetail(request.fetchDetail() != null ? request.fetchDetail() : true);
         source.setDateFilter(request.dateFilter() != null ? request.dateFilter() : true);
@@ -86,6 +87,12 @@ public class AdminSourceServiceImpl implements AdminSourceService {
         }
         if (request.priority() != null) {
             source.setPriority(request.priority());
+        }
+        if (request.credibilityTier() != null) {
+            if (request.credibilityTier() < 1 || request.credibilityTier() > 3) {
+                throw new IllegalArgumentException("可信度排级取值 1~3（1=最高/2=常规/3=低）");
+            }
+            source.setCredibilityTier(request.credibilityTier());
         }
         if (request.remark() != null) {
             source.setRemark(request.remark());

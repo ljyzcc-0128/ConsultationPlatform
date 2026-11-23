@@ -104,6 +104,8 @@ export interface InsightPage {
 /** 情报详情（A–I 模块全量，GET /api/v1/insights/{id}） */
 export interface InsightDetail extends InsightListItem {
   newsId: string;
+  /** 主来源资讯 ID（查看来源资讯原文的跳转目标；事件级归并后按信源可信度排级选择） */
+  primarySourceNewsId: string;
   originalTitle: string | null;
   market: string | null;
   subcategories: string[];

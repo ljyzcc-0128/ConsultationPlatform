@@ -9,6 +9,8 @@ export interface Source {
   crawlEnabled: boolean;
   crawlFrequency: string;
   priority: string;
+  /** 信源可信度排级（人工维护）：1=最高/2=常规/3=低 */
+  credibilityTier: number;
   language: string;
   category: string | null; // JSON 字符串
   lastCrawlTime: string | null;
@@ -20,6 +22,7 @@ export interface SourceUpdateBody {
   crawlEnabled?: boolean;
   crawlFrequency?: string;
   priority?: string;
+  credibilityTier?: number;
   sourceName?: string;
   remark?: string;
 }
@@ -168,6 +171,7 @@ export interface SourceCreateBody {
   crawlEnabled?: boolean;
   crawlFrequency?: string;
   priority?: string;
+  credibilityTier?: number;
   pagination?: boolean;
   fetchDetail?: boolean;
   dateFilter?: boolean;

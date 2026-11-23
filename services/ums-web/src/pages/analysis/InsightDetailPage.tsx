@@ -295,7 +295,8 @@ export function InsightDetailPage({ insightId }: { insightId: string }) {
 
       {/* 底部：关联原始资讯 */}
       <div className="insight-detail-foot">
-        <Link to={`/news/${data.newsId}`} className="insight-source-link">查看来源资讯原文 →</Link>
+        {/* 主来源跳转：优先 primarySourceNewsId（事件级归并后按信源可信度排级选择），回退 newsId */}
+        <Link to={`/news/${data.primarySourceNewsId ?? data.newsId}`} className="insight-source-link">查看来源资讯原文 →</Link>
       </div>
     </div>
   );
