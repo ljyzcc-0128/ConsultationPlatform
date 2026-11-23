@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Button, Empty, Input, Spin } from 'antd';
+import { Button, DatePicker, Empty, Input, Spin } from 'antd';
+import dayjs from 'dayjs';
 import {
   ExportOutlined,
   FileTextOutlined,
@@ -50,6 +51,8 @@ export function NewsCenterPage() {
   const keyword = searchParams.get('q') ?? '';
   const region = searchParams.get('region') ?? '全部';
   const dimension = searchParams.get('dim') ?? '全部';
+  // 发布日期筛选：默认当天（列表只展示当日最新数据），可切换其他日期，清空=全部日期
+  const date = searchParams.get('date') ?? dayjs().format('YYYY-MM-DD');
 
   const [keywordInput, setKeywordInput] = useState(keyword);
 
@@ -90,6 +93,7 @@ export function NewsCenterPage() {
     fetchNews({
       limit: PAGE_SIZE,
       q: keyword || undefined,
+      date: date || undefined,
       region: region !== '全部' ? region : undefined,
       dimension: dimension !== '全部' ? dimension : undefined,
     })
@@ -108,7 +112,7 @@ export function NewsCenterPage() {
     return () => {
       cancelled = true;
     };
-  }, [keyword, region, dimension, isDirect]);
+  }, [keyword, date, region, dimension, isDirect]);
 
   const loadMore = useCallback(() => {
     if (!cursor || loadingMore) return;
@@ -117,6 +121,7 @@ export function NewsCenterPage() {
       limit: PAGE_SIZE,
       cursor,
       q: keyword || undefined,
+      date: date || undefined,
       region: region !== '全部' ? region : undefined,
       dimension: dimension !== '全部' ? dimension : undefined,
     })
@@ -127,7 +132,7 @@ export function NewsCenterPage() {
       })
       .catch((e) => setError(getErrorMessage(e)))
       .finally(() => setLoadingMore(false));
-  }, [cursor, loadingMore, keyword, region, dimension]);
+  }, [cursor, loadingMore, keyword, date, region, dimension]);
 
   // 详情：当前选中项（直达模式取 URL contentId，否则默认第一条），从详情接口拉正文与 AI 分析
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -227,6 +232,14 @@ export function NewsCenterPage() {
         >
           搜索
         </Button>
+        {/* 日期切换：默认当天最新数据，可更换日期（清空=全部日期） */}
+        <DatePicker
+          size="large"
+          value={date ? dayjs(date) : null}
+          onChange={(d) => updateParam('date', d ? d.format('YYYY-MM-DD') : null)}
+          placeholder="选择日期"
+          data-testid="news-date-picker"
+        />
       </div>
 
       {/* 事件情报条：AI 按事件归并的实质性分析（点击进入分析中心详情） */}

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import dayjs from 'dayjs';
 
 vi.mock('../api/news', () => ({
   fetchNews: vi.fn(),
@@ -102,6 +103,24 @@ describe('资讯中心（真实接口 + 服务端筛选）', () => {
     await screen.findByText('欧盟发布新版储能法规');
     expect(fetchNews).toHaveBeenCalledWith(
       expect.objectContaining({ q: '储能', region: '欧洲', dimension: '政策与合规' }),
+    );
+  });
+
+  it('默认只请求当天数据，更换日期后按新日期重新请求', async () => {
+    renderAt('/news');
+
+    await screen.findByText('欧盟发布新版储能法规');
+    const today = dayjs().format('YYYY-MM-DD');
+    expect(fetchNews).toHaveBeenLastCalledWith(expect.objectContaining({ date: today }));
+
+    // 更换日期 → 按新日期重新请求（antd DatePicker 输入后失焦提交）
+    const input = screen.getByTestId('news-date-picker') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '2026-11-10' } });
+    fireEvent.blur(input);
+    await waitFor(() =>
+      expect(fetchNews).toHaveBeenLastCalledWith(
+        expect.objectContaining({ date: '2026-11-10' }),
+      ),
     );
   });
 

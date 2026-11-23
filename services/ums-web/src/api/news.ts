@@ -48,14 +48,20 @@ export interface NewsQuery {
   q?: string;
   region?: string;
   dimension?: string;
+  /** 发布日期（单日筛选，后端 dateFrom=dateTo=该日） */
+  date?: string;
 }
 
-/** 资讯时间线（服务端筛选：关键词 / 区域 / 维度 + 游标分页） */
+/** 资讯时间线（服务端筛选：关键词 / 日期 / 区域 / 维度 + 游标分页） */
 export function fetchNews(params: NewsQuery): Promise<NewsPage> {
   const search = new URLSearchParams();
   if (params.limit) search.set('limit', String(params.limit));
   if (params.cursor) search.set('cursor', params.cursor);
   if (params.q) search.set('q', params.q);
+  if (params.date) {
+    search.set('dateFrom', params.date);
+    search.set('dateTo', params.date);
+  }
   if (params.region) search.set('region', params.region);
   if (params.dimension) search.set('dimension', params.dimension);
   const qs = search.toString();
