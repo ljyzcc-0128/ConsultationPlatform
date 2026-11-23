@@ -122,7 +122,7 @@ describe('分析中心首页（四大分析维度概览，事件情报统计）'
     renderAt('/analysis');
 
     await userEvent.click(await screen.findByRole('button', { name: '政策与合规' }));
-    expect(await screen.findByText('每日综述')).toBeInTheDocument();
+    expect(await screen.findByText('每日分析')).toBeInTheDocument();
   });
 
   it('接口失败时显示错误空态', async () => {
@@ -136,7 +136,7 @@ describe('分析中心首页（四大分析维度概览，事件情报统计）'
     vi.mocked(fetchInsights).mockResolvedValue({ page: 1, size: 100, total: 0, items: [] });
     renderAt('/analysis');
 
-    expect(await screen.findByText('暂无分析数据')).toBeInTheDocument();
+    expect(await screen.findByText(/暂无分析数据/)).toBeInTheDocument();
   });
 });
 
@@ -146,7 +146,7 @@ describe('维度子页（每日综述 + 事件情报）', () => {
     vi.mocked(fetchInsights).mockResolvedValue(INSIGHT_PAGE);
     renderAt('/analysis/policy');
 
-    expect(await screen.findByText('每日综述')).toBeInTheDocument();
+    expect(await screen.findByText('每日分析')).toBeInTheDocument();
     expect(screen.getByText('2026-11-20 生成')).toBeInTheDocument();
     expect(screen.getByText(POLICY_BRIEF.content)).toBeInTheDocument();
     // 政策维度事件卡片（i-1）
@@ -164,7 +164,7 @@ describe('维度子页（每日综述 + 事件情报）', () => {
 
     expect(await screen.findByText('事件情报 · 1 条')).toBeInTheDocument();
     expect(screen.getByText('Sungrow等公司宣布超过4GWh的储能合作协议和订单')).toBeInTheDocument();
-    expect(screen.getByText(/综述尚未生成/)).toBeInTheDocument();
+    expect(screen.getByText(/分析尚未生成/)).toBeInTheDocument();
   });
 
   it('维度无事件时展示空态说明', async () => {

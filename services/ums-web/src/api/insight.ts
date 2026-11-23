@@ -146,6 +146,8 @@ export interface InsightListParams {
   policyStatus?: string;
   publishStatus?: string;
   q?: string;
+  /** 事件日期过滤（yyyy-MM-dd），分析中心默认传当日；不传=全部日期 */
+  date?: string;
 }
 
 export function fetchInsights(params: InsightListParams = {}): Promise<InsightPage> {
@@ -174,7 +176,9 @@ export interface DimensionBrief {
   aiModel: string | null;
 }
 
-/** 某维度最新每日综述（404=暂无综述） */
-export function fetchDimensionBrief(dimension: string): Promise<DimensionBrief> {
-  return api.get('/v1/insights/dimension-briefs', { params: { dimension } });
+/** 某维度每日分析（date=yyyy-MM-dd 查指定日期，缺省=最新一篇；404=暂无分析） */
+export function fetchDimensionBrief(dimension: string, date?: string): Promise<DimensionBrief> {
+  return api.get('/v1/insights/dimension-briefs', {
+    params: date ? { dimension, date } : { dimension },
+  });
 }

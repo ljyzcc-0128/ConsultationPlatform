@@ -19,7 +19,7 @@ pagination: false
 max_pages: 1
 max_items: 20
 request_interval_sec: 5
-request_timeout_sec: 45
+request_timeout_sec: 120  # 2026-11-23 站点响应极慢（首字节~25s、整页741KB约50s），45s 超时导致 fetch_list TimeoutError，放宽至 120s
 js_render: true          # 列表页 Nuxt 客户端渲染，静态 HTML 无条目（2026-11-18 实测）
 render_wait_sec: 9       # domcontentloaded 后约 9s 条目全部注入
 

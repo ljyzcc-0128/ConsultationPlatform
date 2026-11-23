@@ -18,6 +18,11 @@ public interface InsightDimensionBriefMapper {
             + "ORDER BY brief_date DESC LIMIT 1")
     CpInsightDimensionBrief selectLatest(@Param("dimension") String dimension);
 
+    @Select("SELECT * FROM cp_insight_dimension_brief WHERE dimension = #{dimension} "
+            + "AND brief_date = #{briefDate} LIMIT 1")
+    CpInsightDimensionBrief selectByDate(@Param("dimension") String dimension,
+            @Param("briefDate") java.time.LocalDate briefDate);
+
     @Insert("INSERT INTO cp_insight_dimension_brief "
             + "(dimension, brief_date, content, event_count, p1_count, p2_count, p3_count, "
             + "source_insights, ai_model) VALUES "

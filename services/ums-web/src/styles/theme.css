@@ -1782,6 +1782,31 @@ body.theme-cool {
   color: var(--ink);
 }
 
+/* 每日分析 Brief（Markdown 轻量渲染：分节标题 / 列表 / 段落） */
+.dim-brief-md h4 {
+  margin: 14px 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.dim-brief-md h4:first-child {
+  margin-top: 0;
+}
+
+.dim-brief-md p {
+  margin: 0 0 6px;
+}
+
+.dim-brief-md ul {
+  margin: 0 0 6px;
+  padding-left: 20px;
+}
+
+.dim-brief-md li {
+  margin: 2px 0;
+}
+
 /* E 核心数据 */
 .insight-metrics-grid {
   display: grid;

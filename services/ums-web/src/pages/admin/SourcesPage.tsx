@@ -48,6 +48,26 @@ const CRAWL_STATUS_TEXT: Record<string, { text: string; status: 'default' | 'pro
   Failed: { text: '失败', status: 'error' },
 };
 
+/** 列表排序：失败、未触发放前边，其次运行中，成功置底 */
+const CRAWL_STATUS_ORDER: Record<string, number> = {
+  Failed: 0,
+  NotRun: 1,
+  Running: 2,
+  Success: 3,
+};
+
+function byCrawlStatus(a: Source, b: Source): number {
+  return (CRAWL_STATUS_ORDER[a.crawlStatus] ?? 1) - (CRAWL_STATUS_ORDER[b.crawlStatus] ?? 1);
+}
+
+/** 状态筛选项（与表格状态文案一致） */
+const STATUS_FILTER_OPTIONS = [
+  { value: 'NotRun', label: '未运行' },
+  { value: 'Running', label: '运行中' },
+  { value: 'Success', label: '成功' },
+  { value: 'Failed', label: '失败' },
+];
+
 interface SourceFormValues extends SourceUpdateBody {
   sourceName: string;
 }
@@ -63,7 +83,11 @@ export function SourcesPage() {
 
   const table = useCrudTable<Source>({
     queryKey: ['admin-sources'],
-    fetcher: () => api.get<never, Source[]>('/v1/admin/sources'),
+    fetcher: async () => {
+      const list = await api.get<never, Source[]>('/v1/admin/sources');
+      // 稳定排序：同状态内保持后端 priority/sourceId 顺序
+      return [...list].sort(byCrawlStatus);
+    },
   });
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['admin-sources'] });
@@ -149,12 +173,6 @@ export function SourcesPage() {
             <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
               新增信源
             </Button>
-            <Input.Search
-              placeholder="按信源名称筛选"
-              allowClear
-              style={{ width: 200 }}
-              onSearch={(v) => table.setFilter('sourceName', v)}
-            />
             <Button icon={<ReloadOutlined />} onClick={() => table.reload()}>
               刷新
             </Button>
@@ -163,6 +181,30 @@ export function SourcesPage() {
       </div>
 
       <div className="admin-table-wrap">
+        {/* 查询条件：信源ID / 名称 / 状态 */}
+        <Space wrap size={12} style={{ marginBottom: 16 }}>
+          <Input.Search
+            placeholder="信源ID"
+            allowClear
+            style={{ width: 140 }}
+            onSearch={(v) => table.setFilter('sourceId', v)}
+            onChange={(e) => { if (!e.target.value) table.setFilter('sourceId', ''); }}
+          />
+          <Input.Search
+            placeholder="信源名称"
+            allowClear
+            style={{ width: 180 }}
+            onSearch={(v) => table.setFilter('sourceName', v)}
+            onChange={(e) => { if (!e.target.value) table.setFilter('sourceName', ''); }}
+          />
+          <Select
+            placeholder="状态"
+            allowClear
+            style={{ width: 120 }}
+            options={STATUS_FILTER_OPTIONS}
+            onChange={(v) => table.setFilter('crawlStatus', v ?? '')}
+          />
+        </Space>
         {table.query.isError ? (
           <ErrorState error={table.query.error} onRetry={() => table.reload()} />
         ) : table.query.isLoading ? (

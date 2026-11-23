@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { Button, Spin } from 'antd';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Button, DatePicker, Spin } from 'antd';
+import dayjs, { type Dayjs } from 'dayjs';
 import {
   ArrowRightOutlined,
   AuditOutlined,
@@ -24,8 +25,10 @@ import { DIMENSION_CATEGORIES, importanceMeta } from '../../constants/insight';
 /**
  * 分析中心（v2.0 解析文档第五章口径）：
  * - 首页：四维度概览卡片（数据源=事件情报统计）
- * - 维度子页：每日综述（AI 按本维度事件生成）+ 当日统计 + 事件情报卡片
+ * - 维度子页：每日分析（AI 按本维度当日事件分析其传递信号，非事件总结）+ 当日统计 + 事件情报卡片
  * 全部内容基于 cp_industry_insight（AI 实质性分析链路），无旧维度接口数据。
+ * 日期筛选：首页与四个维度 Tab 统一共用同一筛选日期（切 Tab 不丢失），默认仅展示当日数据，
+ * DatePicker 可切换任意日期，清空=全部日期，并同步到 URL ?date=（与资讯中心口径一致）。
  */
 
 /** 维度子页 key（导航在侧边栏，路由 /analysis/:tab 驱动） */
@@ -62,6 +65,61 @@ function PageSpin() {
   );
 }
 
+/**
+ * 分析中心统一日期筛选：首页与四个维度 Tab 共用同一筛选日期，切换 Tab 不丢失。
+ * 首次进入以当前路由 ?date= 初始化（刷新/分享可复现，缺省=当日）；
+ * null=已清空（全部日期）；此后以内存共享值为准，并同步回当前路由 URL。
+ */
+let sharedDate: string | null | undefined = undefined;
+
+type SetParams = (
+  update: URLSearchParams | ((prev: URLSearchParams) => URLSearchParams),
+  opts?: { replace?: boolean },
+) => void;
+
+function writeDateParam(setSearchParams: SetParams, date: string | null) {
+  setSearchParams(
+    (prev) => {
+      const next = new URLSearchParams(prev);
+      if (date) next.set('date', date);
+      else next.delete('date');
+      return next;
+    },
+    { replace: true },
+  );
+}
+
+function useDateParam(): { date: string | null; setDate: (d: Dayjs | null) => void } {
+  const [searchParams, setSearchParams] = useSearchParams();
+  if (sharedDate === undefined) {
+    sharedDate = searchParams.get('date') ?? dayjs().format('YYYY-MM-DD');
+  }
+  const date = sharedDate;
+  const setDate = (d: Dayjs | null) => {
+    sharedDate = d ? d.format('YYYY-MM-DD') : null;
+    writeDateParam(setSearchParams, sharedDate);
+  };
+  // 切换维度 Tab / 直接访问无 date 参数的路由时，把统一日期同步回当前 URL
+  const urlDate = searchParams.get('date');
+  useEffect(() => {
+    if ((urlDate ?? null) !== date) {
+      writeDateParam(setSearchParams, date);
+    }
+  }, [urlDate, date, setSearchParams]);
+  return { date, setDate };
+}
+
+function DateFilter({ date, onChange }: { date: string | null; onChange: (d: Dayjs | null) => void }) {
+  return (
+    <DatePicker
+      allowClear
+      placeholder="全部日期"
+      value={date ? dayjs(date) : null}
+      onChange={onChange}
+    />
+  );
+}
+
 export function AnalysisPage() {
   const { tab } = useParams();
   const dimKey = TAB_KEYS.find((k) => k === tab);
@@ -72,24 +130,25 @@ export function AnalysisPage() {
 
 function HomeTab() {
   const navigate = useNavigate();
+  const { date, setDate } = useDateParam();
   const [items, setItems] = useState<InsightListItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    // 全量可发布情报（量级小），前端按维度聚合统计
-    fetchInsights({ page: 1, size: 100 })
+    // 默认仅当日事件情报（可切换日期，清空=全部），前端按维度聚合统计
+    fetchInsights({ page: 1, size: 100, date: date || undefined })
       .then((d) => { if (!cancelled) setItems(d.items); })
       .catch((e) => { if (!cancelled) setError(getErrorMessage(e)); });
     return () => { cancelled = true; };
-  }, []);
+  }, [date]);
 
   if (error) return <EmptyState title="分析数据加载失败" description={error} />;
   if (items === null) return <PageSpin />;
   if (items.length === 0) {
     return (
       <EmptyState
-        title="暂无分析数据"
+        title={date ? '当日暂无分析数据' : '暂无分析数据'}
         description="每日信源抓取与 AI 实质性分析完成后，这里会展示四维度事件情报概览。"
       />
     );
@@ -108,12 +167,17 @@ function HomeTab() {
           <p>
             基于全球信源持续采集的市场情报，AI 按事件归并进行实质性分析，
             在政策与合规、市场规模与趋势、行业与竞品、项目与机会四个维度展示。
-            当前累计事件情报 {items.length} 条，其中 P1 重大情报 {p1Total} 条。
+            当前{date ? '当日' : '累计'}事件情报 {items.length} 条，其中 P1 重大情报 {p1Total} 条。
           </p>
           <Button className="hero-enter-btn" size="large" onClick={() => navigate('/analysis/policy')}>
             进入政策与合规 <ArrowRightOutlined />
           </Button>
         </div>
+      </div>
+
+      {/* 日期筛选：默认当日，清空=全部日期 */}
+      <div className="dim-date-bar" style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+        <DateFilter date={date} onChange={setDate} />
       </div>
 
       {/* 2x2 维度概览卡片（本维度事件情报统计，点击进入维度子页） */}
@@ -163,10 +227,52 @@ function HomeTab() {
   );
 }
 
-/* ---------------- 维度子页：每日综述 + 事件情报（v2.0 文档 5.2） ---------------- */
+/* ---------------- 维度子页：每日分析 Brief + 事件情报（v2.0 文档 5.2） ---------------- */
+
+/** 行内加粗（**text**），其余按纯文本渲染（React 转义，无 XSS） */
+function renderInline(text: string, keyPrefix: string) {
+  return text.split(/(\*\*[^*]+\*\*)/g).filter(Boolean).map((part, idx) =>
+    part.startsWith('**') && part.endsWith('**')
+      ? <strong key={`${keyPrefix}-b${idx}`}>{part.slice(2, -2)}</strong>
+      : part,
+  );
+}
+
+/** 每日分析正文为 Markdown（标题/列表/加粗），此处轻量渲染，不引入额外依赖 */
+function BriefMarkdown({ text }: { text: string }) {
+  const blocks: ReactNode[] = [];
+  let list: string[] = [];
+  const flushList = () => {
+    if (list.length === 0) return;
+    const items = list;
+    blocks.push(
+      <ul key={`ul-${blocks.length}`}>
+        {items.map((item, idx) => <li key={idx}>{renderInline(item, `li-${blocks.length}-${idx}`)}</li>)}
+      </ul>,
+    );
+    list = [];
+  };
+  text.replace(/\r\n/g, '\n').split('\n').forEach((raw) => {
+    const line = raw.trim();
+    if (!line) { flushList(); return; }
+    const heading = /^#{2,4}\s+(.*)$/.exec(line);
+    if (heading) {
+      flushList();
+      blocks.push(<h4 key={`h-${blocks.length}`}>{renderInline(heading[1], `h-${blocks.length}`)}</h4>);
+      return;
+    }
+    const bullet = /^(?:[-*]|\d+\.)\s+(.*)$/.exec(line);
+    if (bullet) { list.push(bullet[1]); return; }
+    flushList();
+    blocks.push(<p key={`p-${blocks.length}`}>{renderInline(line, `p-${blocks.length}`)}</p>);
+  });
+  flushList();
+  return <div className="insight-summary-text dim-brief-md">{blocks}</div>;
+}
 
 function DimensionTab({ dimKey }: { dimKey: string }) {
   const label = DIMENSION_KEY_TO_LABEL[dimKey];
+  const { date, setDate } = useDateParam();
   const [brief, setBrief] = useState<DimensionBrief | null>(null);
   const [briefError, setBriefError] = useState(false);
 
@@ -174,29 +280,33 @@ function DimensionTab({ dimKey }: { dimKey: string }) {
     let cancelled = false;
     setBrief(null);
     setBriefError(false);
-    fetchDimensionBrief(dimKey)
+    fetchDimensionBrief(dimKey, date || undefined)
       .then((b) => { if (!cancelled) setBrief(b); })
       .catch(() => { if (!cancelled) setBriefError(true); });
     return () => { cancelled = true; };
-  }, [dimKey]);
+  }, [dimKey, date]);
 
   return (
     <>
       <div className="dim-head">
         <h2>{label}</h2>
         <AiTag />
+        {/* 日期筛选：默认当日，清空=全部日期（与资讯中心口径一致） */}
+        <span style={{ marginLeft: 'auto' }}>
+          <DateFilter date={date} onChange={setDate} />
+        </span>
       </div>
 
-      {/* 每日综述（AI 按本维度事件生成，v2.0 文档 5.2）+ 当日统计（5.1 口径） */}
+      {/* 每日分析（AI 按本维度当日事件分析其传递信号，非事件总结）+ 当日统计 */}
       <div className="dim-section" data-testid={`dimension-brief-${dimKey}`}>
         <h3 className="dim-brief-head">
-          每日综述
+          每日分析
           {brief && <span className="dim-brief-date">{brief.briefDate} 生成</span>}
           <AiTag />
         </h3>
         {brief ? (
           <>
-            <p className="insight-summary-text">{brief.content}</p>
+            <BriefMarkdown text={brief.content} />
             <div className="dim-brief-stats">
               <span>事件 <b>{brief.eventCount}</b></span>
               <span className="is-p1">P1 <b>{brief.p1Count}</b></span>
@@ -207,33 +317,33 @@ function DimensionTab({ dimKey }: { dimKey: string }) {
         ) : (
           <p className="insight-summary-text">
             {briefError
-              ? '本维度综述尚未生成（每日情报批次后自动生成），可先浏览下方事件情报。'
-              : '综述加载中…'}
+              ? `${date ? '本维度当日' : '本维度'}分析尚未生成（每日情报批次后自动生成），可先浏览下方事件情报。`
+              : '分析加载中…'}
           </p>
         )}
       </div>
 
       {/* 事件情报（AI 实质性分析，按本维度归类的事件级 Insight） */}
-      <DimensionInsights dimKey={dimKey} />
+      <DimensionInsights dimKey={dimKey} date={date} />
     </>
   );
 }
 
 /* ---------------- 维度事件情报（AI 实质性分析，v2.0 文档 5.2 四维度归类） ---------------- */
 
-/** 维度子页内嵌的事件情报区：取该维度分类下的 Insight，P1 优先，点击进 A–I 详情 */
-function DimensionInsights({ dimKey }: { dimKey: string }) {
+/** 维度子页内嵌的事件情报区：取该维度分类下指定日期的 Insight，P1 优先，点击进 A–I 详情 */
+function DimensionInsights({ dimKey, date }: { dimKey: string; date: string | null }) {
   const navigate = useNavigate();
   const [items, setItems] = useState<InsightListItem[] | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    // 单次拉取全量可发布情报（量级小），前端按维度分类过滤，避免多分类多次请求
-    fetchInsights({ page: 1, size: 100 })
+    // 默认仅当日事件情报（可切换日期，清空=全部），前端按维度分类过滤，避免多分类多次请求
+    fetchInsights({ page: 1, size: 100, date: date || undefined })
       .then((d) => { if (!cancelled) setItems(d.items); })
       .catch(() => { if (!cancelled) setItems([]); });
     return () => { cancelled = true; };
-  }, []);
+  }, [date]);
 
   if (items === null) return null;
   const categories = DIMENSION_CATEGORIES[dimKey] ?? [];
@@ -244,7 +354,10 @@ function DimensionInsights({ dimKey }: { dimKey: string }) {
     return (
       <div className="dim-section">
         <h3 className="dim-brief-head">事件情报</h3>
-        <p className="insight-summary-text">本维度暂无事件情报；每日信源抓取与 AI 分析完成后自动更新。</p>
+        <p className="insight-summary-text">
+          {date ? '本维度当日暂无事件情报；' : '本维度暂无事件情报；'}
+          每日信源抓取与 AI 分析完成后自动更新。
+        </p>
       </div>
     );
   }

@@ -1,6 +1,7 @@
 package com.example.ums.admin.web;
 
 import com.example.ums.insight.service.InsightAnalysisService;
+import com.example.ums.insight.service.InsightDimensionBriefService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminInsightController {
 
     private final InsightAnalysisService insightAnalysisService;
+    private final InsightDimensionBriefService dimensionBriefService;
 
     /**
      * 批量生成情报。
@@ -34,5 +36,26 @@ public class AdminInsightController {
             @RequestParam(defaultValue = "false") boolean force) {
         log.info("管理端手动触发情报生成 limit={} force={}", limit, force);
         return insightAnalysisService.generateBatch(limit, force);
+    }
+
+    /**
+     * 手动生成（或重生成）四维度每日分析：按指定日期过滤各维度情报事件，
+     * LLM 分析该批事件整体传递的信号（分析结论，非事件总结）。
+     * 示例：POST /api/v1/admin/insights/dimension-briefs?date=2026-11-09
+     */
+    @PostMapping("/dimension-briefs")
+    public java.util.Map<String, Object> generateDimensionBriefs(
+            @RequestParam(required = false) String date) {
+        java.time.LocalDate briefDate;
+        try {
+            briefDate = date != null && !date.isBlank()
+                    ? java.time.LocalDate.parse(date.trim()) : java.time.LocalDate.now();
+        } catch (Exception e) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "日期格式非法，应为 yyyy-MM-dd");
+        }
+        log.info("管理端手动触发四维度每日分析生成 briefDate={}", briefDate);
+        int success = dimensionBriefService.generateAll(briefDate);
+        return java.util.Map.of("briefDate", briefDate.toString(), "successDimensions", success);
     }
 }

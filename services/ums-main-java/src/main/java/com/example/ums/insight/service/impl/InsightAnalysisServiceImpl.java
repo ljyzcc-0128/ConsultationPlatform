@@ -195,7 +195,7 @@ public class InsightAnalysisServiceImpl implements InsightAnalysisService {
         log.info(head);
         // 批次后生成四维度每日综述（v2.0 文档 5.2；逐维度失败隔离，不影响批次结果）
         try {
-            int dims = dimensionBriefService.generateAll();
+            int dims = dimensionBriefService.generateAll(LocalDate.now());
             messages.add("四维度每日综述：完成 " + dims + "/4");
         } catch (Exception e) {
             log.warn("四维度每日综述生成异常", e);
@@ -412,10 +412,15 @@ public class InsightAnalysisServiceImpl implements InsightAnalysisService {
 
     @Override
     public InsightPageDto list(int page, int size, String importance, String region,
-                                String category, String policyStatus, String publishStatus, String q) {
+                                String category, String policyStatus, String publishStatus, String q,
+                                LocalDate date) {
         int p = Math.max(page, 1);
         int s = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         LambdaQueryWrapper<CpIndustryInsight> qw = visibleWrapper();
+        if (date != null) {
+            // 事件日期过滤（分析中心默认仅展示当日数据；事件日期缺失回退发布日期）
+            qw.apply("COALESCE(event_date, publication_date) = {0}", date);
+        }
         if (textOrNull(importance) != null) {
             qw.eq(CpIndustryInsight::getImportance, importance);
         }

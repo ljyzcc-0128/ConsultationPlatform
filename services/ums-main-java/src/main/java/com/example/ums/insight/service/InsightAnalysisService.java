@@ -25,9 +25,14 @@ public interface InsightAnalysisService {
      */
     GenerationReport generateBatch(int limit, boolean force);
 
-    /** 情报列表（分页 + 筛选；自动排除 NO_PUBLISH 归档行与生成失败行） */
+    /**
+     * 情报列表（分页 + 筛选；自动排除 NO_PUBLISH 归档行与生成失败行）。
+     *
+     * @param date 事件日期过滤（yyyy-MM-dd；null=不过滤，分析中心默认传当日）
+     */
     InsightPageDto list(int page, int size, String importance, String region,
-                        String category, String policyStatus, String publishStatus, String q);
+                        String category, String policyStatus, String publishStatus, String q,
+                        java.time.LocalDate date);
 
     /** 情报详情（A–I 模块全量 + 原子事实证据追溯） */
     InsightDetailDto detail(String insightId);

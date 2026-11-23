@@ -13,6 +13,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -79,7 +80,7 @@ public class AdminDlqServiceImpl implements AdminDlqService {
         int n = Math.max(1, Math.min(count, 100));
         // ack_requeue_true：取出后重新入队，仅预览不消费
         List<Map<String, Object>> raw = auth(restClient.post()
-                .uri(mgmtBaseUrl + "/api/queues/%2F/" + queue + "/get")
+                .uri(queueUri(queue, "/get"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("count", n, "ackmode", "ack_requeue_true", "encoding", "auto", "truncate", 50000)))
                 .retrieve().body(MAP_LIST);
@@ -113,7 +114,7 @@ public class AdminDlqServiceImpl implements AdminDlqService {
         requireKnownQueue(queue);
         String routingKey = DLQ_ROUTES.get(queue);
         List<Map<String, Object>> dead = auth(restClient.post()
-                .uri(mgmtBaseUrl + "/api/queues/%2F/" + queue + "/get")
+                .uri(queueUri(queue, "/get"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("count", REQUEUE_BATCH_MAX, "ackmode", "ack_requeue_false", "encoding", "auto", "truncate",
                         50000)))
@@ -141,7 +142,7 @@ public class AdminDlqServiceImpl implements AdminDlqService {
                 .mapToLong(DlqQueueStatus::messages)
                 .findFirst().orElse(0);
         auth(restClient.delete()
-                .uri(mgmtBaseUrl + "/api/queues/%2F/" + queue + "/contents"))
+                .uri(queueUri(queue, "/contents")))
                 .retrieve().toBodilessEntity();
         return count;
     }
@@ -152,6 +153,15 @@ public class AdminDlqServiceImpl implements AdminDlqService {
         if (!DLQ_ROUTES.containsKey(queue)) {
             throw new IllegalArgumentException("未知死信队列: " + queue + "（允许: " + DLQ_ROUTES.keySet() + "）");
         }
+    }
+
+    /**
+     * 死信队列操作 URI。vhost 必须保持已编码的 %2F：
+     * RestClient 的 uri(String) 默认按 TEMPLATE_AND_VALUES 再次编码，会把 %2F 变成 %252F 导致 404，
+     * 因此这里传入预先编码好的 URI，绕过模板编码。
+     */
+    private URI queueUri(String queue, String action) {
+        return URI.create(mgmtBaseUrl + "/api/queues/%2F/" + queue + action);
     }
 
     /** 统一附加管理台 Basic Auth */

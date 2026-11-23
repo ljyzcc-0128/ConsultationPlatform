@@ -30,6 +30,7 @@ public class InsightController {
     /**
      * 情报列表（分页 + 筛选）。
      * 示例：GET /api/v1/insights?page=1&size=20&importance=P1&region=中国&q=容量电价
+     * date=yyyy-MM-dd 时按事件日期过滤（分析中心默认仅展示当日数据）。
      */
     @GetMapping("/api/v1/insights")
     public InsightPageDto list(
@@ -40,9 +41,22 @@ public class InsightController {
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String policyStatus,
             @RequestParam(required = false) String publishStatus,
-            @RequestParam(required = false) String q) {
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String date) {
         return insightAnalysisService.list(page, size, importance, region,
-                category, policyStatus, publishStatus, q);
+                category, policyStatus, publishStatus, q, parseDate(date));
+    }
+
+    /** yyyy-MM-dd 解析；非空且非法时 400（前端日期选择器保证格式，防御性校验） */
+    private java.time.LocalDate parseDate(String date) {
+        if (date == null || date.isBlank()) {
+            return null;
+        }
+        try {
+            return java.time.LocalDate.parse(date.trim());
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "日期格式非法，应为 yyyy-MM-dd");
+        }
     }
 
     /** 情报总览统计（分析中心首页聚合 dashboard）。示例：GET /api/v1/insights/stats */
@@ -62,14 +76,16 @@ public class InsightController {
     }
 
     /**
-     * 某维度最新每日综述（v2.0 文档 5.2 四维度综述，维度子页顶部展示）。
-     * 示例：GET /api/v1/insights/dimension-briefs?dimension=policy
+     * 某维度每日分析（v2.0 文档 5.2 四维度分析，维度子页顶部展示）。
+     * date=yyyy-MM-dd 时查指定日期，缺省返回最新一篇。
+     * 示例：GET /api/v1/insights/dimension-briefs?dimension=policy&date=2026-11-23
      */
     @GetMapping("/api/v1/insights/dimension-briefs")
-    public CpInsightDimensionBrief dimensionBrief(@RequestParam String dimension) {
-        CpInsightDimensionBrief brief = dimensionBriefService.latest(dimension);
+    public CpInsightDimensionBrief dimensionBrief(@RequestParam String dimension,
+            @RequestParam(required = false) String date) {
+        CpInsightDimensionBrief brief = dimensionBriefService.latest(dimension, parseDate(date));
         if (brief == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "该维度暂无综述");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "该维度暂无分析");
         }
         return brief;
     }
