@@ -77,6 +77,7 @@ services:
       UMS_CRAWLER_URL: http://ums-crawler-py:8100
       UMS_XXL_ADMIN: http://xxl-job-admin:8080/xxl-job-admin
       UMS_XXL_TOKEN: default_token               # xxl-job-admin 2.4.0 默认 accessToken
+      UMS_XXL_JOB_ENABLED: "true"                # 启动 XXL-JOB 执行器（采集任务调度依赖它）
       UMS_MGMT_URL: http://rabbitmq:15672        # RabbitMQ 管理接口（死信队列管理用）
       UMS_MGMT_USER: ${RABBITMQ_DEFAULT_USER}
       UMS_MGMT_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
