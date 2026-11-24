@@ -11,6 +11,7 @@ import com.example.ums.user.service.UserService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +29,7 @@ public class UserServiceImpl implements UserService {
 
     private final UserMapper userMapper;
     private final ObjectMapper objectMapper;
+    private final PasswordEncoder passwordEncoder;
 
     @Override
     public List<UserDto> list() {
@@ -58,6 +60,9 @@ public class UserServiceImpl implements UserService {
         user.setProvider(provider);
         user.setDepartment(request.department());
         user.setDepartmentName(request.departmentName());
+        if (request.password() != null && !request.password().isBlank()) {
+            user.setPasswordHash(passwordEncoder.encode(request.password()));
+        }
         userMapper.insert(user);
 
         return toDto(user);
@@ -98,6 +103,23 @@ public class UserServiceImpl implements UserService {
     @Audited(action = "USER_DELETE", objectType = "cp_user")
     public void delete(String id) {
         userMapper.deleteById(id);
+    }
+
+    @Override
+    @Audited(action = "USER_SET_PASSWORD", objectType = "cp_user")
+    public void setPassword(String id, String password) {
+        if (password == null || password.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "密码不能为空");
+        }
+        if (password.length() < 6) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "密码长度至少 6 位");
+        }
+        CpUser user = userMapper.selectById(id);
+        if (user == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "用户不存在: " + id);
+        }
+        user.setPasswordHash(passwordEncoder.encode(password));
+        userMapper.updateById(user);
     }
 
     private UserDto toDto(CpUser user) {

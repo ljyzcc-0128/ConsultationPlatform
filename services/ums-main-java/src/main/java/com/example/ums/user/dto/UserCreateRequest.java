@@ -10,5 +10,6 @@ public record UserCreateRequest(
         String status,
         String provider,
         String department,
-        String departmentName) {
+        String departmentName,
+        String password) {
 }

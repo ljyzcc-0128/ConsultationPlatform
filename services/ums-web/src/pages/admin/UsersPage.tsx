@@ -27,6 +27,7 @@ interface UserFormValues {
   departmentName?: string;
   roles: Role[];
   status: UserStatus;
+  password?: string;
 }
 
 type UserUpdateBody = Partial<Omit<AdminUser, 'id' | 'createdAt'>> & { id: string };
@@ -36,6 +37,8 @@ export function UsersPage() {
   const [editing, setEditing] = useState<AdminUser | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [form] = Form.useForm<UserFormValues>();
+  const [pwdUser, setPwdUser] = useState<AdminUser | null>(null);
+  const [pwdForm] = Form.useForm<{ password: string }>();
 
   /** 指南 6.2：用户管理是典型 CRUD，使用通用 useCrudTable */
   const table = useCrudTable<AdminUser>({
@@ -72,6 +75,17 @@ export function UsersPage() {
       message.success('用户已删除');
       invalidate();
     },
+  });
+
+  const setPwdMutation = useMutation({
+    mutationFn: ({ id, password }: { id: string; password: string }) =>
+      api.put(`/v1/admin/users/${id}/password`, { password }),
+    onSuccess: () => {
+      message.success('密码已更新');
+      setPwdUser(null);
+      pwdForm.resetFields();
+    },
+    onError: () => message.error('密码设置失败，请稍后重试'),
   });
 
   const openCreate = () => {
@@ -181,6 +195,15 @@ export function UsersPage() {
                     <Button size="small" onClick={() => openEdit(record)}>
                       编辑
                     </Button>
+                    <Button
+                      size="small"
+                      onClick={() => {
+                        pwdForm.resetFields();
+                        setPwdUser(record);
+                      }}
+                    >
+                      设置密码
+                    </Button>
                     <Popconfirm
                       title="确定删除该用户？"
                       onConfirm={() => deleteMutation.mutate(record.id)}
@@ -246,6 +269,48 @@ export function UsersPage() {
                   { value: 'ADMIN', label: '管理员' },
                 ]}
               />
+            </Form.Item>
+            {!editing && (
+              <Form.Item
+                name="password"
+                label="初始密码"
+                rules={[
+                  { required: true, message: '请输入初始密码' },
+                  { min: 6, message: '密码长度至少 6 位' },
+                ]}
+                extra="用于 LOCAL 模式登录，创建后可在列表中重置"
+              >
+                <Input.Password placeholder="至少 6 位" autoComplete="new-password" />
+              </Form.Item>
+            )}
+          </Form>
+        </Modal>
+
+        <Modal
+          title={`设置密码：${pwdUser?.username ?? ''}`}
+          open={Boolean(pwdUser)}
+          onCancel={() => setPwdUser(null)}
+          onOk={() => pwdForm.submit()}
+          confirmLoading={setPwdMutation.isPending}
+        >
+          <Form
+            form={pwdForm}
+            layout="vertical"
+            onFinish={(values) => {
+              if (pwdUser) {
+                setPwdMutation.mutate({ id: pwdUser.id, password: values.password });
+              }
+            }}
+          >
+            <Form.Item
+              name="password"
+              label="新密码"
+              rules={[
+                { required: true, message: '请输入新密码' },
+                { min: 6, message: '密码长度至少 6 位' },
+              ]}
+            >
+              <Input.Password placeholder="至少 6 位" autoComplete="new-password" />
             </Form.Item>
           </Form>
         </Modal>

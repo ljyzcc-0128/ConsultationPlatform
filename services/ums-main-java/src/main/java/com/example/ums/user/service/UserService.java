@@ -16,4 +16,7 @@ public interface UserService {
     UserDto update(String id, UserUpdateRequest request);
 
     void delete(String id);
+
+    /** 管理员设置/重置用户密码（LOCAL 模式登录用）。 */
+    void setPassword(String id, String password);
 }

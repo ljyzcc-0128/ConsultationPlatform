@@ -9,6 +9,7 @@ import com.example.ums.user.model.CpUser;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
@@ -18,6 +19,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class LocalAuthProvider implements AuthenticationProvider {
     private final UserMapper userMapper;
+    private final PasswordEncoder passwordEncoder;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
@@ -31,6 +33,13 @@ public class LocalAuthProvider implements AuthenticationProvider {
         CpUser user = userMapper.selectOne(qw);
         if (user == null) throw new BadCredentialsException("用户不存在");
         if (!"ACTIVE".equals(user.getStatus())) throw new BadCredentialsException("用户已禁用");
+        if (user.getPasswordHash() == null || user.getPasswordHash().isBlank()) {
+            throw new BadCredentialsException("该用户未设置密码，请联系管理员在用户管理中设置");
+        }
+        if (req.credential() == null
+                || !passwordEncoder.matches(req.credential(), user.getPasswordHash())) {
+            throw new BadCredentialsException("用户名或密码错误");
+        }
         List<String> roles = parseRoles(user.getRoles());
         return new UserPrincipal(
             user.getUserId(), user.getUsername(), user.getDisplayName(),

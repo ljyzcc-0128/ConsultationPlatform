@@ -2,6 +2,7 @@ package com.example.ums.user.web;
 
 import com.example.ums.user.dto.UserCreateRequest;
 import com.example.ums.user.dto.UserDto;
+import com.example.ums.user.dto.UserPasswordRequest;
 import com.example.ums.user.dto.UserUpdateRequest;
 import com.example.ums.user.service.UserService;
 import org.springframework.http.ResponseEntity;
@@ -50,5 +51,11 @@ public class UserController {
     @DeleteMapping("/{id}")
     public void delete(@PathVariable String id) {
         userService.delete(id);
+    }
+
+    /** 设置/重置用户密码（LOCAL 模式登录用）。 */
+    @PutMapping("/{id}/password")
+    public void setPassword(@PathVariable String id, @RequestBody UserPasswordRequest request) {
+        userService.setPassword(id, request.password());
     }
 }

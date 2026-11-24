@@ -40,6 +40,9 @@ public class CpUser {
 
     private String externalId;
 
+    /** LOCAL 模式密码哈希（BCrypt）；NULL=未设置密码，禁止密码登录 */
+    private String passwordHash;
+
     @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
     private LocalDateTime createdAt;
 
@@ -66,6 +69,8 @@ public class CpUser {
     public void setDepartmentName(String departmentName) { this.departmentName = departmentName; }
     public String getExternalId() { return externalId; }
     public void setExternalId(String externalId) { this.externalId = externalId; }
+    public String getPasswordHash() { return passwordHash; }
+    public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }

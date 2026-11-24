@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Form, message, type FormInstance } from 'antd';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { isAxiosError } from 'axios';
 import { useAuth } from '../../auth/AuthContext';
 import { useTheme } from '../../theme/ThemeProvider';
 
@@ -15,20 +16,20 @@ import { useTheme } from '../../theme/ThemeProvider';
  * 登录页
  *
  * 两种登录方式：
- * - 本地模式（开发）：仅输入用户名即可登录（LOCAL 认证，免密）。
+ * - 本地模式（LOCAL 认证）：用户名 + 密码登录，密码由管理员在用户管理中设置。
  * - IAM（晶彩）账号登录：整页跳转 JIP 网关 IAM4_OAuth_getCode 授权端点，
  *   在晶彩账号密码认证页完成登录后，IAM 302 回 /api/auth/sso/callback 携带 code，
  *   复用单点登录主流程换 token 并签发 JWT（/sso/landing 落地）。
  *
  * 工业风双主题（暖白亮色 / 深绿暗色）由全局 theme.css 控制。
  */
-type LoginForm = { username: string };
+type LoginForm = { username: string; password: string };
 
 function FieldError({
   name,
   form,
 }: {
-  name: 'username';
+  name: 'username' | 'password';
   form: FormInstance<LoginForm>;
 }) {
   return (
@@ -66,11 +67,16 @@ export function LoginPage() {
   const onFinish = async (values: LoginForm) => {
     setSubmitting(true);
     try {
-      await login(values.username.trim(), 'LOCAL', '');
+      await login(values.username.trim(), 'LOCAL', values.password);
       const from = (location.state as { from?: string } | null)?.from ?? '/feed';
       navigate(from, { replace: true });
-    } catch {
-      message.error('登录失败，请检查用户名');
+    } catch (e) {
+      // 401=认证失败（用户名/密码错误或未设置密码）；其余按通用错误提示
+      message.error(
+        isAxiosError(e) && e.response?.status === 401
+          ? '登录失败：用户名或密码错误'
+          : '登录失败，请稍后重试',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -161,6 +167,28 @@ export function LoginPage() {
               </Form.Item>
             </div>
             <FieldError name="username" form={form} />
+          </div>
+
+          <div className="field">
+            <label htmlFor="login-password">
+              <span className="req">*</span>密码
+            </label>
+            <div className="input-wrap">
+              <Form.Item<LoginForm>
+                name="password"
+                rules={[{ required: true, message: '请输入密码' }]}
+                noStyle
+              >
+                <input
+                  id="login-password"
+                  className="login-input"
+                  type="password"
+                  placeholder="请输入密码"
+                  autoComplete="current-password"
+                />
+              </Form.Item>
+            </div>
+            <FieldError name="password" form={form} />
           </div>
 
           <button
