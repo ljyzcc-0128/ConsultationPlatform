@@ -8,5 +8,7 @@ public record UserCreateRequest(
         String email,
         List<String> roles,
         String status,
-        String provider) {
+        String provider,
+        String department,
+        String departmentName) {
 }

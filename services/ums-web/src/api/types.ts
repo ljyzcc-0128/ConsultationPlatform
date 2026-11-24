@@ -98,6 +98,10 @@ export interface AdminUser {
   roles: Role[];
   status: UserStatus;
   provider: string;
+  /** 部门编码（IAM ORG_SN） */
+  department: string | null;
+  /** 部门名称（IAM ORG_NAME） */
+  departmentName: string | null;
   createdAt: string;
 }
 

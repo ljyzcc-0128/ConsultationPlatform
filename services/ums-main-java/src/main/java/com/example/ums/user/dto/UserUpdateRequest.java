@@ -6,5 +6,7 @@ public record UserUpdateRequest(
         String displayName,
         String email,
         List<String> roles,
-        String status) {
+        String status,
+        String department,
+        String departmentName) {
 }

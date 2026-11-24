@@ -147,7 +147,6 @@ describe('维度子页（每日综述 + 事件情报）', () => {
     renderAt('/analysis/policy');
 
     expect(await screen.findByText('每日分析')).toBeInTheDocument();
-    expect(screen.getByText('2026-11-20 生成')).toBeInTheDocument();
     expect(screen.getByText(POLICY_BRIEF.content)).toBeInTheDocument();
     // 政策维度事件卡片（i-1）
     expect(await screen.findByText('事件情报 · 1 条')).toBeInTheDocument();

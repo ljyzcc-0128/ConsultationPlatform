@@ -290,30 +290,17 @@ function DimensionTab({ dimKey }: { dimKey: string }) {
     <>
       <div className="dim-head">
         <h2>{label}</h2>
-        <AiTag />
         {/* 日期筛选：默认当日，清空=全部日期（与资讯中心口径一致） */}
         <span style={{ marginLeft: 'auto' }}>
           <DateFilter date={date} onChange={setDate} />
         </span>
       </div>
 
-      {/* 每日分析（AI 按本维度当日事件分析其传递信号，非事件总结）+ 当日统计 */}
+      {/* 每日分析（AI 按本维度当日事件分析其传递信号，非事件总结） */}
       <div className="dim-section" data-testid={`dimension-brief-${dimKey}`}>
-        <h3 className="dim-brief-head">
-          每日分析
-          {brief && <span className="dim-brief-date">{brief.briefDate} 生成</span>}
-          <AiTag />
-        </h3>
+        <h3 className="dim-brief-head">每日分析</h3>
         {brief ? (
-          <>
-            <BriefMarkdown text={brief.content} />
-            <div className="dim-brief-stats">
-              <span>事件 <b>{brief.eventCount}</b></span>
-              <span className="is-p1">P1 <b>{brief.p1Count}</b></span>
-              <span>P2 <b>{brief.p2Count}</b></span>
-              <span>P3 <b>{brief.p3Count}</b></span>
-            </div>
-          </>
+          <BriefMarkdown text={brief.content} />
         ) : (
           <p className="insight-summary-text">
             {briefError
@@ -367,7 +354,6 @@ function DimensionInsights({ dimKey, date }: { dimKey: string; date: string | nu
       <h3 className="dim-brief-head">
         事件情报 · {matched.length} 条
         <span className="dim-brief-date">AI 实质性分析</span>
-        <AiTag />
       </h3>
       <div className="insight-card-list">
         {matched.map((item) => {

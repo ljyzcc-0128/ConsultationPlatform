@@ -56,6 +56,8 @@ public class UserServiceImpl implements UserService {
         user.setRoles(serializeRoles(request.roles()));
         user.setStatus(request.status() != null ? request.status() : DEFAULT_STATUS);
         user.setProvider(provider);
+        user.setDepartment(request.department());
+        user.setDepartmentName(request.departmentName());
         userMapper.insert(user);
 
         return toDto(user);
@@ -81,6 +83,12 @@ public class UserServiceImpl implements UserService {
         if (request.status() != null) {
             user.setStatus(request.status());
         }
+        if (request.department() != null) {
+            user.setDepartment(request.department());
+        }
+        if (request.departmentName() != null) {
+            user.setDepartmentName(request.departmentName());
+        }
         userMapper.updateById(user);
 
         return toDto(userMapper.selectById(id));
@@ -101,6 +109,8 @@ public class UserServiceImpl implements UserService {
                 parseRoles(user.getRoles()),
                 user.getStatus(),
                 user.getProvider(),
+                user.getDepartment(),
+                user.getDepartmentName(),
                 user.getCreatedAt() != null ? user.getCreatedAt().toString() : null);
     }
 

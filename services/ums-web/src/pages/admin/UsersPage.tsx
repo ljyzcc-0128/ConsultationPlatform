@@ -24,6 +24,7 @@ interface UserFormValues {
   username: string;
   displayName: string;
   email: string | null;
+  departmentName?: string;
   roles: Role[];
   status: UserStatus;
 }
@@ -84,6 +85,7 @@ export function UsersPage() {
       username: record.username,
       displayName: record.displayName,
       email: record.email,
+      departmentName: record.departmentName ?? '',
       roles: record.roles,
       status: record.status,
     });
@@ -134,6 +136,12 @@ export function UsersPage() {
             columns={[
               { title: '用户名', dataIndex: 'username', width: 120 },
               { title: '姓名', dataIndex: 'displayName', width: 160 },
+              {
+                title: '部门',
+                dataIndex: 'departmentName',
+                width: 150,
+                render: (v: string | null, record) => v || record.department || '—',
+              },
               { title: '邮箱', dataIndex: 'email', width: 220 },
               {
                 title: '角色',
@@ -216,6 +224,9 @@ export function UsersPage() {
             </Form.Item>
             <Form.Item name="displayName" label="姓名" rules={[{ required: true, message: '请输入姓名' }]}>
               <Input />
+            </Form.Item>
+            <Form.Item name="departmentName" label="部门">
+              <Input placeholder="如 市场部" />
             </Form.Item>
             <Form.Item
               name="email"
