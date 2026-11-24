@@ -7,6 +7,7 @@ import com.example.ums.ai.mapper.AiLogMapper;
 import com.example.ums.ai.model.AiProcessingLog;
 import com.example.ums.ai.service.AiEnrichService;
 import com.example.ums.common.util.UrlHashCalculator;
+import com.example.ums.content.service.DimensionBriefTrigger;
 import com.example.ums.dedup.service.DuplicationService;
 import com.example.ums.processing.mapper.NewsAnalysisMapper;
 import com.example.ums.processing.mapper.NewsContentMapper;
@@ -47,6 +48,7 @@ public class AiEnrichServiceImpl implements AiEnrichService {
     private final AiLogMapper aiLogMapper;
     private final AIProcessingService aiService;
     private final DuplicationService duplicationService;
+    private final DimensionBriefTrigger dimensionBriefTrigger;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -159,6 +161,12 @@ public class AiEnrichServiceImpl implements AiEnrichService {
                 analysisOk = true;
                 record(articleId, "analyze", "SUCCESS",
                         (int) (System.currentTimeMillis() - t2), inputDigest, null);
+                // 分析落库成功 → 事件驱动刷新分析中心综述（综述依赖 cp_news_analysis，此为输入就绪点）
+                try {
+                    dimensionBriefTrigger.triggerAfterChange("analysis-written");
+                } catch (Exception ex) {
+                    log.warn("触发综述刷新失败 articleId={}", articleId, ex);
+                }
             } catch (Exception e) {
                 record(articleId, "analyze", "FAILED",
                         (int) (System.currentTimeMillis() - t2), inputDigest, e.getMessage());

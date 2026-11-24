@@ -29,4 +29,22 @@ public class AsyncConfig {
         executor.initialize();
         return executor;
     }
+
+    /**
+     * 分析中心综述刷新专用单线程池（方案 C 事件触发入口）。
+     * 单线程串行化触发，与 AI 加工池隔离避免互相挤占 GLM 并发；队列满直接丢弃
+     * （不阻塞采集/加工线程），靠 service 内部防重入 + digest 缓存 + 定时任务兜底，
+     * 丢弃不会丢最终结果。
+     */
+    @Bean("analysisBriefExecutor")
+    public ThreadPoolTaskExecutor analysisBriefExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
+        executor.setQueueCapacity(100);
+        executor.setThreadNamePrefix("analysis-brief-");
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardPolicy());
+        executor.initialize();
+        return executor;
+    }
 }

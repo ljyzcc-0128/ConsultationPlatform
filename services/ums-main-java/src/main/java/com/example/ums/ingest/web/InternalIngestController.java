@@ -3,6 +3,7 @@ package com.example.ums.ingest.web;
 import com.example.ums.admin.mapper.CrawlerLogMapper;
 import com.example.ums.admin.model.CpCrawlerLog;
 import com.example.ums.ai.async.AiEnrichExecutor;
+import com.example.ums.content.service.DimensionBriefTrigger;
 import com.example.ums.ingest.model.CrawlerPayload;
 import com.example.ums.processing.model.RawItemFetchedMessage;
 import com.example.ums.processing.service.NewsIngestService;
@@ -46,6 +47,7 @@ public class InternalIngestController {
     private final NewsIngestService newsIngestService;
     private final SupplyChainIngestService supplyChainIngestService;
     private final AiEnrichExecutor aiEnrichExecutor;
+    private final DimensionBriefTrigger dimensionBriefTrigger;
     private final CrawlerLogMapper crawlerLogMapper;
     private final ObjectMapper objectMapper;
 
@@ -102,6 +104,15 @@ public class InternalIngestController {
                 errors.add(title + ": " + e.getMessage());
                 log.warn("[ingest] 资讯入库失败 task_id={} title={}: {}",
                         payload.task_id(), title, e.getMessage());
+            }
+        }
+        if (saved > 0) {
+            // 采集批次入库成功 → 尽早唤起综述刷新（异步 AI 分析未完成时 digest 未变命中缓存跳过，不浪费 token；
+            // 待分析落库后 analysis-written 触发会补一次完整生成）
+            try {
+                dimensionBriefTrigger.triggerAfterChange("batch-ingested");
+            } catch (Exception e) {
+                log.warn("[ingest] 触发综述刷新失败 task_id={}: {}", payload.task_id(), e.getMessage());
             }
         }
         return saved;
