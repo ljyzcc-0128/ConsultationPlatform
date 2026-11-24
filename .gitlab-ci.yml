@@ -8,16 +8,14 @@ stages:
   - build
   - test
   - package
-  - deploy
 
 variables:
   MAVEN_IMAGE: maven:3.9-eclipse-temurin-17
   NODE_IMAGE: node:18-alpine
   DOCKER_IMAGE: docker:24.0.5-cli
-  # 生产服务器（10.21.13.76）上的部署目录；runner 以 docker executor 运行并挂载该目录与 docker.sock
+  # 77=开发环境（runner 所在机，build/package 直接作用其本机 Docker）；
+  # 76=生产环境，当前阶段暂不接入流水线，部署生产时再单独注册 76 runner 恢复 deploy 阶段
   DEPLOY_PATH: /opt/ums
-  DEPLOY_HOST: "10.21.13.76"
-  # 所有任务固定由生产服务器上的 runner（tag: deploy）执行，避免被开发机 runner 抢走
   RUNNER_TAG: deploy
 
 default:
@@ -94,7 +92,7 @@ crawler:test:
     expire_in: 1 week
   allow_failure: true
 
-# ---------- 打包 Docker 镜像 ----------
+# ---------- 打包 Docker 镜像（落在 77 本机 Docker，供开发环境容器使用） ----------
 package:images:
   stage: package
   image: $DOCKER_IMAGE
@@ -125,70 +123,5 @@ package:images:
       fi
     - docker images | grep -E "local/ums-(web|main-java|crawler-py)" || true
 
-# ---------- 部署到生产服务器 ----------
-deploy:production:
-  stage: deploy
-  image: $DOCKER_IMAGE
-  variables:
-    DOCKER_HOST: unix:///var/run/docker.sock
-  resource_group: ums-production   # 同一时间只允许一个部署任务，避免并发重建容器
-  environment:
-    name: production
-    url: http://10.21.13.76
-  rules:
-    - if: $CI_COMMIT_BRANCH == "dev" || $CI_COMMIT_BRANCH == "main"
-      changes:
-        - services/ums-main-java/**/*
-        - services/ums-web/**/*
-        - services/ums-crawler-py/**/*
-        - deploy/**/*      # 仅改部署配置（compose/nginx/mysql-init）也需同步到服务器
-      when: on_success   # 构建打包成功后自动部署；如需人工确认改成 manual
-  script:
-    # 1) 准备应用配置：优先取服务器已有 configs/app.env，其次取 GitLab 文件型变量 UMS_APP_ENV
-    #    app.env 实际位于 /opt/ums/configs/app.env；compose env_file 要求 /opt/ums/app/app.env
-    - mkdir -p /opt/ums/app
-    - if [ -f /opt/ums/configs/app.env ]; then cp -f /opt/ums/configs/app.env /opt/ums/app/app.env; fi
-    - if [ -n "$UMS_APP_ENV" ] && [ -f "$UMS_APP_ENV" ]; then cp -f "$UMS_APP_ENV" /opt/ums/app/app.env; fi
-    - |
-      if [ ! -s /opt/ums/app/app.env ]; then
-        echo "部署失败：缺少 /opt/ums/app/app.env（或 GitLab 文件型变量 UMS_APP_ENV）";
-        exit 1;
-      fi
-    - |
-      if [ ! -s /opt/ums/.env ]; then
-        echo "部署失败：缺少 /opt/ums/.env（MYSQL_ROOT_PASSWORD / MYSQL_APP_PASSWORD / RABBITMQ_DEFAULT_USER / RABBITMQ_DEFAULT_PASS）";
-        exit 1;
-      fi
-    # 2) 仓库为唯一事实来源：同步 compose / nginx / mysql-init 到服务器
-    - mkdir -p /opt/ums/nginx/conf /opt/ums/mysql/init
-    - cp -f deploy/prod/docker-compose.prod.yml /opt/ums/docker-compose.yml
-    - cp -f deploy/prod/nginx/default.conf /opt/ums/nginx/conf/default.conf
-    - find deploy/prod/mysql-init -maxdepth 1 -type f ! -name '.DS_Store' -exec cp -f {} /opt/ums/mysql/init/ \;
-    # 3) 先确保基础设施容器存在（首次部署会建库/建号），再重建三个应用容器
-    - cd $DEPLOY_PATH
-    - |
-      for img in local/ums-main-java:latest local/ums-web:latest local/ums-crawler-py:latest; do
-        if ! docker image inspect "$img" >/dev/null 2>&1; then
-          echo "部署失败：缺少镜像 $img（package:images 未执行或构建失败）";
-          exit 1;
-        fi
-      done
-    - docker compose up -d mysql rabbitmq xxl-job-admin
-    - docker compose up -d --force-recreate ums-main-java ums-crawler-py ums-web
-    - docker compose ps
-    - docker image prune -f
-    # 4) 健康检查：后端 actuator + 前端首页（最多等待 60s）
-    - |
-      ok=0
-      for i in $(seq 1 30); do
-        if docker exec ums-web wget -qO- http://ums-main-java:8080/actuator/health 2>/dev/null | grep -q '"status":"UP"'; then
-          ok=1; echo "后端健康检查通过"; break;
-        fi
-        sleep 2
-      done
-      if [ "$ok" != "1" ]; then
-        echo "后端健康检查失败，请查看 docker logs ums-main-java";
-        docker logs --tail 80 ums-main-java;
-        exit 1;
-      fi
-    - docker exec ums-web wget -qO- http://localhost/ > /dev/null && echo "前端首页可访问"
+# 生产（10.21.13.76）部署 job 暂时移除：需在 76 注册独立 runner 后按
+# deploy/prod/docker-compose.prod.yml 的流程恢复（历史版本见 Git：deploy:production）
