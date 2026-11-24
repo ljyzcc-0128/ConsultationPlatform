@@ -2,7 +2,6 @@ package com.example.ums.dedup.service.impl;
 
 import com.example.ums.common.util.TextNormalizer;
 import com.example.ums.common.util.UrlHashCalculator;
-import com.example.ums.config.RabbitMqConfig;
 import com.example.ums.dedup.service.DuplicationService;
 import com.example.ums.dedup.util.SimilarityMatcher;
 import com.example.ums.processing.mapper.NewsContentMapper;
@@ -11,17 +10,14 @@ import com.example.ums.processing.model.CpNews;
 import com.example.ums.processing.model.CpNewsContent;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Service;
 import lombok.RequiredArgsConstructor;
 
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -29,22 +25,19 @@ import java.util.UUID;
  *
  * - 仅跨源比对（同源重复已被 UNIQUE(source_id, url_hash) 挡住，不会产生两条记录）
  * - 一期数据量小（全量内存比对）；数据量大后可改为指纹索引预筛 + 候选集相似度计算
- * - 单消费者串行处理，无并发分裂组的场景
+ * - 由 AI 加工完成后进程内串行调用（原 MQ 消费链路已移除），无并发分裂组的场景
  */
 @Service
 @RequiredArgsConstructor
 public class DuplicationServiceImpl implements DuplicationService {
 
     private static final Logger log = LoggerFactory.getLogger(DuplicationServiceImpl.class);
-    public static final String ROUTING_CONTENT_FINALIZED = "content.finalized";
 
     /** 指纹输入的正文截断长度（防超长正文；指纹比对场景 2000 归一化字符足够） */
     private static final int FINGERPRINT_BODY_LIMIT = 2000;
 
     private final NewsMapper newsMapper;
     private final NewsContentMapper newsContentMapper;
-    private final RabbitTemplate rabbitTemplate;
-    private final ObjectMapper objectMapper;
 
     @Override
     public void aggregate(String articleId) {
@@ -100,8 +93,8 @@ public class DuplicationServiceImpl implements DuplicationService {
             log.info("无跨源重复，未归组 articleId={}", articleId);
         }
 
-        // 4. 发 content.finalized（索引/推送链路入口）
-        publish(articleId, groupId);
+        // 4. 完成（原 content.finalized MQ 发布已随 MQ 方案移除；索引/推送链路为同步查询，无消费方）
+        log.info("去重聚完成 articleId={} groupId={}", articleId, groupId);
     }
 
     /** 匹配规则：指纹精确（需对方已有指纹）→ 标题归一化相等 → 标题相似且日期差达标 */
@@ -131,18 +124,5 @@ public class DuplicationServiceImpl implements DuplicationService {
 
     private String truncate(String s, int limit) {
         return s != null && s.length() > limit ? s.substring(0, limit) : s;
-    }
-
-    private void publish(String articleId, String groupId) {
-        try {
-            Map<String, Object> evt = groupId != null
-                    ? Map.of("event", "content.finalized", "contentId", articleId,
-                             "duplicateGroupId", groupId)
-                    : Map.of("event", "content.finalized", "contentId", articleId);
-            rabbitTemplate.convertAndSend(RabbitMqConfig.EXCHANGE_UMS, ROUTING_CONTENT_FINALIZED,
-                    objectMapper.writeValueAsString(evt));
-        } catch (Exception e) {
-            log.warn("content.finalized 发布失败 articleId={}", articleId, e);
-        }
     }
 }

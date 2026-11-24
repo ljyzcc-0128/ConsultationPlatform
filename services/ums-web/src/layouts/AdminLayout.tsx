@@ -17,7 +17,7 @@ const MENU_ITEMS = [
   { key: 'users', icon: <TeamOutlined />, label: '用户与权限' },
   { key: 'push', icon: <NotificationOutlined />, label: '推送管理' },
   { key: 'audit-logs', icon: <FileSearchOutlined />, label: '审计日志' },
-  { key: 'dlq', icon: <InboxOutlined />, label: '死信队列' },
+  { key: 'crawler-logs', icon: <InboxOutlined />, label: '爬虫日志' },
 ];
 
 /**

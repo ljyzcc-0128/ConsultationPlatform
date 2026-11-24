@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from supplychain.gfex import WbillEntry, fetch_wbill, parse_wbill_response
-from supplychain.publisher import build_message
+from supplychain.message import build_message
 from supplychain.service import parse_trade_date, run_gfex_collection
 
 FIXTURES = Path(__file__).parent / 'fixtures'
@@ -103,49 +103,47 @@ class TestService:
                 return parse_wbill_response(LC_FIXTURE, 'lc', trade_date)
             return None  # 周六/周日无数据
 
+        async def fake_push(message):
+            assert message['kind'] == 'wbill'
+            return 1
+
         monkeypatch.setattr(svc, 'fetch_wbill', fake_fetch)
-        publisher = MagicMock()
-        publisher._exchange = None
-        publisher.mq_url = ''
-        publisher.publish = AsyncMock()
-        publisher.close = AsyncMock()
+        monkeypatch.setattr(svc, 'push_ingest', fake_push)
 
         summary = asyncio.run(svc.run_gfex_collection(
             trade_date=date(2026, 10, 30), varieties=['lc'],  # 周五回溯到周三
-            trigger_type='MANUAL', publisher=publisher))
+            trigger_type='MANUAL'))
 
         assert summary['fetched'] == 1
         assert summary['failed'] == 0
+        assert summary['published'] == 1
         # 回填窗口内全部自然日都会探一遍（非交易日 None 自动跳过，多天数据供曲线展示）
         assert calls[0] == date(2026, 10, 30)
         assert calls[-1] == date(2026, 10, 1)
         assert date(2026, 10, 28) in calls
-        assert publisher.publish.await_count == 1
-        message = publisher.publish.await_args.args[0]
-        assert message['event'] == 'supplychain.wbill.fetched'
-        assert message['entries'][0]['trade_date'] == '2026-10-28'
-        assert message['fetched'] == 1 and message['failed'] == 0
 
-    def test_all_failed_still_publishes(self, monkeypatch):
-        """全品种失败也发消息（entries 为空），Java 侧落 FAILED 采集日志"""
+    def test_all_failed_still_pushes(self, monkeypatch):
+        """全品种失败也推送（entries 为空），Java 侧落 FAILED 采集日志"""
         import supplychain.service as svc
+        pushed = []
 
         async def fake_fetch(client, base_url, variety, trade_date):
             raise RuntimeError('接口超时')
 
+        async def fake_push(message):
+            pushed.append(message)
+            return 1
+
         monkeypatch.setattr(svc, 'fetch_wbill', fake_fetch)
-        publisher = MagicMock()
-        publisher._exchange = None
-        publisher.mq_url = ''
-        publisher.publish = AsyncMock()
-        publisher.close = AsyncMock()
+        monkeypatch.setattr(svc, 'push_ingest', fake_push)
 
         summary = asyncio.run(svc.run_gfex_collection(
             trade_date=date(2026, 10, 28), varieties=['lc'],
-            trigger_type='SCHEDULED', publisher=publisher))
+            trigger_type='SCHEDULED'))
 
         assert summary['fetched'] == 0 and summary['failed'] == 1
-        message = publisher.publish.await_args.args[0]
+        assert len(pushed) == 1
+        message = pushed[0]
         assert message['entries'] == []
         assert message['failed'] == 1
         assert message['trigger_type'] == 'SCHEDULED'
@@ -159,10 +157,11 @@ def test_build_message_structure():
     msg = build_message('task1', [entry], [], 'SCHEDULED',
                         '2026-10-29T00:00:00Z', '2026-10-29T00:00:05Z')
     assert msg['schema_version'] == '1.0'
+    assert msg['kind'] == 'wbill'
     assert msg['event'] == 'supplychain.wbill.fetched'
     assert msg['source_name'] == '广期所'
     assert msg['fetched'] == 1
     assert msg['entries'][0]['variety'] == 'lc'
     assert msg['entries'][0]['total'] == {'last_qty': 100, 'qty': 90, 'diff': -10}
-    # entries 可 JSON 序列化（发 MQ 前提）
+    # entries 可 JSON 序列化（HTTP 推送前提）
     json.dumps(msg, ensure_ascii=False)

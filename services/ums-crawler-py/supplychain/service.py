@@ -1,6 +1,6 @@
-"""供应链采集编排：广期所/SMM/卓创 采集 → 发布 MQ。
+"""供应链采集编排：广期所/SMM/卓创 采集 → HTTP 直推 Java。
 
-只采集与发布，不落库（数据加工在 Java 消费者：校验→upsert→异动事件→采集日志）。
+只采集与推送，不落库（数据加工在 Java /internal/ingest：校验→upsert→异动事件→采集日志）。
 """
 import logging
 import uuid
@@ -8,15 +8,14 @@ from datetime import date, datetime, timedelta, timezone
 
 import httpx
 
+from ingest_client import push_ingest
 from settings import (GFEX_BACKFILL_DAYS, GFEX_BASE_URL, GFEX_VARIETIES,
-                      MQ_ROUTING_KEY_SCI99, MQ_ROUTING_KEY_SMM,
                       SCI99_BASE_URL, SCI99_COOKIE, SCI99_MORNING_URL,
                       SCI99_PASSWORD, SCI99_USERNAME,
                       SMM_BASE_URL, SMM_COOKIE, SMM_PASSWORD, SMM_TABLE_IDS,
                       SMM_USERNAME)
 from supplychain.gfex import fetch_wbill
-from supplychain.publisher import (QuotePublisher, WbillPublisher, build_message,
-                                   build_quote_message)
+from supplychain.message import build_message, build_quote_message
 from supplychain.sci99 import Sci99Error, fetch_n2_morning, login_cookie
 from supplychain.smm import SmmLoginError, build_session, fetch_metric, METRICS, _parse_table_ids
 
@@ -45,8 +44,7 @@ def _iso(dt: datetime) -> str:
 
 async def run_gfex_collection(trade_date: date | None = None,
                               varieties: list[str] | None = None,
-                              trigger_type: str = 'MANUAL',
-                              publisher: WbillPublisher | None = None) -> dict:
+                              trigger_type: str = 'MANUAL') -> dict:
     """执行一次广期所仓单采集：从目标日向前回填 GFEX_BACKFILL_DAYS 自然日内
     全部交易日数据（非交易日接口无数据自动跳过），供前端日期-数量曲线展示。
 
@@ -86,18 +84,7 @@ async def run_gfex_collection(trade_date: date | None = None,
     finished = datetime.now(timezone.utc)
     message = build_message(task_id, entries, errors, trigger_type,
                             _iso(started), _iso(finished))
-    publisher = publisher or WbillPublisher()
-    if publisher._exchange is None and publisher.mq_url:
-        await publisher.connect()
-    mode = 'mq' if publisher._exchange is not None else 'stdout'
-    try:
-        await publisher.publish(message)
-        published = 1
-    except Exception as exc:
-        published = 0
-        log.exception('仓单消息发布失败 task_id=%s', task_id)
-    finally:
-        await publisher.close()
+    published = await _push(message, task_id, '仓单')
 
     summary = {
         'task_id': task_id,
@@ -111,7 +98,7 @@ async def run_gfex_collection(trade_date: date | None = None,
         'published': published,
         'failed': len(errors),
         'errors': errors[:20],
-        'mode': mode,
+        'mode': 'http',
     }
     log.info('[gfex] 采集完成: %s', {k: summary[k] for k in
                                     ('task_id', 'fetched', 'failed', 'published', 'mode')})
@@ -124,14 +111,13 @@ SMM_DAILY_MAX_ROLLBACK_DAYS = 3  # SMM 每日指标非交易日回溯天数（�
 async def run_smm_collection(trade_date: date | None = None,
                              metrics: list[str] | None = None,
                              period: str | None = None,
-                             trigger_type: str = 'MANUAL',
-                             publisher: QuotePublisher | None = None) -> dict:
-    """执行一次 SMM 采集：登录态构建（cookie 注入优先）→ 逐指标抓取 → 发布 MQ。
+                             trigger_type: str = 'MANUAL') -> dict:
+    """执行一次 SMM 采集：登录态构建（cookie 注入优先）→ 逐指标抓取 → HTTP 推送 Java。
 
     period（daily/weekly/monthly）按指标官网更新周期过滤，配合调度侧拆分的
     日/周/月任务实现「跟随官网更新频率」；缺省采集全部指标。
-    登录失败不 crash：task 摘要标记 failed 并写明原因，同时发布空 entries 消息
-    （Java 侧落 FAILED 采集任务日志，与 gfex「全失败也发布」口径一致）。
+    登录失败不 crash：task 摘要标记 failed 并写明原因，同时推送空 entries 消息
+    （Java 侧落 FAILED 采集任务日志，与 gfex「全失败也推送」口径一致）。
     返回 {task_id, fetched, published, failed, errors, ...}（HTTP 触发响应口径）。
     """
     task_id = uuid.uuid4().hex
@@ -175,20 +161,9 @@ async def run_smm_collection(trade_date: date | None = None,
                 break  # cookie 失效后无需继续逐指标请求
 
     finished = datetime.now(timezone.utc)
-    message = build_quote_message('supplychain.smm.fetched', SOURCE_NAME_SMM, task_id,
+    message = build_quote_message('smm', 'supplychain.smm.fetched', SOURCE_NAME_SMM, task_id,
                                   entries, errors, trigger_type, _iso(started), _iso(finished))
-    publisher = publisher or QuotePublisher(routing_key=MQ_ROUTING_KEY_SMM)
-    if publisher._exchange is None and publisher.mq_url:
-        await publisher.connect()
-    mode = 'mq' if publisher._exchange is not None else 'stdout'
-    try:
-        await publisher.publish(message)
-        published = 1
-    except Exception as exc:
-        published = 0
-        log.exception('SMM 消息发布失败 task_id=%s', task_id)
-    finally:
-        await publisher.close()
+    published = await _push(message, task_id, 'SMM')
 
     summary = {
         'task_id': task_id,
@@ -202,7 +177,7 @@ async def run_smm_collection(trade_date: date | None = None,
         'published': published,
         'failed': len(errors),
         'errors': errors[:20],
-        'mode': mode,
+        'mode': 'http',
     }
     log.info('[smm] 采集完成: %s', {k: summary[k] for k in
                                     ('task_id', 'fetched', 'failed', 'published', 'mode')})
@@ -210,12 +185,11 @@ async def run_smm_collection(trade_date: date | None = None,
 
 
 async def run_sci99_collection(trade_date: date | None = None,
-                               trigger_type: str = 'MANUAL',
-                               publisher: QuotePublisher | None = None) -> dict:
-    """执行一次卓创氮气早间提示采集：cookie 注入 → 列表页 → 正文解析华东价格 → 发布 MQ。
+                               trigger_type: str = 'MANUAL') -> dict:
+    """执行一次卓创氮气早间提示采集：cookie 注入 → 列表页 → 正文解析华东价格 → HTTP 推送 Java。
 
     未配置/失效 SCI99_COOKIE 或解析失败均不 crash：task 摘要标记 failed 并写明原因，
-    同时发布空 entries 消息保证 Java 侧落 FAILED 采集任务日志。
+    同时推送空 entries 消息保证 Java 侧落 FAILED 采集任务日志。
     """
     task_id = uuid.uuid4().hex
     started = datetime.now(timezone.utc)
@@ -253,20 +227,9 @@ async def run_sci99_collection(trade_date: date | None = None,
             log.warning('[sci99] 抓取异常: %s', exc)
 
     finished = datetime.now(timezone.utc)
-    message = build_quote_message('supplychain.sci99.fetched', SOURCE_NAME_SCI99, task_id,
+    message = build_quote_message('sci99', 'supplychain.sci99.fetched', SOURCE_NAME_SCI99, task_id,
                                   entries, errors, trigger_type, _iso(started), _iso(finished))
-    publisher = publisher or QuotePublisher(routing_key=MQ_ROUTING_KEY_SCI99)
-    if publisher._exchange is None and publisher.mq_url:
-        await publisher.connect()
-    mode = 'mq' if publisher._exchange is not None else 'stdout'
-    try:
-        await publisher.publish(message)
-        published = 1
-    except Exception as exc:
-        published = 0
-        log.exception('卓创消息发布失败 task_id=%s', task_id)
-    finally:
-        await publisher.close()
+    published = await _push(message, task_id, '卓创')
 
     summary = {
         'task_id': task_id,
@@ -280,8 +243,19 @@ async def run_sci99_collection(trade_date: date | None = None,
         'published': published,
         'failed': len(errors),
         'errors': errors[:20],
-        'mode': mode,
+        'mode': 'http',
     }
     log.info('[sci99] 采集完成: %s', {k: summary[k] for k in
                                       ('task_id', 'fetched', 'failed', 'published', 'mode')})
     return summary
+
+
+async def _push(message: dict, task_id: str, label: str) -> int:
+    """推送任务消息到 Java /internal/ingest（ingest_client 内置 3 次重试）。
+    推送失败计入日志并返回 0（本次数据丢失，由下次定时采集回补）。"""
+    try:
+        await push_ingest(message)
+        return 1
+    except Exception as exc:
+        log.exception('[%s] 采集结果推送 Java 失败 task_id=%s', label, task_id)
+        return 0

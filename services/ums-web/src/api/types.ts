@@ -54,20 +54,21 @@ export interface SchedulerStatus {
   sources: SchedulerSourceStatus[];
 }
 
-export interface DlqQueue {
-  queue: string;
-  messages: number;
-}
-
-export interface DlqMessage {
-  payload: string;
-  routingKey: string;
-  redelivered: boolean;
-  exchange: string;
-  /** AMQP 消息属性（message_id/timestamp/content_type/priority 等） */
-  properties: Record<string, unknown>;
-  /** 自定义消息头（properties.headers） */
-  headers: Record<string, unknown>;
+export interface CrawlerLog {
+  id: number;
+  taskId: string;
+  sourceCode: string;
+  sourceName: string | null;
+  triggerType: string | null;
+  status: 'SUCCESS' | 'PARTIAL' | 'FAILED';
+  fetched: number;
+  published: number;
+  failed: number;
+  /** 失败明细 JSON 数组字符串（["stage: error"]） */
+  errors: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  createdAt: string;
 }
 
 export const AUDIT_ACTION_TEXT: Record<string, string> = {

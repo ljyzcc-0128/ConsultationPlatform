@@ -5,6 +5,11 @@
 > 文档版本：2026-11-18 v1.1（V1~V14 迁移已合并为单一 V1__init.sql，演示种子数据已移除；mysql-init 收敛到 deploy/prod 并修复 ums_app 密码与 cp_news 建库问题）
 > 配套文件（均在 `deploy/prod/` 下）：`docker-compose.prod.yml`、`mysql-init/`、`nginx/default.conf`、`.env.example`、`app.env.example`、各服务 `Dockerfile`
 
+> **架构变更（2026-11-24）：放弃 RabbitMQ**。爬虫采集结果改为 HTTP 直推 Java
+> `POST /internal/ingest`（3 次重试），AI 加工改 Java 进程内异步，死信队列管理由
+> 管理后台「爬虫日志」（cp_crawler_log，V8 迁移）替代。本手册下文所有 RabbitMQ /
+> UMS_MQ_* / UMS_MGMT_* 相关步骤已作废，容器清单中 ums-rabbitmq 不再部署。
+
 ---
 
 ## 1. 部署架构总览

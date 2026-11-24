@@ -26,7 +26,7 @@ import httpx
 
 from settings import SCI99_LOGIN_URL, SCI99_PASSWORD, SCI99_STORAGE_FILE, SCI99_USERNAME
 
-from supplychain.publisher import QuoteEntry
+from supplychain.message import QuoteEntry
 
 log = logging.getLogger(__name__)
 

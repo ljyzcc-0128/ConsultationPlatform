@@ -7,7 +7,7 @@ import com.example.ums.ai.mapper.AiLogMapper;
 import com.example.ums.ai.model.AiProcessingLog;
 import com.example.ums.ai.service.AiEnrichService;
 import com.example.ums.common.util.UrlHashCalculator;
-import com.example.ums.config.RabbitMqConfig;
+import com.example.ums.dedup.service.DuplicationService;
 import com.example.ums.processing.mapper.NewsAnalysisMapper;
 import com.example.ums.processing.mapper.NewsContentMapper;
 import com.example.ums.processing.mapper.NewsMapper;
@@ -18,21 +18,19 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Service;
 import lombok.RequiredArgsConstructor;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 /**
- * AI 加工编排实现（实现指南 2.1 步骤 4）。
+ * AI 加工编排实现（实现指南 2.1 步骤 4，原 MQ 消费链路已改为进程内异步调用）。
  *
  * 失败语义（AI-004：AI 故障不阻断采集——采集入库已前置完成，本层失败不影响数据落库）：
- * - AI 未配置 / 正文为空 → 记 SKIPPED 日志，消息 ack 放行
- * - summarize 失败 → 抛异常（消费重试 3 次 → DLQ，可重放）
+ * - AI 未配置 / 正文为空 → 记 SKIPPED 日志，正常返回
+ * - summarize 失败 → 抛异常（异步执行器记录日志，可经补加工接口回填）
  * - classify / analyze 失败 → 记 FAILED 日志，降级继续（分类与分析非关键，可后续补）
  *
  * 幂等（管理端补加工场景）：summary/category/analysis 已存在的步骤跳过，不重复消耗 tokens。
@@ -42,14 +40,13 @@ import java.util.Map;
 public class AiEnrichServiceImpl implements AiEnrichService {
 
     private static final Logger log = LoggerFactory.getLogger(AiEnrichServiceImpl.class);
-    public static final String ROUTING_CONTENT_PROCESSED = "content.processed";
 
     private final NewsMapper newsMapper;
     private final NewsContentMapper newsContentMapper;
     private final NewsAnalysisMapper newsAnalysisMapper;
     private final AiLogMapper aiLogMapper;
     private final AIProcessingService aiService;
-    private final RabbitTemplate rabbitTemplate;
+    private final DuplicationService duplicationService;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -169,7 +166,7 @@ public class AiEnrichServiceImpl implements AiEnrichService {
             }
         }
 
-        // 5. 发 content.processed（去重聚合链路入口）
+        // 5. 去重聚（原经 content.processed MQ 异步，现进程内直接调用；失败不影响加工结果）
         List<String> generated = new ArrayList<>();
         if (needSummary) {
             generated.add("summary");
@@ -180,7 +177,11 @@ public class AiEnrichServiceImpl implements AiEnrichService {
         if (analysisOk) {
             generated.add("analysis");
         }
-        publish(articleId, generated);
+        try {
+            duplicationService.aggregate(articleId);
+        } catch (Exception e) {
+            log.warn("去重聚失败 articleId={}", articleId, e);
+        }
         log.info("AI 加工完成 articleId={} provider={} model={} fields={}",
                 articleId, aiService.providerName(), aiService.modelName(), generated);
     }
@@ -263,18 +264,6 @@ public class AiEnrichServiceImpl implements AiEnrichService {
             return objectMapper.writeValueAsString(categories);
         } catch (Exception e) {
             return null;
-        }
-    }
-
-    private void publish(String articleId, List<String> aiGeneratedFields) {
-        try {
-            Map<String, Object> evt = Map.of("event", "content.processed", "contentId", articleId,
-                    "aiGeneratedFields", aiGeneratedFields,
-                    "aiStatus", "SUCCESS");
-            rabbitTemplate.convertAndSend(RabbitMqConfig.EXCHANGE_UMS, ROUTING_CONTENT_PROCESSED,
-                    objectMapper.writeValueAsString(evt));
-        } catch (Exception e) {
-            log.warn("content.processed 发布失败 articleId={}", articleId, e);
         }
     }
 }

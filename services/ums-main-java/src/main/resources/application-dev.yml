@@ -4,13 +4,6 @@ spring:
     username: ${UMS_MYSQL_USER:ums_app}
     password: ${UMS_MYSQL_PASSWORD:98128ly#}
 
-  rabbitmq:
-    host: ${UMS_MQ_HOST:127.0.0.1}
-    port: ${UMS_MQ_PORT:5672}
-    username: ${UMS_MQ_USER:ums_admin}
-    password: ${UMS_MQ_PASSWORD:1eAODIRLqpRazsxV}
-    virtual-host: /
-
 ums:
   ai:
     enabled: ${UMS_AI_ENABLED:true}
@@ -105,11 +98,6 @@ ums:
     base-url: ${UMS_CRAWLER_URL:http://10.21.13.77:8100}          # 爬虫服务地址（77 服务器按实际部署端口配）
     connect-timeout-seconds: 5                                  # 爬虫不在线时快速失败
     response-timeout-seconds: 60                                # 抓取为慢操作，单次触发等待上限
-
-  mgmt:
-    base-url: ${UMS_MGMT_URL:http://10.21.13.77:15672}
-    user: ${UMS_MGMT_USER:ums_admin}
-    password: ${UMS_MGMT_PASSWORD:1eAODIRLqpRazsxV}
 
   jingcai:
     enabled: true

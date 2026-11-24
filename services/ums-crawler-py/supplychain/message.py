@@ -1,16 +1,7 @@
-"""发布 supplychain.*.fetched 消息（ADR-03：采集与加工经 MQ 解耦）。
-
-与资讯链路共用 ums exchange（durable topic），独立 routing key；
-RABBITMQ_URL 未配置时降级 stdout 模式（消息打印 JSON 行，不丢失）。
-"""
-import json
+"""供应链采集消息构造（放弃 MQ 后消息体改为 HTTP 直推 Java /internal/ingest，
+字段契约与原 supplychain.*.fetched 消息保持一致）。"""
 import logging
 from dataclasses import dataclass, field
-
-import aio_pika
-
-from settings import (MQ_EXCHANGE, MQ_ROUTING_KEY_SCI99, MQ_ROUTING_KEY_SMM,
-                      MQ_ROUTING_KEY_WBILL, RABBITMQ_URL)
 
 log = logging.getLogger(__name__)
 
@@ -59,9 +50,10 @@ def _quote_entry_dict(e: QuoteEntry) -> dict:
 
 def build_message(task_id: str, entries: list, errors: list,
                   trigger_type: str, started_at: str, finished_at: str) -> dict:
-    """构造任务级消息体：一次触发一条消息，entries 含全部品种数据；
-    全品种失败也发布（entries 可为空），保证 Java 侧能落采集任务日志。"""
+    """构造广期所仓单任务消息体：一次触发一条消息，entries 含全部品种数据；
+    全品种失败也推送（entries 可为空），保证 Java 侧能落采集任务日志。"""
     return {
+        'kind': 'wbill',
         'schema_version': SCHEMA_VERSION,
         'event': 'supplychain.wbill.fetched',
         'task_id': task_id,
@@ -77,11 +69,12 @@ def build_message(task_id: str, entries: list, errors: list,
     }
 
 
-def build_quote_message(event: str, source_name: str, task_id: str, entries: list,
+def build_quote_message(kind: str, event: str, source_name: str, task_id: str, entries: list,
                         errors: list, trigger_type: str, started_at: str, finished_at: str) -> dict:
     """构造 SMM/卓创任务级消息体：一次触发一条消息，entries 含全部指标点；
-    全指标失败也发布（entries 可为空），保证 Java 侧能落采集任务日志。"""
+    全指标失败也推送（entries 可为空），保证 Java 侧能落采集任务日志。"""
     return {
+        'kind': kind,
         'schema_version': SCHEMA_VERSION,
         'event': event,
         'task_id': task_id,
@@ -95,46 +88,3 @@ def build_quote_message(event: str, source_name: str, task_id: str, entries: lis
         'errors': errors,
         'entries': [_quote_entry_dict(e) for e in entries],
     }
-
-
-class QuotePublisher:
-    """报价类消息发布器（SMM/卓创共用）；未配置 MQ 时降级 stdout（本地调试）"""
-
-    def __init__(self, mq_url: str = RABBITMQ_URL, routing_key: str = MQ_ROUTING_KEY_SMM):
-        self.mq_url = mq_url
-        self.routing_key = routing_key
-        self._connection = None
-        self._channel = None
-        self._exchange = None
-
-    async def connect(self) -> None:
-        if self.mq_url:
-            self._connection = await aio_pika.connect_robust(self.mq_url)
-            self._channel = await self._connection.channel()
-            self._exchange = await self._channel.declare_exchange(
-                MQ_EXCHANGE, aio_pika.ExchangeType.TOPIC, durable=True)
-            log.info('RabbitMQ 已连接 exchange=%s', MQ_EXCHANGE)
-
-    async def publish(self, message: dict) -> None:
-        payload = json.dumps(message, ensure_ascii=False)
-        if self._exchange is not None:
-            await self._exchange.publish(
-                aio_pika.Message(body=payload.encode('utf-8'),
-                                 content_type='application/json',
-                                 delivery_mode=aio_pika.DeliveryMode.PERSISTENT),
-                routing_key=self.routing_key,
-            )
-        else:
-            print(payload, flush=True)
-
-    async def close(self) -> None:
-        if self._connection:
-            await self._connection.close()
-            self._connection = self._channel = self._exchange = None
-
-
-class WbillPublisher(QuotePublisher):
-    """仓单消息发布器（routing key 固定 supplychain.wbill.fetched），保持 gfex 链路兼容"""
-
-    def __init__(self, mq_url: str = RABBITMQ_URL):
-        super().__init__(mq_url=mq_url, routing_key=MQ_ROUTING_KEY_WBILL)

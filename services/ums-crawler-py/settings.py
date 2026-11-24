@@ -1,32 +1,12 @@
 """环境变量配置（手册第十节：敏感配置通过环境变量注入，不写入代码仓库）"""
 import os
-import re
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 
-# RabbitMQ 连接串；留空则进入 stdout 降级模式（本地调试无 MQ 时消息打印到日志）。
-# 注意：密码可能含 # : @ 等字符（URL 中 # 为片段分隔符），不能原样走 URL 解析——
-# 此处手工拆成组件（正则与 URL 转义规则解耦），publisher 用 connect_robust 参数化连接。
-# 拆分失败时保留原串，由 publisher 回退 aio_pika 的 URL 模式。
-_RABBITMQ_URL_RAW = os.environ.get('RABBITMQ_URL', '')
-_RABBITMQ_RE = re.compile(r'^(amqps?)://([^:@/]+):([^@]+)@([^:/]+):(\d+)(/[^?]*)?$')
-_MQ_M = _RABBITMQ_RE.match(_RABBITMQ_URL_RAW)
-if _MQ_M:
-    RABBITMQ_URL = _RABBITMQ_URL_RAW  # 保留原串，仅作「是否启用 MQ」的开关语义
-    RABBITMQ_SCHEME, RABBITMQ_LOGIN, RABBITMQ_PASSWORD = _MQ_M.group(1), _MQ_M.group(2), _MQ_M.group(3)
-    RABBITMQ_HOST, RABBITMQ_PORT = _MQ_M.group(4), int(_MQ_M.group(5))
-    RABBITMQ_VHOST = _MQ_M.group(6) or '/'
-else:
-    RABBITMQ_URL = _RABBITMQ_URL_RAW
-    RABBITMQ_SCHEME = RABBITMQ_LOGIN = RABBITMQ_PASSWORD = RABBITMQ_HOST = ''
-    RABBITMQ_PORT = 0
-    RABBITMQ_VHOST = '/'
-MQ_EXCHANGE = os.environ.get('MQ_EXCHANGE', 'ums')
-MQ_ROUTING_KEY = os.environ.get('MQ_ROUTING_KEY', 'raw.item.fetched')
-
 # Java 主服务内部接口地址（手册第一节：sources 配置存在 Java 侧 MySQL，
-# 通过 GET /internal/sources/{source_code} 获取；未配置时使用本地 selectors YAML）
+# 通过 GET /internal/sources/{source_code} 获取；采集结果也经此服务
+# POST /internal/ingest 推送入库；未配置时采集结果降级 stdout 打印（本地调试））
 INTERNAL_API_BASE_URL = os.environ.get('INTERNAL_API_BASE_URL', '')
 
 SELECTORS_DIR = Path(os.environ.get('SELECTORS_DIR', BASE_DIR / 'selectors'))
@@ -43,10 +23,6 @@ GFEX_MAX_ROLLBACK_DAYS = int(os.environ.get('GFEX_MAX_ROLLBACK_DAYS', '10'))
 # 单次采集回填窗口（自然日）：向前抓 N 天全部交易日数据，非交易日接口无数据自动跳过，
 # 供前端「横轴日期-纵轴仓单量」曲线展示；Java 侧按 (品种, 日期) 幂等去重，可重复触发
 GFEX_BACKFILL_DAYS = int(os.environ.get('GFEX_BACKFILL_DAYS', '30'))
-# 供应链消息独立 routing key（与资讯 raw.item.fetched 共用 ums exchange）
-MQ_ROUTING_KEY_WBILL = os.environ.get('MQ_ROUTING_KEY_WBILL', 'supplychain.wbill.fetched')
-MQ_ROUTING_KEY_SMM = os.environ.get('MQ_ROUTING_KEY_SMM', 'supplychain.smm.fetched')
-MQ_ROUTING_KEY_SCI99 = os.environ.get('MQ_ROUTING_KEY_SCI99', 'supplychain.sci99.fetched')
 
 # SMM 上海有色网（hq.smm.cn/price.smm.cn）：登录墙后数据服务。
 # 登录协议 2026-11-12 逆向自 https://imgqn.smm.cn/static/sign-cn-web-modal/assets/login-B2dGVC4t.js

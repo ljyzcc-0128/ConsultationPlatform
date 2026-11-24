@@ -1,4 +1,4 @@
-"""日期解析与 URL 归一化单元测试；MQ stdout 降级模式测试"""
+"""日期解析与 URL 归一化单元测试"""
 from datetime import datetime, timezone
 
 from parsing.date_parser import parse_publish_time
@@ -47,21 +47,3 @@ def test_joins_relative_url():
 def test_keeps_business_params():
     url = normalize_url('https://a.com/p?page=2&fbclid=x')
     assert 'page=2' in url and 'fbclid' not in url
-
-
-# ---------- mq publisher（stdout 降级模式） ----------
-
-async def test_publisher_stdout_mode(capsys):
-    from mq.publisher import RawItemPublisher
-    from connectors.base import RawItemDraft
-
-    draft = RawItemDraft(source_code='CN-01', title='标题', body='正文', author=None,
-                         publish_time=None, original_url='https://www.escn.com.cn/news/show-1.html',
-                         language='zh-CN')
-    pub = RawItemPublisher(mq_url='')  # 未配置 MQ → stdout
-    await pub.publish(draft, task_id='t1')
-    await pub.close()
-    import json
-    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
-    assert out['event'] == 'raw.item.fetched' and out['item']['source_code'] == 'CN-01'
-    assert out['item']['publish_time'] is None  # 数据文档：缺失保留 null，不得用抓取时间替代

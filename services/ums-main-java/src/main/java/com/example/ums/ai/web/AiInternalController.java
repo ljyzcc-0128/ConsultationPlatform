@@ -1,12 +1,9 @@
 package com.example.ums.ai.web;
 
-import com.example.ums.ai.model.ContentParsedMessage;
-import com.example.ums.config.RabbitMqConfig;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.example.ums.ai.async.AiEnrichExecutor;
 import com.example.ums.processing.mapper.NewsMapper;
 import com.example.ums.processing.model.CpNews;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,6 +20,7 @@ import java.util.Map;
  *
  * - POST /internal/ai/reprocess?articleId=xxx     单条重新加工
  * - POST /internal/ai/reprocess?pendingOnly=true  补加工所有未生成摘要的记录（上限 100 条/次）
+ * 原 MQ 发布改为直接投递进程内异步执行器（aiEnrichExecutor）。
  */
 @RestController
 @RequestMapping("/internal/ai")
@@ -32,8 +30,7 @@ public class AiInternalController {
     private static final int BATCH_LIMIT = 100;
 
     private final NewsMapper newsMapper;
-    private final RabbitTemplate rabbitTemplate;
-    private final ObjectMapper objectMapper;
+    private final AiEnrichExecutor aiEnrichExecutor;
 
     @PostMapping("/reprocess")
     public ResponseEntity<Map<String, Object>> reprocess(
@@ -61,27 +58,12 @@ public class AiInternalController {
                     .body(Map.of("error", "指定 articleId 或 pendingOnly=true"));
         }
 
-        int published = 0;
         for (String id : targets) {
-            if (publishContentParsed(id)) {
-                published++;
-            }
+            aiEnrichExecutor.enrichAsync(id);
         }
         Map<String, Object> result = new HashMap<>();
         result.put("targets", targets.size());
-        result.put("published", published);
+        result.put("submitted", targets.size());
         return ResponseEntity.ok(result);
-    }
-
-    private boolean publishContentParsed(String articleId) {
-        try {
-            ContentParsedMessage evt = new ContentParsedMessage(
-                    ContentParsedMessage.ROUTING_KEY, articleId, null);
-            rabbitTemplate.convertAndSend(RabbitMqConfig.EXCHANGE_UMS,
-                    ContentParsedMessage.ROUTING_KEY, objectMapper.writeValueAsString(evt));
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
     }
 }

@@ -4,13 +4,6 @@ spring:
     username: ${UMS_MYSQL_USER:root}
     password: ${UMS_MYSQL_PASSWORD:root1234}
 
-  rabbitmq:
-    host: ${UMS_MQ_HOST:127.0.0.1}
-    port: ${UMS_MQ_PORT:5672}
-    username: ${UMS_MQ_USER:ums_admin}
-    password: ${UMS_MQ_PASSWORD:1eAODIRLqpRazsxV}
-    virtual-host: /
-
 ums:
   ai:
     enabled: ${UMS_AI_ENABLED:true}
@@ -49,11 +42,6 @@ ums:
 
   crawler:
     base-url: ${UMS_CRAWLER_URL:http://localhost:8100}
-
-  mgmt:
-    base-url: ${UMS_MGMT_URL:http://127.0.0.1:15672}
-    user: ${UMS_MGMT_USER:ums_admin}
-    password: ${UMS_MGMT_PASSWORD:1eAODIRLqpRazsxV}
 
   jingcai:
     enabled: true

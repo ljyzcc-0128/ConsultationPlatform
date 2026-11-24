@@ -35,6 +35,7 @@ async def healthz():
 
 @app.post('/internal/trigger/{source_code}')
 async def trigger(source_code: str, body: TriggerBody | None = None):
+    """资讯信源采集：抓取完成后整体 POST Java /internal/ingest 入库（原 MQ 通道已移除）"""
     body = body or TriggerBody()
     since = parse_publish_time(body.since) if body.since else None
     try:
@@ -49,7 +50,7 @@ async def trigger(source_code: str, body: TriggerBody | None = None):
 
 @app.post('/internal/trigger/supplychain/gfex')
 async def trigger_gfex(body: SupplyChainTriggerBody | None = None):
-    """广期所仓单采集：采集+发 MQ，数据由 Java 消费者加工落库"""
+    """广期所仓单采集：采集完 HTTP 推送 Java /internal/ingest，数据由 Java 加工落库"""
     body = body or SupplyChainTriggerBody()
     try:
         trade_date = parse_trade_date(body.trade_date)
@@ -62,7 +63,7 @@ async def trigger_gfex(body: SupplyChainTriggerBody | None = None):
 
 @app.post('/internal/trigger/supplychain/smm')
 async def trigger_smm(body: SupplyChainTriggerBody | None = None):
-    """SMM 报价采集（cookie/账号登录后抓取）：采集+发 MQ，数据由 Java 消费者加工落库"""
+    """SMM 报价采集（cookie/账号登录后抓取）：采集完 HTTP 推送 Java，数据由 Java 加工落库"""
     body = body or SupplyChainTriggerBody()
     try:
         trade_date = parse_trade_date(body.trade_date)
@@ -76,7 +77,7 @@ async def trigger_smm(body: SupplyChainTriggerBody | None = None):
 
 @app.post('/internal/trigger/supplychain/sci99')
 async def trigger_sci99(body: SupplyChainTriggerBody | None = None):
-    """卓创氮气早间提示采集（cookie 注入后抓取）：采集+发 MQ，数据由 Java 消费者加工落库"""
+    """卓创氮气早间提示采集（cookie 注入后抓取）：采集完 HTTP 推送 Java，数据由 Java 加工落库"""
     body = body or SupplyChainTriggerBody()
     try:
         trade_date = parse_trade_date(body.trade_date)

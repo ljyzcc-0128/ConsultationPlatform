@@ -62,7 +62,7 @@ public class SupplyChainIngestServiceImpl implements SupplyChainIngestService {
     private final ScCollectionTaskMapper taskMapper;
 
     @Override
-    public void ingest(GfexWbillMessage message) {
+    public int ingest(GfexWbillMessage message) {
         int saved = 0;
         int failed = message.failed() == null ? 0 : message.failed();
         List<String> errors = new ArrayList<>();
@@ -85,11 +85,13 @@ public class SupplyChainIngestServiceImpl implements SupplyChainIngestService {
         if (!errors.isEmpty()) {
             log.warn("[supplychain] 部分品种未入库 task_id={} errors={}", message.task_id(), errors);
         }
-        // 全部数据点都处理失败 → 抛异常走重试/DLQ；entries 为空（Python 抓取失败）则正常确认
+        // 全部数据点都处理失败 → 抛异常（/internal/ingest 转 5xx 触发爬虫重推）；
+        // entries 为空（Python 抓取失败）则正常返回
         if (saved == 0 && message.entries() != null && !message.entries().isEmpty()) {
             throw new IllegalStateException("仓单数据全部加工失败 task_id=" + message.task_id()
                     + " errors=" + errors);
         }
+        return saved;
     }
 
     /** 单品种：校验 → series/point upsert → 异动事件 */
@@ -194,20 +196,20 @@ public class SupplyChainIngestServiceImpl implements SupplyChainIngestService {
     }
 
     @Override
-    public void ingestSmm(QuoteMessage message) {
-        ingestQuote(message, PREFIX_SMM, METHODOLOGY_SMM);
+    public int ingestSmm(QuoteMessage message) {
+        return ingestQuote(message, PREFIX_SMM, METHODOLOGY_SMM);
     }
 
     @Override
-    public void ingestSci99(QuoteMessage message) {
-        ingestQuote(message, PREFIX_SCI99, METHODOLOGY_SCI99);
+    public int ingestSci99(QuoteMessage message) {
+        return ingestQuote(message, PREFIX_SCI99, METHODOLOGY_SCI99);
     }
 
     /**
      * SMM/卓创共用加工：数值有效性校验 → series（含 region）/point upsert → 价格异动事件
-     * → 采集任务日志。失败策略与仓单一致：单条失败计 failed 不中断，全部失败抛异常进 DLQ。
+     * → 采集任务日志。失败策略与仓单一致：单条失败计 failed 不中断，全部失败抛异常。
      */
-    private void ingestQuote(QuoteMessage message, String seriesPrefix, String methodology) {
+    private int ingestQuote(QuoteMessage message, String seriesPrefix, String methodology) {
         int saved = 0;
         int failed = message.failed() == null ? 0 : message.failed();
         List<String> errors = new ArrayList<>();
@@ -231,11 +233,13 @@ public class SupplyChainIngestServiceImpl implements SupplyChainIngestService {
         if (!errors.isEmpty()) {
             log.warn("[supplychain] 部分报价指标未入库 task_id={} errors={}", message.task_id(), errors);
         }
-        // 全部数据点都处理失败 → 抛异常走重试/DLQ；entries 为空（Python 抓取/登录失败）则正常确认
+        // 全部数据点都处理失败 → 抛异常（/internal/ingest 转 5xx 触发爬虫重推）；
+        // entries 为空（Python 抓取/登录失败）则正常返回
         if (saved == 0 && message.entries() != null && !message.entries().isEmpty()) {
             throw new IllegalStateException("报价数据全部加工失败 task_id=" + message.task_id()
                     + " errors=" + errors);
         }
+        return saved;
     }
 
     /** 单条报价：校验 → series/point upsert → 与上一数据点比对生成价格异动事件 */

@@ -32,7 +32,7 @@ from settings import (SMM_BASE_URL, SMM_CLIENT_IP, SMM_CLIENT_UA, SMM_DEVICE_FIL
                       SMM_DEVICE_ID, SMM_LOGIN_URL, SMM_OA, SMM_PASSWORD,
                       SMM_SETTLEMENT_URL, SMM_UA, SMM_USERNAME)
 
-from supplychain.publisher import QuoteEntry
+from supplychain.message import QuoteEntry
 
 log = logging.getLogger(__name__)
 

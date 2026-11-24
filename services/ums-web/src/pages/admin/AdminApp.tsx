@@ -5,7 +5,7 @@ import { TasksPage } from './TasksPage';
 import { UsersPage } from './UsersPage';
 import { PushPage } from './PushPage';
 import { AuditLogsPage } from './AuditLogsPage';
-import { DlqPage } from './DlqPage';
+import { CrawlerLogPage } from './CrawlerLogPage';
 import { XxlJobsPage } from './XxlJobsPage';
 
 /** 管理后台二级应用（懒加载入口在 App.tsx），普通用户不加载此 chunk */
@@ -20,7 +20,7 @@ export default function AdminApp() {
         <Route path="users" element={<UsersPage />} />
         <Route path="push" element={<PushPage />} />
         <Route path="audit-logs" element={<AuditLogsPage />} />
-        <Route path="dlq" element={<DlqPage />} />
+        <Route path="crawler-logs" element={<CrawlerLogPage />} />
       </Route>
     </Routes>
   );

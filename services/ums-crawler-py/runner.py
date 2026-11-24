@@ -1,4 +1,4 @@
-"""触发执行编排：加载信源配置 → 连接器抓取 → 逐条发布 → 汇总结果"""
+"""触发执行编排：加载信源配置 → 连接器抓取 → HTTP 推送 Java 入库 → 汇总结果"""
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -8,7 +8,7 @@ import httpx
 import yaml
 
 from connectors.registry import build_connector
-from mq.publisher import RawItemPublisher
+from ingest_client import push_ingest
 from settings import DEFAULT_REQUEST_INTERVAL_SEC, INTERNAL_API_BASE_URL, SELECTORS_DIR
 
 log = logging.getLogger(__name__)
@@ -46,20 +46,37 @@ async def fetch_source_config(source_code: str) -> dict:
     return load_selector_config(source_code)
 
 
+def _iso(dt: datetime | None) -> str | None:
+    """datetime → UTC ISO 8601（缺失为 None；对齐数据文档 News Object 口径）"""
+    return dt.astimezone(timezone.utc).isoformat().replace('+00:00', 'Z') if dt else None
+
+
+def _item_dict(draft) -> dict:
+    """RawItemDraft → 推送 payload 的 item 元素（对齐 Java 侧 RawItemFetchedMessage.Item）：
+    publish_time 缺失为 null；时间为 UTC ISO 8601；original_url 已归一化"""
+    return {
+        'source_code': draft.source_code,
+        'title': draft.title,
+        'body': draft.body,
+        'author': draft.author,
+        'publish_time': _iso(draft.publish_time),
+        'original_url': draft.original_url,
+        'language': draft.language,
+    }
+
+
 async def run_source(source_code: str, since: datetime | None = None,
-                     limit: int | None = None, publisher: RawItemPublisher | None = None) -> dict:
-    """执行一次采集：返回 {fetched, published, failed, errors} 汇总（对应 SRC-004 字段口径）"""
+                     limit: int | None = None) -> dict:
+    """执行一次采集：抓取完成后整体推送 Java /internal/ingest（3 次重试，重推幂等）；
+    返回 {fetched, published, failed, errors} 汇总（对应 SRC-004 字段口径）"""
     task_id = uuid.uuid4().hex
     started = datetime.now(timezone.utc)
     cfg = await fetch_source_config(source_code)
     cfg.setdefault('request_interval_sec', DEFAULT_REQUEST_INTERVAL_SEC)
     connector = build_connector(cfg)
-    publisher = publisher or RawItemPublisher()
-    if publisher._exchange is None and publisher.mq_url:
-        await publisher.connect()
 
     errors: list[dict] = []
-    published = failed = 0
+    items: list[dict] = []
     refs: list = []
     try:
         refs = await connector.fetch_list(cfg, since)
@@ -69,27 +86,50 @@ async def run_source(source_code: str, since: datetime | None = None,
             try:
                 draft = await connector.fetch_detail(ref)
                 draft.task_id = task_id
-                await publisher.publish(draft, task_id)
-                published += 1
+                items.append(_item_dict(draft))
             except Exception as exc:
-                failed += 1
                 errors.append({'url': ref.detail_url, 'error': str(exc)[:300]})
-                log.warning('[%s] 详情抓取/发布失败 %s: %s', source_code, ref.detail_url, exc)
+                log.warning('[%s] 详情抓取失败 %s: %s', source_code, ref.detail_url, exc)
     except Exception as exc:
         errors.append({'stage': 'fetch_list', 'error': str(exc)[:300]})
         log.exception('[%s] 列表抓取失败', source_code)
+
+    # 整批推送 Java 入库（空批次也推送，保证 Java 侧落 cp_crawler_log 采集日志）
+    finished = datetime.now(timezone.utc)
+    payload = {
+        'kind': 'news',
+        'schema_version': '1.0',
+        'event': 'raw.item.fetched',
+        'task_id': task_id,
+        'source_code': source_code,
+        'fetched_at': _iso(finished),
+        'trigger_type': 'MANUAL',
+        'started_at': _iso(started),
+        'finished_at': _iso(finished),
+        'fetched': len(refs),
+        'failed': len(errors),
+        'errors': errors[:50],
+        'items': items,
+    }
+    published = 0
+    try:
+        result = await push_ingest(payload)
+        published = int(result.get('ingested', 0)) if result else len(items)
+    except Exception as exc:
+        errors.append({'stage': 'ingest', 'error': str(exc)[:300]})
+        log.exception('[%s] 采集结果推送 Java 失败 task_id=%s', source_code, task_id)
 
     summary = {
         'task_id': task_id,
         'source_code': source_code,
         'trigger_type': 'MANUAL',
-        'started_at': started.isoformat(),
-        'finished_at': datetime.now(timezone.utc).isoformat(),
+        'started_at': _iso(started),
+        'finished_at': _iso(finished),
         'fetched': len(refs),
         'published': published,
-        'failed': failed,
+        'failed': len(errors),
         'errors': errors[:20],
-        'mode': 'mq' if publisher._exchange is not None else 'stdout',
+        'mode': 'http' if INTERNAL_API_BASE_URL else 'stdout',
     }
     log.info('[%s] 采集完成: %s', source_code, summary)
     return summary
