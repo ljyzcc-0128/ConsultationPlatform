@@ -101,7 +101,8 @@ services:
     environment:
       TZ: Asia/Shanghai
       RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/
-      INTERNAL_API_BASE_URL: http://ums-main-java:8080/api
+      # 爬虫取源配置走 Java 内部接口（Java 无 context-path，路径在根上，勿带 /api 后缀）
+      INTERNAL_API_BASE_URL: http://ums-main-java:8080
       # 海外信源走代理时在此追加：HTTP_PROXY: http://<proxy>:<port>
     depends_on:
       - rabbitmq
