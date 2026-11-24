@@ -1,11 +1,27 @@
 """环境变量配置（手册第十节：敏感配置通过环境变量注入，不写入代码仓库）"""
 import os
+import re
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 
-# RabbitMQ 连接串；留空则进入 stdout 降级模式（本地调试无 MQ 时消息打印到日志）
-RABBITMQ_URL = os.environ.get('RABBITMQ_URL', '')
+# RabbitMQ 连接串；留空则进入 stdout 降级模式（本地调试无 MQ 时消息打印到日志）。
+# 注意：密码可能含 # : @ 等字符（URL 中 # 为片段分隔符），不能原样走 URL 解析——
+# 此处手工拆成组件（正则与 URL 转义规则解耦），publisher 用 connect_robust 参数化连接。
+# 拆分失败时保留原串，由 publisher 回退 aio_pika 的 URL 模式。
+_RABBITMQ_URL_RAW = os.environ.get('RABBITMQ_URL', '')
+_RABBITMQ_RE = re.compile(r'^(amqps?)://([^:@/]+):([^@]+)@([^:/]+):(\d+)(/[^?]*)?$')
+_MQ_M = _RABBITMQ_RE.match(_RABBITMQ_URL_RAW)
+if _MQ_M:
+    RABBITMQ_URL = _RABBITMQ_URL_RAW  # 保留原串，仅作「是否启用 MQ」的开关语义
+    RABBITMQ_SCHEME, RABBITMQ_LOGIN, RABBITMQ_PASSWORD = _MQ_M.group(1), _MQ_M.group(2), _MQ_M.group(3)
+    RABBITMQ_HOST, RABBITMQ_PORT = _MQ_M.group(4), int(_MQ_M.group(5))
+    RABBITMQ_VHOST = _MQ_M.group(6) or '/'
+else:
+    RABBITMQ_URL = _RABBITMQ_URL_RAW
+    RABBITMQ_SCHEME = RABBITMQ_LOGIN = RABBITMQ_PASSWORD = RABBITMQ_HOST = ''
+    RABBITMQ_PORT = 0
+    RABBITMQ_VHOST = '/'
 MQ_EXCHANGE = os.environ.get('MQ_EXCHANGE', 'ums')
 MQ_ROUTING_KEY = os.environ.get('MQ_ROUTING_KEY', 'raw.item.fetched')
 

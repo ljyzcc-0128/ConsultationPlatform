@@ -5,7 +5,11 @@ from datetime import datetime, timezone
 
 import aio_pika
 
-from settings import MQ_EXCHANGE, MQ_ROUTING_KEY, RABBITMQ_URL
+from settings import (
+    MQ_EXCHANGE, MQ_ROUTING_KEY, RABBITMQ_URL,
+    RABBITMQ_HOST, RABBITMQ_LOGIN, RABBITMQ_PASSWORD,
+    RABBITMQ_PORT, RABBITMQ_SCHEME, RABBITMQ_VHOST,
+)
 
 log = logging.getLogger(__name__)
 
@@ -44,7 +48,16 @@ class RawItemPublisher:
 
     async def connect(self) -> None:
         if self.mq_url:
-            self._connection = await aio_pika.connect_robust(self.mq_url)
+            # 优先组件化连接（settings 已把 RABBITMQ_URL 拆分），密码含 # : @ 等特殊
+            # 字符时 URL 模式会被 yarl/pika 误解析（# 触发片段截断、端口转 int 失败）
+            if RABBITMQ_HOST:
+                self._connection = await aio_pika.connect_robust(
+                    host=RABBITMQ_HOST, port=RABBITMQ_PORT,
+                    login=RABBITMQ_LOGIN, password=RABBITMQ_PASSWORD,
+                    virtualhost=RABBITMQ_VHOST,
+                    ssl=RABBITMQ_SCHEME == 'amqps')
+            else:
+                self._connection = await aio_pika.connect_robust(self.mq_url)
             self._channel = await self._connection.channel()
             # durable topic 交换器；下游按 routing key 订阅 raw.item.fetched
             self._exchange = await self._channel.declare_exchange(
