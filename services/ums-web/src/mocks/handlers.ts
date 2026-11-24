@@ -1,7 +1,7 @@
 import { http, HttpResponse, passthrough } from 'msw';
 
 /**
- * DEV 兜底 mock（main.tsx 只在 DEV 挂载 worker）。生产构建不含任何 mock。
+ * msw mock handlers（main.tsx 在 DEV 与生产构建均挂载 worker）。
  *
  * 登录 / 会话接口的双态行为：
  * - 本地后端（vite proxy → :8080）在线：passthrough 放行到真实后端，
@@ -30,12 +30,11 @@ async function backendUp(): Promise<boolean> {
 }
 
 /**
- * 演示模式：URL 带 ?demo=1 时供应链接口强制走 mock，
- * 便于后端爬虫数据尚未补齐时预览完整看板版式（登录态仍走真实后端）。
+ * 演示数据直出（2026-11-24）：供应链三个子页的接口固定走 mock，
+ * 业务菜单直接展示演示版式（不再要求 URL 带 ?demo=1）。
+ * 爬虫真实数据就绪后恢复原逻辑：`if (!demoMode() && (await backendUp())) return passthrough();`
+ * 届时一并恢复本注释说明的 demoMode 函数与 main.tsx 的 DEV-only 加载。
  */
-function demoMode(): boolean {
-  return new URLSearchParams(window.location.search).has('demo');
-}
 
 /* ---------------- 供应链看板 mock 数据（与 V1 种子指标对齐） ---------------- */
 
@@ -447,9 +446,6 @@ export const handlers: import('msw').HttpHandler[] = [
 
   /** SC-001 原材料市场指标（17 项价格 + 7 项月度供给 + 仓单，含分组 / 频率 / 环比 / 时序 / 多市场对比） */
   http.get('/api/v1/supply-chain/materials', async () => {
-    if (!demoMode() && (await backendUp())) {
-      return passthrough();
-    }
     const toIndicator = (ind: MockIndicator) => {
       const series = ind.points ?? mockPoints(ind.base, ind.mom);
       return {
@@ -493,9 +489,6 @@ export const handlers: import('msw').HttpHandler[] = [
 
   /** SC-002 供需与库存：SMM 社会库存按环节堆叠（周度，同 stack 组前端堆叠展示） */
   http.get('/api/v1/supply-chain/inventory', async () => {
-    if (!demoMode() && (await backendUp())) {
-      return passthrough();
-    }
     const months = ['W42', 'W43', 'W44', 'W45', 'W46'];
     return HttpResponse.json({
       months,
@@ -541,17 +534,11 @@ export const handlers: import('msw').HttpHandler[] = [
 
   /** SC-004 供应商搜索列表（搜索下拉数据源） */
   http.get('/api/v1/supply-chain/suppliers', async () => {
-    if (!demoMode() && (await backendUp())) {
-      return passthrough();
-    }
     return HttpResponse.json({ suppliers: MOCK_SUPPLIER_LIST });
   }),
 
   /** SC-004 单个供应商完整档案（天眼查数据落库快照） */
   http.get('/api/v1/supply-chain/suppliers/:id', async ({ params }) => {
-    if (!demoMode() && (await backendUp())) {
-      return passthrough();
-    }
     const id = Number(params.id);
     const profile = MOCK_SUPPLIER_PROFILES[id];
     if (profile == null) {

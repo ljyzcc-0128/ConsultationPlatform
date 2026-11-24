@@ -19,9 +19,11 @@ const queryClient = new QueryClient({
 });
 
 async function enableMocking() {
-  // DEV 常驻 mock；生产构建仅在 URL 带 ?demo=1 时加载（部署后预览供应链看板 mock 版式）
-  const isDemo = new URLSearchParams(window.location.search).has('demo');
-  if (!import.meta.env.DEV && !isDemo) return;
+  // DEV 与生产构建均启用 msw worker：供应链三个子页（原材料市场/供需与库存/
+  // 供应商档案）直接展示演示版式数据，不再要求 URL 带 ?demo=1。
+  // 登录/会话等接口在后端在线时 passthrough，不影响真实登录。
+  // 爬虫真实数据就绪后：恢复 handlers.ts 中供应链接口的 backendUp 放行逻辑，
+  // 并把本函数改回仅在 DEV 加载。
   const { worker } = await import('./mocks/browser');
   // 只拦截 mock handlers 中注册的接口，其余（真实后端接口）放行
   return worker.start({ onUnhandledRequest: 'bypass', serviceWorker: { url: '/mockServiceWorker.js' } });
