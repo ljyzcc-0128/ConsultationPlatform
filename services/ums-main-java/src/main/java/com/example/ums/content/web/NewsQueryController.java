@@ -81,7 +81,8 @@ public class NewsQueryController {
     /**
      * 最新数据日（库内 MAX(publish_date)，60s 缓存；空表 date=null）。
      * 资讯中心 / 分析中心"默认当天"筛选改为默认该日期：采集资讯发布时间通常为前一天，
-     * 按客户端"今天"筛选恒为空。契约收口：GET /api/v1/contents/latest-data-date 等价同方法。
+     * 按客户端"今天"筛选恒为空。前端默认日期三级回退：URL ?date= → 本端点 → 客户端当天。
+     * 契约收口：GET /api/v1/contents/latest-data-date 等价同方法。
      */
     @GetMapping(path = { "/api/news/latest-data-date", "/api/v1/contents/latest-data-date" })
     public Map<String, LocalDate> latestDataDate() {

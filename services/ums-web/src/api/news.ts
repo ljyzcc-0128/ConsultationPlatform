@@ -82,6 +82,7 @@ export async function fetchNewsDetail(articleId: string): Promise<NewsDetail | n
  * 最新数据日（库内 MAX(publish_date)，后端 60s 缓存）；null=暂无数据。
  * 资讯中心 / 分析中心"默认日期"的口径来源：采集资讯发布时间通常为前一天，
  * 默认筛选日期应取该值而非客户端当天，否则首屏恒为空。
+ * 失败时由调用方回退客户端当天。
  */
 export async function fetchLatestDataDate(): Promise<string | null> {
   // 声明返回类型让 TS 上下文推断 R（响应拦截器已脱壳，实际返回 body 而非 AxiosResponse）
