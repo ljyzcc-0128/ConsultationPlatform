@@ -84,7 +84,8 @@ export async function fetchNewsDetail(articleId: string): Promise<NewsDetail | n
  * 默认筛选日期应取该值而非客户端当天，否则首屏恒为空。
  */
 export async function fetchLatestDataDate(): Promise<string | null> {
-  const d = await api.get<{ date: string | null }>('/v1/contents/latest-data-date');
+  // 声明返回类型让 TS 上下文推断 R（响应拦截器已脱壳，实际返回 body 而非 AxiosResponse）
+  const d: { date: string | null } | undefined = await api.get('/v1/contents/latest-data-date');
   return d?.date ?? null;
 }
 
