@@ -29,6 +29,11 @@ public class NewsQueryServiceImpl implements NewsQueryService {
 
     private static final int MAX_LIMIT = 50;
     private static final int DEFAULT_LIMIT = 20;
+    /** 最新数据日内存缓存时长：采集频率为小时级，60s 足够新鲜且挡住首页高频重复查询 */
+    private static final long LATEST_DATE_CACHE_MS = 60_000L;
+
+    private volatile LocalDate cachedLatestDate;
+    private volatile long latestDateCacheAt;
 
     private final NewsMapper newsMapper;
     private final NewsContentMapper newsContentMapper;
@@ -165,5 +170,20 @@ public class NewsQueryServiceImpl implements NewsQueryService {
             return DEFAULT_LIMIT;
         }
         return Math.min(limit, MAX_LIMIT);
+    }
+
+    @Override
+    public LocalDate latestDataDate() {
+        LocalDate cached = cachedLatestDate;
+        if (cached != null && System.currentTimeMillis() - latestDateCacheAt < LATEST_DATE_CACHE_MS) {
+            return cached;
+        }
+        LocalDate latest = newsMapper.selectLatestPublishDate();
+        if (latest != null) {
+            // 只缓存非空结果：空表期间不固化 null，首批数据入库后立即可见
+            cachedLatestDate = latest;
+            latestDateCacheAt = System.currentTimeMillis();
+        }
+        return latest;
     }
 }

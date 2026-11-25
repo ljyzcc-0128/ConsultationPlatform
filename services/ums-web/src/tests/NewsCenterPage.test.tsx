@@ -7,10 +7,11 @@ import dayjs from 'dayjs';
 vi.mock('../api/news', () => ({
   fetchNews: vi.fn(),
   fetchNewsDetail: vi.fn(),
+  fetchLatestDataDate: vi.fn(),
 }));
 
 import { NewsCenterPage } from '../pages/news/NewsCenterPage';
-import { fetchNews, fetchNewsDetail } from '../api/news';
+import { fetchLatestDataDate, fetchNews, fetchNewsDetail } from '../api/news';
 import type { NewsDetail, NewsItem, NewsPage } from '../api/news';
 
 const ITEM: NewsItem = {
@@ -62,6 +63,7 @@ function renderAt(path: string) {
 beforeEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.mocked(fetchLatestDataDate).mockResolvedValue('2026-11-23');
   vi.mocked(fetchNews).mockResolvedValue(page());
   vi.mocked(fetchNewsDetail).mockResolvedValue(DETAIL);
 });
@@ -88,12 +90,13 @@ describe('资讯中心（真实接口 + 服务端筛选）', () => {
     );
   });
 
-  it('默认只请求当天数据，更换日期后按新日期重新请求', async () => {
+  it('默认请求最新数据日（非客户端当天），更换日期后按新日期重新请求', async () => {
     renderAt('/news');
 
     await screen.findByText('欧盟发布新版储能法规');
-    const today = dayjs().format('YYYY-MM-DD');
-    expect(fetchNews).toHaveBeenLastCalledWith(expect.objectContaining({ date: today }));
+    // 默认日期取后端最新数据日（采集资讯发布时间通常为前一天）
+    expect(fetchLatestDataDate).toHaveBeenCalled();
+    expect(fetchNews).toHaveBeenLastCalledWith(expect.objectContaining({ date: '2026-11-23' }));
 
     // 更换日期 → 按新日期重新请求（antd DatePicker 输入后失焦提交）
     const input = screen.getByTestId('news-date-picker') as HTMLInputElement;
@@ -103,6 +106,29 @@ describe('资讯中心（真实接口 + 服务端筛选）', () => {
       expect(fetchNews).toHaveBeenLastCalledWith(
         expect.objectContaining({ date: '2026-11-10' }),
       ),
+    );
+  });
+
+  it('最新数据日接口失败时回退客户端当天', async () => {
+    vi.mocked(fetchLatestDataDate).mockRejectedValue(new Error('网络异常'));
+    renderAt('/news');
+
+    const list = await screen.findByTestId('news-list');
+    await within(list).findByText('欧盟发布新版储能法规');
+    expect(fetchNews).toHaveBeenLastCalledWith(
+      expect.objectContaining({ date: dayjs().format('YYYY-MM-DD') }),
+    );
+  });
+
+  it('选定非最新日期且列表为空时提示最新数据日并可一键回到最新', async () => {
+    vi.mocked(fetchLatestDataDate).mockResolvedValue('2026-11-23');
+    vi.mocked(fetchNews).mockResolvedValue(page({ items: [], hasMore: false }));
+    renderAt('/news?date=2026-11-01');
+
+    expect(await screen.findByText(/最新数据日为 2026-11-23/)).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('news-back-to-latest'));
+    await waitFor(() =>
+      expect(fetchNews).toHaveBeenLastCalledWith(expect.objectContaining({ date: '2026-11-23' })),
     );
   });
 

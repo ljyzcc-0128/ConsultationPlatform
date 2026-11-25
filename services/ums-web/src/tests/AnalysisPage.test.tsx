@@ -10,8 +10,14 @@ vi.mock('../api/insight', () => ({
   fetchInsightDetail: vi.fn(),
 }));
 
+// AnalysisPage 首次进入会解析"最新数据日"作为默认筛选日期（api/news）
+vi.mock('../api/news', () => ({
+  fetchLatestDataDate: vi.fn(),
+}));
+
 import { AnalysisPage } from '../pages/analysis/AnalysisPage';
 import { ThemeProvider } from '../theme/ThemeProvider';
+import { fetchLatestDataDate } from '../api/news';
 import { fetchDimensionBrief, fetchInsights } from '../api/insight';
 import type { DimensionBrief, InsightListItem, InsightPage } from '../api/insight';
 
@@ -99,6 +105,7 @@ function renderAt(path: string) {
 beforeEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.mocked(fetchLatestDataDate).mockResolvedValue('2026-11-23');
 });
 
 describe('分析中心首页（四大分析维度概览，事件情报统计）', () => {

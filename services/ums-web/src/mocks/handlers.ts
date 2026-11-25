@@ -427,6 +427,15 @@ const MOCK_SUPPLIER_PROFILES: Record<number, unknown> = {
 };
 
 export const handlers: import('msw').HttpHandler[] = [
+  // 最新数据日（资讯/分析中心默认筛选日期口径）；mock 环境取昨天（模拟采集资讯发布时间为前一天）
+  http.get('/api/v1/contents/latest-data-date', async () => {
+    if (await backendUp()) {
+      return passthrough();
+    }
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    return HttpResponse.json({ date: d.toISOString().slice(0, 10) });
+  }),
   http.post('/api/auth/login', async ({ request }) => {
     if (await backendUp()) {
       return passthrough();

@@ -35,4 +35,12 @@ public interface NewsQueryService {
 
     /** 详情（主表 + 正文 + 政策分析）；不存在返回 null */
     NewsDetailDto getDetail(String articleId);
+
+    /**
+     * 最新数据日（库内 MAX(publish_date)，60s 内存缓存）。
+     * 前端"默认当天"筛选的口径来源：采集到的资讯发布时间通常为前一天，
+     * 默认日期应落在最新有数据的一天，而非客户端时钟的今天。
+     * 空表返回 null（由调用方自行回退）。
+     */
+    LocalDate latestDataDate();
 }

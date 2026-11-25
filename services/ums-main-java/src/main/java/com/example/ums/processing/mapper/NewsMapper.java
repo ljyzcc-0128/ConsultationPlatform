@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.example.ums.processing.model.CpNews;
 import org.apache.ibatis.annotations.Select;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -35,4 +36,8 @@ public interface NewsMapper extends BaseMapper<CpNews> {
     /** 各信源入库总数（信源视图卡片展示用） */
     @Select("SELECT source_id AS sourceId, COUNT(*) AS cnt FROM cp_news GROUP BY source_id")
     List<Map<String, Object>> selectSourceCounts();
+
+    /** 库内最新发布日（MAX(publish_date)，"最新数据日"口径；空表返回 null） */
+    @Select("SELECT MAX(publish_date) FROM cp_news")
+    LocalDate selectLatestPublishDate();
 }

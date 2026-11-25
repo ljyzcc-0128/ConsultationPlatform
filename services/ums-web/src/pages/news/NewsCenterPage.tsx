@@ -14,6 +14,7 @@ import {
   REGION_LABELS,
 } from '../../constants/analysis';
 import {
+  fetchLatestDataDate,
   fetchNews,
   fetchNewsDetail,
   type NewsDetail,
@@ -49,10 +50,29 @@ export function NewsCenterPage() {
   const keyword = searchParams.get('q') ?? '';
   const region = searchParams.get('region') ?? '全部';
   const dimension = searchParams.get('dim') ?? '全部';
-  // 发布日期筛选：默认当天（列表只展示当日最新数据），可切换其他日期，清空=全部日期
-  const date = searchParams.get('date') ?? dayjs().format('YYYY-MM-DD');
+  // 发布日期筛选：URL 参数优先；未指定时默认"最新数据日"（采集资讯发布时间通常为前一天，
+  // 按客户端当天筛选恒为空）。解析完成前不拉列表，避免先按错误日期请求一次。
+  const urlDate = searchParams.get('date');
+  const [defaultDate, setDefaultDate] = useState<string | null>(null);
+  const dateResolved = urlDate !== null || defaultDate !== null;
+  const date = urlDate ?? defaultDate;
 
   const [keywordInput, setKeywordInput] = useState(keyword);
+
+  // 进页面解析一次最新数据日：URL 未带日期时作为默认；带日期时用于空态提示与「回到最新」
+  useEffect(() => {
+    let cancelled = false;
+    fetchLatestDataDate()
+      .then((d) => {
+        if (!cancelled) setDefaultDate(d ?? dayjs().format('YYYY-MM-DD'));
+      })
+      .catch(() => {
+        if (!cancelled) setDefaultDate(dayjs().format('YYYY-MM-DD'));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const updateParam = useCallback(
     (key: string, value: string | null) => {
@@ -82,6 +102,12 @@ export function NewsCenterPage() {
     if (isDirect) {
       // 直达模式不拉列表（只展示 URL 指定的那条资讯）
       setLoading(false);
+      return () => {
+        cancelled = true;
+      };
+    }
+    if (!dateResolved) {
+      // 默认日期解析中：保持 loading，避免按客户端当天先发一次错误请求
       return () => {
         cancelled = true;
       };
@@ -220,7 +246,12 @@ export function NewsCenterPage() {
         >
           搜索
         </Button>
-        {/* 日期切换：默认当天最新数据，可更换日期（清空=全部日期） */}
+        {/* 日期切换：默认最新数据日（采集资讯发布时间通常为前一天），可更换日期（清空=全部日期） */}
+        {defaultDate && date !== defaultDate && (
+          <Button size="large" onClick={() => updateParam('date', defaultDate)} data-testid="news-back-to-latest">
+            回到最新
+          </Button>
+        )}
         <DatePicker
           size="large"
           value={date ? dayjs(date) : null}
@@ -266,7 +297,11 @@ export function NewsCenterPage() {
       ) : !loading && items.length === 0 ? (
         <EmptyState
           title="没有符合条件的资讯"
-          description="当前搜索 / 筛选条件下没有匹配的资讯，可尝试更换关键词或放宽筛选。"
+          description={
+            defaultDate && date && date !== defaultDate
+              ? `该日期暂无数据（当前最新数据日为 ${defaultDate}），可点击「回到最新」查看。`
+              : '当前搜索 / 筛选条件下没有匹配的资讯，可尝试更换关键词或放宽筛选。'
+          }
         />
       ) : (
         <div className="news-layout">

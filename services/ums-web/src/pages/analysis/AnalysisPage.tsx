@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useReducer, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Button, DatePicker, Spin } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -13,6 +13,7 @@ import {
 import { EmptyState } from '../../components/EmptyState';
 import { DIMENSION_KEY_TO_LABEL } from '../../constants/analysis';
 import { getErrorMessage } from '../../api/client';
+import { fetchLatestDataDate } from '../../api/news';
 import { DIMENSION_CONTENT } from './analysisData';
 import {
   fetchDimensionBrief,
@@ -27,8 +28,8 @@ import { DIMENSION_CATEGORIES, importanceMeta } from '../../constants/insight';
  * - 首页：四维度概览卡片（数据源=事件情报统计）
  * - 维度子页：每日分析（AI 按本维度当日事件分析其传递信号，非事件总结）+ 当日统计 + 事件情报卡片
  * 全部内容基于 cp_industry_insight（AI 实质性分析链路），无旧维度接口数据。
- * 日期筛选：首页与四个维度 Tab 统一共用同一筛选日期（切 Tab 不丢失），默认仅展示当日数据，
- * DatePicker 可切换任意日期，清空=全部日期，并同步到 URL ?date=（与资讯中心口径一致）。
+ * 日期筛选：首页与四个维度 Tab 统一共用同一筛选日期（切 Tab 不丢失），默认展示最新数据日
+ * （采集资讯发布时间通常为前一天），DatePicker 可切换任意日期，清空=全部日期，并同步到 URL ?date=。
  */
 
 /** 维度子页 key（导航在侧边栏，路由 /analysis/:tab 驱动） */
@@ -67,10 +68,14 @@ function PageSpin() {
 
 /**
  * 分析中心统一日期筛选：首页与四个维度 Tab 共用同一筛选日期，切换 Tab 不丢失。
- * 首次进入以当前路由 ?date= 初始化（刷新/分享可复现，缺省=当日）；
- * null=已清空（全部日期）；此后以内存共享值为准，并同步回当前路由 URL。
+ * 首次进入以当前路由 ?date= 初始化（刷新/分享可复现）；
+ * URL 未带日期时默认取"最新数据日"（采集资讯发布时间通常为前一天，按客户端当天筛选恒为空），
+ * 解析期间 date=undefined，子组件跳过查询；null=已清空（全部日期）；
+ * 此后以内存共享值为准，并同步回当前路由 URL。
  */
 let sharedDate: string | null | undefined = undefined;
+/** 本会话最新数据日缓存（DateFilter「回到最新」与空态提示用） */
+let latestDataDateCache: string | null = null;
 
 type SetParams = (
   update: URLSearchParams | ((prev: URLSearchParams) => URLSearchParams),
@@ -89,19 +94,41 @@ function writeDateParam(setSearchParams: SetParams, date: string | null) {
   );
 }
 
-function useDateParam(): { date: string | null; setDate: (d: Dayjs | null) => void } {
+function useDateParam(): { date: string | null | undefined; setDate: (d: Dayjs | null) => void } {
   const [searchParams, setSearchParams] = useSearchParams();
-  if (sharedDate === undefined) {
-    sharedDate = searchParams.get('date') ?? dayjs().format('YYYY-MM-DD');
+  const [, forceUpdate] = useReducer((x: number) => x + 1, 0);
+  const urlDate = searchParams.get('date');
+  if (sharedDate === undefined && urlDate !== null) {
+    sharedDate = urlDate; // URL 指定日期 → 立即确定
   }
   const date = sharedDate;
   const setDate = (d: Dayjs | null) => {
     sharedDate = d ? d.format('YYYY-MM-DD') : null;
     writeDateParam(setSearchParams, sharedDate);
   };
-  // 切换维度 Tab / 直接访问无 date 参数的路由时，把统一日期同步回当前 URL
-  const urlDate = searchParams.get('date');
+  // 首次且 URL 未带日期：解析最新数据日作为默认（接口失败回退客户端今天）
   useEffect(() => {
+    if (sharedDate !== undefined) return;
+    let cancelled = false;
+    fetchLatestDataDate()
+      .then((d) => {
+        if (cancelled) return;
+        latestDataDateCache = d;
+        sharedDate = d ?? dayjs().format('YYYY-MM-DD');
+        forceUpdate();
+      })
+      .catch(() => {
+        if (cancelled) return;
+        sharedDate = dayjs().format('YYYY-MM-DD');
+        forceUpdate();
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [forceUpdate]);
+  // 解析完成后，把统一日期同步回当前 URL（切换维度 Tab / 直接访问无 date 参数路由时）
+  useEffect(() => {
+    if (date === undefined) return;
     if ((urlDate ?? null) !== date) {
       writeDateParam(setSearchParams, date);
     }
@@ -109,14 +136,28 @@ function useDateParam(): { date: string | null; setDate: (d: Dayjs | null) => vo
   return { date, setDate };
 }
 
-function DateFilter({ date, onChange }: { date: string | null; onChange: (d: Dayjs | null) => void }) {
+function DateFilter({
+  date,
+  onChange,
+}: {
+  date: string | null | undefined;
+  onChange: (d: Dayjs | null) => void;
+}) {
+  const showBack = latestDataDateCache != null && date !== undefined && date !== latestDataDateCache;
   return (
-    <DatePicker
-      allowClear
-      placeholder="全部日期"
-      value={date ? dayjs(date) : null}
-      onChange={onChange}
-    />
+    <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+      {showBack && (
+        <Button size="small" onClick={() => onChange(dayjs(latestDataDateCache!))}>
+          回到最新
+        </Button>
+      )}
+      <DatePicker
+        allowClear
+        placeholder="全部日期"
+        value={date ? dayjs(date) : null}
+        onChange={onChange}
+      />
+    </span>
   );
 }
 
@@ -136,7 +177,13 @@ function HomeTab() {
 
   useEffect(() => {
     let cancelled = false;
-    // 默认仅当日事件情报（可切换日期，清空=全部），前端按维度聚合统计
+    if (date === undefined) {
+      // 统一日期解析中（默认取最新数据日）：不请求，保持 loading 占位
+      return () => {
+        cancelled = true;
+      };
+    }
+    // 默认仅最新数据日事件情报（可切换日期，清空=全部），前端按维度聚合统计
     fetchInsights({ page: 1, size: 100, date: date || undefined })
       .then((d) => { if (!cancelled) setItems(d.items); })
       .catch((e) => { if (!cancelled) setError(getErrorMessage(e)); });
@@ -149,7 +196,11 @@ function HomeTab() {
     return (
       <EmptyState
         title={date ? '当日暂无分析数据' : '暂无分析数据'}
-        description="每日信源抓取与 AI 实质性分析完成后，这里会展示四维度事件情报概览。"
+        description={
+          latestDataDateCache != null && date && date !== latestDataDateCache
+            ? `该日期暂无数据（当前最新数据日为 ${latestDataDateCache}），可在日期筛选中切回最新。每日信源抓取与 AI 实质性分析完成后，这里会展示四维度事件情报概览。`
+            : '每日信源抓取与 AI 实质性分析完成后，这里会展示四维度事件情报概览。'
+        }
       />
     );
   }
@@ -280,6 +331,12 @@ function DimensionTab({ dimKey }: { dimKey: string }) {
     let cancelled = false;
     setBrief(null);
     setBriefError(false);
+    if (date === undefined) {
+      // 统一日期解析中：不请求，保持"分析加载中"占位
+      return () => {
+        cancelled = true;
+      };
+    }
     fetchDimensionBrief(dimKey, date || undefined)
       .then((b) => { if (!cancelled) setBrief(b); })
       .catch(() => { if (!cancelled) setBriefError(true); });
@@ -319,13 +376,19 @@ function DimensionTab({ dimKey }: { dimKey: string }) {
 /* ---------------- 维度事件情报（AI 实质性分析，v2.0 文档 5.2 四维度归类） ---------------- */
 
 /** 维度子页内嵌的事件情报区：取该维度分类下指定日期的 Insight，P1 优先，点击进 A–I 详情 */
-function DimensionInsights({ dimKey, date }: { dimKey: string; date: string | null }) {
+function DimensionInsights({ dimKey, date }: { dimKey: string; date: string | null | undefined }) {
   const navigate = useNavigate();
   const [items, setItems] = useState<InsightListItem[] | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    // 默认仅当日事件情报（可切换日期，清空=全部），前端按维度分类过滤，避免多分类多次请求
+    if (date === undefined) {
+      // 统一日期解析中：不请求
+      return () => {
+        cancelled = true;
+      };
+    }
+    // 默认仅最新数据日事件情报（可切换日期，清空=全部），前端按维度分类过滤，避免多分类多次请求
     fetchInsights({ page: 1, size: 100, date: date || undefined })
       .then((d) => { if (!cancelled) setItems(d.items); })
       .catch(() => { if (!cancelled) setItems([]); });

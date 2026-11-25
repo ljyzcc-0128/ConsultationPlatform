@@ -16,7 +16,9 @@ import org.springframework.web.server.ResponseStatusException;
 import lombok.RequiredArgsConstructor;
 
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 内容查询 REST 接口（对前端/小程序）。
@@ -74,5 +76,16 @@ public class NewsQueryController {
             return ResponseEntity.notFound().build();
         }
         return ResponseEntity.ok(detail);
+    }
+
+    /**
+     * 最新数据日（库内 MAX(publish_date)，60s 缓存；空表 date=null）。
+     * 资讯中心 / 分析中心"默认当天"筛选改为默认该日期：采集资讯发布时间通常为前一天，
+     * 按客户端"今天"筛选恒为空。契约收口：GET /api/v1/contents/latest-data-date 等价同方法。
+     */
+    @GetMapping(path = { "/api/news/latest-data-date", "/api/v1/contents/latest-data-date" })
+    public Map<String, LocalDate> latestDataDate() {
+        // singletonMap 允许 null 值（Map.of 不允许）
+        return Collections.singletonMap("date", newsQueryService.latestDataDate());
     }
 }

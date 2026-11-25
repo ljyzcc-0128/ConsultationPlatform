@@ -71,9 +71,11 @@ public class FeedServiceImpl implements FeedService {
         List<NewsListItemDto> filtered;
         switch (tab == null ? "" : tab) {
             case "today":
-                LocalDate today = LocalDate.now();
+                // 口径=最新数据日（库内 MAX(publish_date)），而非客户端今天：
+                // 采集资讯发布时间通常为前一天，按今天过滤恒为空只能靠 limit 兜底
+                LocalDate latestDataDate = newsQueryService.latestDataDate();
                 filtered = matched.stream()
-                        .filter(n -> today.equals(n.publishDate()))
+                        .filter(n -> latestDataDate != null && latestDataDate.equals(n.publishDate()))
                         .collect(Collectors.toList());
                 if (filtered.isEmpty()) {
                     filtered = matched.stream().limit(4).collect(Collectors.toList());

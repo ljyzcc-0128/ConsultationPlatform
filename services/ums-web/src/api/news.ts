@@ -78,6 +78,16 @@ export async function fetchNewsDetail(articleId: string): Promise<NewsDetail | n
   }
 }
 
+/**
+ * 最新数据日（库内 MAX(publish_date)，后端 60s 缓存）；null=暂无数据。
+ * 资讯中心 / 分析中心"默认日期"的口径来源：采集资讯发布时间通常为前一天，
+ * 默认筛选日期应取该值而非客户端当天，否则首屏恒为空。
+ */
+export async function fetchLatestDataDate(): Promise<string | null> {
+  const d = await api.get<{ date: string | null }>('/v1/contents/latest-data-date');
+  return d?.date ?? null;
+}
+
 function isNotFound(e: unknown): boolean {
   return (
     typeof e === 'object' &&
