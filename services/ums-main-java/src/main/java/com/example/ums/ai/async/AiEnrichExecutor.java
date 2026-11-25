@@ -13,7 +13,7 @@ import lombok.RequiredArgsConstructor;
  * 独立 Bean 承载 @Async（避免同类自调用代理失效）：入库成功后调用，AI 故障
  * 不阻断采集链路（AI-004 口径不变，失败记 ai_processing_log，可经补加工接口回填）。
  */
-@Component
+@Component("aiEnrichExecutorWorker")
 @RequiredArgsConstructor
 public class AiEnrichExecutor {
 
