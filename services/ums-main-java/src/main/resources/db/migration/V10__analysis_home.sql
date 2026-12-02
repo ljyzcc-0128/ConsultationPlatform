@@ -61,10 +61,18 @@ CREATE TABLE `cp_project` (
 -- 种子数据（is_demo=1）
 -- ============================================================
 
--- 2.1 lic-lc 电池级碳酸锂：序列元数据（V1 演示种子已移除，首页锂价图所需，重建单条）
+-- 2.1 lic-lc 电池级碳酸锂：序列元数据（V1 已插入同主键行，此处按需覆盖，幂等）
 INSERT INTO cp_indicator_series
   (`code`, `name`, `unit`, `data_scope`, `source_name`, `latest_value`, `mom_change`, `methodology_note`) VALUES
-  ('lic-lc', '电池级碳酸锂', '万元/吨', 'EXTERNAL_MARKET_DATA', 'SMM', 8.6200, 0.50, '电池级碳酸锂现货均价（周度，演示口径）');
+  ('lic-lc', '电池级碳酸锂', '万元/吨', 'EXTERNAL_MARKET_DATA', 'SMM', 8.6200, 0.50, '电池级碳酸锂现货均价（周度，演示口径）')
+  ON DUPLICATE KEY UPDATE
+    `name` = VALUES(`name`),
+    `unit` = VALUES(`unit`),
+    `data_scope` = VALUES(`data_scope`),
+    `source_name` = VALUES(`source_name`),
+    `latest_value` = VALUES(`latest_value`),
+    `mom_change` = VALUES(`mom_change`),
+    `methodology_note` = VALUES(`methodology_note`);
 
 -- 2.1.1 lic-lc：近一年周度实际价格（万元/吨，收口 8.62 与序列元数据一致）
 INSERT INTO cp_indicator_point (`series_code`, `point_date`, `subject`, `value_type`, `org`, `value`) VALUES
