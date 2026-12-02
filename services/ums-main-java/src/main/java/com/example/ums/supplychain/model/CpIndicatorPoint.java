@@ -21,6 +21,9 @@ public class CpIndicatorPoint {
     /** 明细主体（同指标多市场，如卓创华东各省市行）；无细分留空串 */
     private String subject;
 
+    /** 值类型：ACTUAL 实际值 / FORECAST 预测值（原材料市场仅消费实际值） */
+    private String valueType;
+
     private BigDecimal value;
 
     public Long getId() { return id; }
@@ -31,6 +34,8 @@ public class CpIndicatorPoint {
     public void setPointDate(LocalDate pointDate) { this.pointDate = pointDate; }
     public String getSubject() { return subject; }
     public void setSubject(String subject) { this.subject = subject; }
+    public String getValueType() { return valueType; }
+    public void setValueType(String valueType) { this.valueType = valueType; }
     public BigDecimal getValue() { return value; }
     public void setValue(BigDecimal value) { this.value = value; }
 }

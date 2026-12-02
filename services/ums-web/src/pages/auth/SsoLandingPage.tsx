@@ -26,9 +26,9 @@ export function SsoLandingPage() {
 
     const token = params.get('token');
     const err = params.get('error');
-    // 卡片/待办深链：登录后直落指定页面（仅允许站内路径，防外跳）
+    // 卡片/待办深链：登录后直落指定页面（仅允许站内路径，防外跳）；默认进分析中心首页
     const target = params.get('target');
-    const safeTarget = target && /^\/[a-zA-Z0-9\-_/.]*$/.test(target) ? target : '/feed';
+    const safeTarget = target && /^\/[a-zA-Z0-9\-_/.]*$/.test(target) ? target : '/analysis';
 
     if (token) {
       ssoLogin(token)

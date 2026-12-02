@@ -85,3 +85,6 @@ PORT = int(os.environ.get('CRAWLER_PORT', '8100'))
 
 REQUEST_TIMEOUT_SEC = int(os.environ.get('REQUEST_TIMEOUT_SEC', '20'))
 DEFAULT_REQUEST_INTERVAL_SEC = float(os.environ.get('DEFAULT_REQUEST_INTERVAL_SEC', '2'))
+
+# 区间抓取默认最大翻页页数（按 since/until 抓取历史区间时需更深翻页）
+RANGE_MAX_PAGES = int(os.environ.get('RANGE_MAX_PAGES', '15'))

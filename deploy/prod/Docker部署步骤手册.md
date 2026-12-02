@@ -23,7 +23,7 @@
 | ums-crawler-py | local/ums-crawler-py:latest | 8100 | Playwright 爬虫（FastAPI 触发接口 + MQ 消费） |
 | ums-web | local/ums-web:latest | 80 | Nginx 前端（/api 反代 8080，/crawler 反代 8100） |
 
-数据链路：xxl-job 定时触发 → ums-main 调爬虫（`UMS_CRAWLER_URL`）→ 爬虫抓信源 → RabbitMQ → ums-main 消费入库（cp_news）→ AI 加工（智谱 GLM）→ 前端展示 / 晶彩钉钉卡片按部门推送。
+数据链路：xxl-job 定时触发 → ums-main 调爬虫（`UMS_CRAWLER_URL`）→ 爬虫抓信源 → RabbitMQ → ums-main 消费入库（cp_news）→ AI 加工（公司 AI 网关）→ 前端展示 / 晶彩钉钉卡片按部门推送。
 
 网络注意（重要）：compose 中 `ums-net` 固定网段 `172.30.0.0/16`，必须避开公司内网 `172.18.0.0/16`（GitLab=172.18.2.4 所在段），否则服务器访问 GitLab 的流量会被容器桥吞掉。
 
@@ -43,7 +43,7 @@
 | CI/系统 | docker.m.daocloud.io | Docker 镜像加速 |
 | CI/系统 | maven.aliyun.com、registry.npmmirror.com、mirrors.ustc.edu.cn | 构建（Java/Node/pip）依赖源 |
 | CI/系统 | mcr.microsoft.com | Playwright 爬虫基础镜像 |
-| AI | open.bigmodel.cn | 智谱 GLM 接口 |
+| AI | ai.ctaigw.cn | 公司 AI 网关（OpenAI 兼容协议） |
 | 国内信源 | escn / gdshe / in-en / eraes / sungrow / hyperstrong / catl / cnas / samr 等 | 爬虫出口 |
 | 海外信源 | utilitydive / energy-storage.news 等 12 域 | 或改走 HTTP_PROXY |
 
@@ -141,11 +141,17 @@ sudo tee /opt/ums/app/app.env > /dev/null <<'EOF'
 # ==================== 安全与 JWT ====================
 UMS_JWT_SECRET=<32字节以上随机串>
 
-# ==================== AI（智谱 GLM）====================
+# ==================== AI（公司 AI 网关，OpenAI 兼容协议）====================
 UMS_AI_ENABLED=true
-UMS_AI_API_KEY=<真实智谱Key>
-UMS_AI_BASE_URL=https://open.bigmodel.cn/api/paas/v4
-UMS_AI_MODEL=glm-4-flash
+UMS_AI_API_KEY=<网关 AppKey>
+UMS_AI_BASE_URL=https://ai.ctaigw.cn/v1
+UMS_AI_MODEL=qwen4-max
+# LLM 统一接入层（维度每日综述 / 竞对事件 AI 抽取依赖，与 UMS_AI_* 共用同一把网关 AppKey）
+UMS_LLM_BASE_URL=https://ai.ctaigw.cn/v1
+UMS_LLM_API_KEY=<网关 AppKey>
+UMS_LLM_MODEL=qwen4-max
+# 注：当前临时用千问（glm-5.3 网关未开通）；开通后把上面两个 *_MODEL 改回 glm-5.3 即可，代码零改动
+UMS_LLM_TIMEOUT_SECONDS=180
 
 # ==================== 晶彩单点登录（OAuth2.0）====================
 UMS_SECURITY_SSO_ENABLED=true

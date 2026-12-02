@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  日志配置：SLF4J + Logback
+  - 控制台：带颜色、traceId/userId（MDC），开发友好
+  - 文件：按天 + 按大小滚动，保留 30 天，生产排查用
+  - 级别覆盖：业务包 INFO，框架降噪
+-->
+<configuration>
+
+    <property name="LOG_HOME" value="${LOG_PATH:-logs}"/>
+    <property name="APP_NAME" value="ums-main"/>
+
+    <!-- 统一输出格式：时间 级别 线程 [traceId] [userId] logger - message -->
+    <property name="CONSOLE_PATTERN"
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} %highlight(%-5level) [%thread] %yellow([%X{traceId}]) [%X{userId:-}] %logger{36} - %msg%n%ex{full}"/>
+    <property name="FILE_PATTERN"
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] [%X{traceId}] [%X{userId:-}] %logger{36} - %msg%n%ex{full}"/>
+
+    <!-- 控制台输出（默认色关闭时自动降级为无色） -->
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${CONSOLE_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <!-- 滚动文件：按天 + 单文件 100MB，保留 30 天 -->
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_HOME}/${APP_NAME}.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_HOME}/${APP_NAME}.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>100MB</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>5GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder>
+            <pattern>${FILE_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <!-- 异步写文件，降低 IO 对业务线程的影响 -->
+    <appender name="ASYNC_FILE" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>1024</queueSize>
+        <discardingThreshold>0</discardingThreshold>
+        <appender-ref ref="FILE"/>
+    </appender>
+
+    <!-- 框架降噪 -->
+    <logger name="org.springframework" level="INFO"/>
+    <logger name="org.springframework.security" level="INFO"/>
+    <logger name="com.baomidou.mybatisplus" level="INFO"/>
+    <!-- SQL 调试需要时在 profile 中按包开启 DEBUG -->
+    <logger name="com.example.ums" level="${UMS_LOG_LEVEL:-INFO}"/>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="ASYNC_FILE"/>
+    </root>
+</configuration>

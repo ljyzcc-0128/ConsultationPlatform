@@ -3,6 +3,7 @@ package com.example.ums.admin.web;
 import com.example.ums.admin.dto.XxlJobPage;
 import com.example.ums.admin.dto.XxlJobUpsertRequest;
 import com.example.ums.admin.service.XxlJobAdminService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -60,7 +61,7 @@ public class XxlJobAdminController {
 
     /** 新增任务，返回新任务 ID。 */
     @PostMapping("/jobs")
-    public Map<String, Object> add(@RequestBody XxlJobUpsertRequest request) {
+    public Map<String, Object> add(@Valid @RequestBody XxlJobUpsertRequest request) {
         try {
             int id = xxlJobAdminService.add(request);
             return Map.of("id", id);
@@ -71,7 +72,7 @@ public class XxlJobAdminController {
 
     /** 编辑任务。 */
     @PutMapping("/jobs/{id}")
-    public void update(@PathVariable int id, @RequestBody XxlJobUpsertRequest request) {
+    public void update(@PathVariable int id, @Valid @RequestBody XxlJobUpsertRequest request) {
         try {
             xxlJobAdminService.update(id, request);
         } catch (IllegalArgumentException e) {

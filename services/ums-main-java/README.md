@@ -8,7 +8,7 @@
 - MyBatis-Plus 3.5.7 + MySQL 8（Flyway V1–V6 自动迁移）
 - Spring Security + JWT（LOCAL / 公司 IAM 双认证模式）
 - RabbitMQ（事件总线，exchange `ums`，含 DLQ）
-- 智谱 GLM（AI 摘要/分类/翻译，`glm-4-flash`）
+- 公司 AI 网关（OpenAI 兼容协议，AI 摘要/分类/翻译，`qwen4-max`）
 
 ## 模块结构
 
@@ -53,7 +53,7 @@ java -jar target/ums-main-0.1.0-SNAPSHOT.jar
 | `UMS_MQ_*` | RabbitMQ 连接 |
 | `UMS_JWT_SECRET` / `UMS_JWT_TTL_MINUTES` | 签名密钥（≥32 字节）与有效期 |
 | `UMS_AUTH_PROVIDER` / `UMS_IAM_*` | LOCAL / IAM 认证切换（IAM 变量示例见 `.env.iam.example`） |
-| `UMS_AI_*` | 智谱 API（key 仅走环境变量 `UMS_AI_API_KEY`） |
+| `UMS_AI_*` | 公司 AI 网关（key 仅走环境变量 `UMS_AI_API_KEY`） |
 | `UMS_MGMT_*` | RabbitMQ 管理台（DLQ 重放用） |
 | `UMS_CRAWLER_URL` | Python 采集服务地址（触发抓取） |
 

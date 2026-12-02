@@ -23,7 +23,7 @@ public class IamUserStore {
     private static final Logger log = LoggerFactory.getLogger(IamUserStore.class);
 
     private final UserMapper userMapper;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper;
 
     /**
      * 按 external_id + provider=IAM 查找 cp_user；

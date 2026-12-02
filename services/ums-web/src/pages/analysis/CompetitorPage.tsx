@@ -1,0 +1,473 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Select, Spin, Table } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import {
+  BarChartOutlined,
+  DashboardOutlined,
+  ExperimentOutlined,
+  StarFilled,
+  TeamOutlined,
+} from '@ant-design/icons';
+import { LazyChart } from '../../components/LazyChart';
+import { getErrorMessage } from '../../api/client';
+import {
+  fetchCompetitorOverview,
+  type CompetitorOverview,
+  type ProductItem,
+  type ShareItem,
+  type ShipmentItem,
+} from '../../api/competitor';
+
+/**
+ * 竞品页（分析中心·行业与竞品维度，挂载在 /analysis/industry 顶部）。
+ * 布局对齐客户要求（左图右文）：
+ * 1. 顶部筛选工具条：细分市场 Tab + 区域 + 容量段 + 数据口径标注
+ * 2. 核心竞对情报卡 ×N（唯一动态落点：Logo + 重点对标 + 统计 + 最新动态要点）
+ * 3. 主体上下分栏：上=竞争格局概览（签约/订单容量份额环形图+图例 | 签约/订单容量柱图）；
+ *    下=产品与技术对标分析（按容量段分组 + 技术路线/卖点/解决痛点）
+ * 数据源 GET /api/v1/analysis/competitor/overview（服务端一次聚合，支持 region 入参），
+ * 含 is_demo 演示数据时统一标注「含示例数据」。
+ */
+
+/** 环形图配色（绿系 + 灰=其他） */
+const PIE_COLORS = ['#166534', '#16a34a', '#0d9488', '#84cc16', '#eab308', '#d7e3da'];
+/** 品牌 Logo 底色（设计稿品牌色近似） */
+const BRAND_COLORS = ['#111827', '#dc2626', '#e11d48', '#2563eb', '#0d9488'];
+/** 竞争格局细分 Tab（联动竞对卡/竞争格局图表/产品对标；份额与出货按细分口径展示） */
+const MARKET_TABS = ['大储', '工商储', '户储'];
+/** 区域筛选项（欧洲/澳洲等；后端按区域返回，无区域数据回退全球口径） */
+const REGIONS = ['全球', '中国', '欧洲', '澳洲', '北美', '亚太', '中东', '拉美'];
+/** 容量段"全部"选项 */
+const CAPACITY_ALL = '全部';
+/** 长尾汇总行名（份额/出货统计中固定排末位、渲染灰色） */
+const OTHER_LABEL = '其他';
+
+/** 产品缩略图（储能集装箱实拍风格，演示数据统一占位图） */
+const THUMB_IMG =
+  'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=' +
+  encodeURIComponent(
+    'white battery energy storage container cabinet, industrial BESS product photo, clean light background, photorealistic',
+  ) +
+  '&image_size=square';
+
+/** 容量段标签（容量值+单位，如 6.25MWh；作为分组键与筛选项） */
+const capLabel = (p: ProductItem) =>
+  p.capacityValue != null ? `${p.capacityValue}${p.capacityUnit ?? ''}` : '未标注容量';
+/** 容量数值归一到 kWh（跨单位排序用：MWh×1000） */
+const capKwh = (p: ProductItem) => {
+  if (p.capacityValue == null) return -1;
+  return (p.capacityUnit ?? '').toUpperCase().startsWith('MWH') ? p.capacityValue * 1000 : p.capacityValue;
+};
+
+export function CompetitorPage() {
+  const [data, setData] = useState<CompetitorOverview | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  /** 区域筛选：驱动份额/出货（后端按区域返回，无区域数据回退全球）与竞对卡动态要点 */
+  const [region, setRegion] = useState('全球');
+  /** 容量段筛选：仅驱动右侧产品与技术对标表分组（分层下沉） */
+  const [capacitySegment, setCapacitySegment] = useState(CAPACITY_ALL);
+  const [marketTab, setMarketTab] = useState('大储');
+
+  useEffect(() => {
+    let cancelled = false;
+    // 区域变化时重新拉取（保留旧数据渲染，避免整页 loading 闪烁）
+    fetchCompetitorOverview(region)
+      .then((d) => { if (!cancelled) { setData(d); setError(null); } })
+      .catch((e) => { if (!cancelled) setError(getErrorMessage(e)); });
+    return () => { cancelled = true; };
+  }, [region]);
+
+  /** 核心竞对卡：细分 Tab 联动（仅显示覆盖该细分的企业，跟踪条数前 4） */
+  const topCompetitors = useMemo(() => {
+    const list = data?.competitors ?? [];
+    const scoped = list.filter((c) => c.segments.includes(marketTab));
+    return [...scoped].sort((a, b) => b.trackCount - a.trackCount).slice(0, 4);
+  }, [data, marketTab]);
+
+  /** 竞对卡最新动态要点来源：区域筛选（仅约束 AI 抽取事件，演示数据为总体示意口径） */
+  const events = useMemo(
+    () => (data?.events ?? []).filter(
+      (e) => !(region !== '全球' && e.newsId && (e.region ?? '') !== region),
+    ),
+    [data, region],
+  );
+
+  /** 细分 Tab 范围内的产品行（仅该细分） */
+  const scopedProducts = useMemo(() => {
+    const list = data?.products ?? [];
+    return list.filter((p) => p.segment === marketTab);
+  }, [data, marketTab]);
+
+  /** 容量段选项：随细分范围内产品动态生成（容量值降序） */
+  const capacityOptions = useMemo(() => {
+    const byLabel = new Map<string, number>();
+    for (const p of scopedProducts) {
+      byLabel.set(capLabel(p), capKwh(p));
+    }
+    const labels = [...byLabel.entries()].sort((a, b) => b[1] - a[1]).map(([l]) => l);
+    return [CAPACITY_ALL, ...labels];
+  }, [scopedProducts]);
+
+  /** 产品对标分组：按容量段分组（容量值降序），组内按企业产出头部品牌对标 */
+  const capacityGroups = useMemo(() => {
+    const rows = capacitySegment === CAPACITY_ALL
+      ? scopedProducts
+      : scopedProducts.filter((p) => capLabel(p) === capacitySegment);
+    const map = new Map<string, ProductItem[]>();
+    for (const p of rows) {
+      const key = capLabel(p);
+      const arr = map.get(key);
+      if (arr) arr.push(p); else map.set(key, [p]);
+    }
+    return [...map.entries()]
+      .sort((a, b) => capKwh(b[1][0]) - capKwh(a[1][0]))
+      .map(([label, groupRows]) => ({ label, rows: groupRows }));
+  }, [scopedProducts, capacitySegment]);
+
+  /** 是否含演示数据（数据口径标注：演示口径未替换完时提示"含示例数据"） */
+  const hasDemoData = useMemo(() =>
+    (data?.markets ?? []).some((m) => [...m.shares, ...m.shipments].some((x) => x.isDemo))
+    || (data?.products ?? []).some((p) => p.isDemo)
+    || (data?.events ?? []).some((e) => e.isDemo),
+  [data]);
+
+  /** 细分 Tab 切换：重置容量段（容量段选项随细分变化） */
+  const changeMarketTab = (t: string) => {
+    setMarketTab(t);
+    setCapacitySegment(CAPACITY_ALL);
+  };
+
+  /** 竞争格局概览当前细分的数据（markets 匹配项，无数据返回 null 显示"整理中"） */
+  const currentMarket = useMemo(
+    () => data?.markets.find((m) => m.segment === marketTab) ?? null,
+    [data, marketTab],
+  );
+
+  if (error) {
+    // 竞品数据加载失败不阻塞页面，仅提示
+    return (
+      <div className="cp-section">
+        <h3 className="cp-section-head">竞争格局概览</h3>
+        <p className="cp-empty-note">竞品数据加载失败：{error}</p>
+      </div>
+    );
+  }
+  if (!data) {
+    return (
+      <div className="cp-loading">
+        <Spin />
+      </div>
+    );
+  }
+
+  const brandColor = (name: string) => {
+    // 按全量竞对名单取索引（与卡片/表格 logo 颜色一致；查无时兜底首色）
+    const idx = data.competitors.findIndex((c) => c.name === name);
+    return BRAND_COLORS[idx >= 0 ? idx % BRAND_COLORS.length : 0];
+  };
+
+  const productColumns: ColumnsType<ProductItem> = [
+    {
+      title: '企业',
+      dataIndex: 'companyName',
+      width: 116,
+      render: (name: string) => (
+        <span className="cp-cell-brand">
+          <span className="cp-logo sm" style={{ background: brandColor(name) }}>{name.slice(0, 1)}</span>
+          {name}
+        </span>
+      ),
+    },
+    {
+      title: '代表产品',
+      dataIndex: 'productName',
+      width: 150,
+      render: (name: string) => (
+        <span className="cp-prod-cell"><img className="cp-prod-img" src={THUMB_IMG} alt="" />{name}</span>
+      ),
+    },
+    {
+      title: '产品类型',
+      dataIndex: 'productType',
+      width: 88,
+      render: (v: string | null) => (v ? <span className="cp-seg-tag">{v}</span> : '-'),
+    },
+    {
+      title: '系统效率',
+      dataIndex: 'efficiencyPct',
+      width: 80,
+      render: (v: number | null) => (v != null ? `${v}%` : '-'),
+    },
+    {
+      title: '技术路线',
+      dataIndex: 'techRoute',
+      width: 148,
+      render: (v: string | null) => (v
+        ? v.split(/[、,\s]+/).filter(Boolean).map((t) => <span key={t} className="cp-tech-tag">{t}</span>)
+        : '-'),
+    },
+    { title: '安全方案', dataIndex: 'safetyPlan', ellipsis: true, render: (v) => v ?? '-' },
+    { title: '核心卖点', dataIndex: 'sellingPoint', ellipsis: true, render: (v) => v ?? '-' },
+    { title: '解决痛点', dataIndex: 'painPoint', ellipsis: true, render: (v) => v ?? '-' },
+  ];
+
+  return (
+    <div className="cp-page" data-testid="competitor-page">
+      {/* 页头：面包屑 + 标题/副标题 + 行内筛选（对齐设计稿） */}
+      <div className="cp-head">
+        <div className="cp-head-info">
+          <p className="cp-crumb">分析中心 / 行业与竞品</p>
+          <div className="cp-title-row">
+            <span className="cp-title-icon"><DashboardOutlined /></span>
+            <h2>行业与竞品</h2>
+            <p className="cp-sub">全球储能竞争格局、重点企业动态与产品技术对标</p>
+          </div>
+        </div>
+        <div className="cp-head-filters">
+          <span className="cp-filter">
+            <label>区域</label>
+            <Select
+              size="small"
+              value={region}
+              onChange={setRegion}
+              options={REGIONS.map((v) => ({ value: v, label: v }))}
+            />
+          </span>
+          <span className="cp-filter">
+            <label>容量段</label>
+            <Select
+              size="small"
+              value={capacitySegment}
+              onChange={setCapacitySegment}
+              options={capacityOptions.map((v) => ({ value: v, label: v }))}
+            />
+          </span>
+        </div>
+      </div>
+
+      {/* 数据口径标注（统计类季度更新；动态类周更） */}
+      <div className="cp-meta-bar">
+        <span>统计口径：近 30 天信源事件聚合 · 按企业×细分×区域</span>
+        <span className="cp-meta-sep" />
+        <span>动态口径：近 30 天 · 周更</span>
+        <span className="cp-flex" />
+        <span className="cp-demo-tag">{hasDemoData ? '含示例数据' : '真实数据'}</span>
+      </div>
+
+      {/* 核心竞对情报（浅绿面板 + 白色卡片；页面唯一动态落点） */}
+      <section className="cp-section cp-section-green">
+        <div className="cp-section-head">
+          <span className="cp-section-icon white"><TeamOutlined /></span>
+          <h3>核心竞对情报</h3>
+          <p className="cp-sub">我们重点关注的对标企业最新动态与竞争动向</p>
+          <span className="cp-flex" />
+          <button type="button" className="cp-link">管理关注企业</button>
+        </div>
+        <div className="cp-cards" data-testid="competitor-cards">
+          {topCompetitors.length === 0 && (
+            <p className="cp-empty-note">「{marketTab}」细分暂无覆盖企业，请切换其他细分查看。</p>
+          )}
+          {topCompetitors.map((c) => {
+            // 最新动态要点：该企业动态按日期倒序取 3 条标题
+            const latest = events
+              .filter((e) => e.companyName === c.name)
+              .slice()
+              .sort((a, b) => (b.eventDate ?? '').localeCompare(a.eventDate ?? ''));
+            // 该企业动态涉及的 AI 事件类型（去重、按最新动态先后排列），卡片底部多标签展示
+            const typeTags = [...new Set(latest.map((e) => e.eventType).filter(Boolean))];
+            return (
+              <div key={c.id} className="cp-card">
+                <div className="cp-card-top">
+                  <span className="cp-logo" style={{ background: brandColor(c.name) }}>
+                    {c.logoUrl ? <img src={c.logoUrl} alt={c.name} /> : c.name.slice(0, 1)}
+                  </span>
+                  <span className="cp-card-name">{c.name}</span>
+                  <span className="cp-key-tag"><StarFilled /> 重点对标</span>
+                </div>
+                <div className="cp-card-stats">
+                  <span className="cp-stat"><b>{c.trackCount}条</b><small>本期跟踪</small></span>
+                  <span className="cp-stat"><b>{c.keyEventCount}项</b><small>重要动态</small></span>
+                  <img className="cp-card-img" src={THUMB_IMG} alt="" />
+                </div>
+                <ul className="cp-card-bullets">
+                  {latest.slice(0, 3).map((e) => <li key={e.id}>{e.title}</li>)}
+                </ul>
+                {/* AI 事件类型标签（多标签展示，位于原细分标签位置） */}
+                {typeTags.length > 0 && (
+                  <div className="cp-card-tags">
+                    {typeTags.map((t) => <span key={t} className="cp-type-tag">{t}</span>)}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 主体上下分栏：上=竞争格局概览（图），下=产品与技术对标（文） */}
+      <div className="cp-main-grid">
+        <section className="cp-section" data-testid="competitor-landscape">
+          <div className="cp-section-head">
+            <span className="cp-section-icon"><BarChartOutlined /></span>
+            <h3>竞争格局概览</h3>
+            <span className="cp-flex" />
+            <div className="cp-pill-tabs">
+              {MARKET_TABS.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  className={t === marketTab ? 'is-active' : ''}
+                  onClick={() => changeMarketTab(t)}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+          {currentMarket ? (
+            <MarketCharts year={data.statYear} market={currentMarket} />
+          ) : (
+            <p className="cp-empty-note">「{marketTab}」细分市场统计数据整理中。</p>
+          )}
+        </section>
+
+        <section className="cp-section" data-testid="competitor-products">
+          <div className="cp-section-head">
+            <span className="cp-section-icon"><ExperimentOutlined /></span>
+            <h3>产品与技术对标分析</h3>
+            <span className="cp-flex" />
+            <span className="cp-table-note">按容量段分组 · 头部品牌技术路线</span>
+          </div>
+          {capacityGroups.length === 0 && (
+            <p className="cp-empty-note">该筛选条件下暂无产品对标数据，请调整细分市场或容量段。</p>
+          )}
+          {capacityGroups.map((g) => (
+            <div className="cp-cap-group" key={g.label}>
+              <div className="cp-cap-group-head">
+                <span className="cp-cap-badge">{g.label}</span>
+                <span className="cp-cap-sub">头部品牌技术路线对标 · {g.rows.length} 款</span>
+              </div>
+              <Table
+                size="small"
+                rowKey={(r) => `${r.companyName}-${r.productName}`}
+                dataSource={g.rows}
+                pagination={false}
+                scroll={{ x: 860 }}
+                columns={productColumns}
+              />
+            </div>
+          ))}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/** 容量自适应单位：GWh / MWh / kWh（工商储、户储量级小，写死 GWh 会显示为 0.0） */
+function fmtCapacity(gwh: number): { value: string; unit: string } {
+  if (gwh >= 1) {
+    return { value: Number(gwh).toFixed(2), unit: 'GWh' };
+  }
+  const mwh = gwh * 1000;
+  if (mwh >= 1) {
+    return { value: mwh >= 10 ? mwh.toFixed(0) : mwh.toFixed(1), unit: 'MWh' };
+  }
+  return { value: (gwh * 1_000_000).toFixed(0), unit: 'kWh' };
+}
+
+/** 竞争格局图表网格（左图：环形图+图例 | 签约/订单容量柱图；不含洞察面板） */
+function MarketCharts({
+  year,
+  market,
+}: {
+  year: number;
+  market: {
+    segment: string;
+    totalInstallGwh: number;
+    shares: ShareItem[];
+    shipments: ShipmentItem[];
+  };
+}) {
+  // 「其他」长尾行固定排末位：饼图配色按序分配（末位=灰），柱图 x 轴同样置末
+  const orderedShares = [...market.shares.filter((s) => s.companyName !== OTHER_LABEL),
+    ...market.shares.filter((s) => s.companyName === OTHER_LABEL)];
+  const orderedShipments = [...market.shipments.filter((s) => s.companyName !== OTHER_LABEL),
+    ...market.shipments.filter((s) => s.companyName === OTHER_LABEL)];
+  const total = fmtCapacity(market.totalInstallGwh);
+  const maxShip = Math.max(0, ...orderedShipments.map((s) => s.shipmentGwh || 0));
+  // 柱图单位随最大值自适应：GWh / MWh / kWh（避免工商储、户储柱值全为 0）
+  const barUnit = maxShip >= 1 ? 'GWh' : maxShip >= 0.001 ? 'MWh' : 'kWh';
+  const barFactor = barUnit === 'GWh' ? 1 : barUnit === 'MWh' ? 1000 : 1_000_000;
+  const barData = orderedShipments.map((s) => +(s.shipmentGwh * barFactor).toFixed(2));
+  return (
+    <div className="cp-market-grid">
+      <div className="cp-panel">
+        <p className="cp-panel-title">{market.segment}签约/订单容量份额（{year}）</p>
+        <div className="cp-share-wrap">
+          <div className="cp-donut">
+            <LazyChart
+              height={240}
+              option={{
+                color: PIE_COLORS,
+                tooltip: { trigger: 'item', formatter: '{b}: {c}%（占比 {d}%）' },
+                series: [{
+                  type: 'pie',
+                  radius: ['56%', '82%'],
+                  center: ['50%', '50%'],
+                  label: { show: false },
+                  data: orderedShares.map((s) => ({ name: s.companyName, value: s.marketSharePct })),
+                }],
+                graphic: [{
+                  type: 'text',
+                  left: 'center',
+                  top: 'middle',
+                  style: {
+                    text: `${total.value}\n${total.unit}\n（${market.segment}订单容量）`,
+                    textAlign: 'center',
+                    fill: '#14532d',
+                    fontSize: 15,
+                    fontWeight: 'bold',
+                    lineHeight: 19,
+                  },
+                }],
+              }}
+            />
+          </div>
+          <ul className="cp-share-list">
+            {orderedShares.map((s, i) => (
+              <li key={s.companyName}>
+                <span className="cp-share-dot" style={{ background: PIE_COLORS[i % PIE_COLORS.length] }} />
+                <span>{s.companyName}</span>
+                <b>{s.marketSharePct}%</b>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+      <div className="cp-panel">
+        <p className="cp-panel-title">主要企业签约/订单容量（{barUnit}）</p>
+        <LazyChart
+          height={280}
+          option={{
+            tooltip: { trigger: 'axis' },
+            legend: { bottom: 0, textStyle: { fontSize: 12 } },
+            grid: { left: 34, right: 40, top: 34, bottom: 40 },
+            xAxis: { type: 'category', data: orderedShipments.map((s) => s.companyName), axisTick: { show: false } },
+            // 纵轴自适应（细分数值远小于总体，写死上限会压扁图形）
+            yAxis: [{ type: 'value' }],
+            series: [
+              {
+                name: `签约/订单容量（${barUnit}）`,
+                type: 'bar',
+                barWidth: 20,
+                itemStyle: { color: '#16a34a', borderRadius: [3, 3, 0, 0] },
+                label: { show: true, position: 'top', color: '#14532d', fontSize: 11 },
+                data: barData,
+              },
+            ],
+          }}
+        />
+      </div>
+    </div>
+  );
+}

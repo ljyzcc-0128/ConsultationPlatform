@@ -11,9 +11,12 @@ import com.example.ums.common.util.UrlHashCalculator;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.dao.DuplicateKeyException;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import lombok.RequiredArgsConstructor;
 
 import java.time.Instant;
@@ -37,10 +40,21 @@ public class NewsIngestServiceImpl implements NewsIngestService {
     private final SourceMapper sourceMapper;
     private final NewsMapper newsMapper;
     private final NewsContentMapper newsContentMapper;
+    private final MeterRegistry meterRegistry;
 
     @Override
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
+    @CacheEvict(cacheNames = {"sourceLatest", "newsDetail"}, allEntries = true)
     public String ingest(RawItemFetchedMessage message) {
+        Timer.Sample sample = Timer.start(meterRegistry);
+        try {
+            return doIngest(message);
+        } finally {
+            sample.stop(meterRegistry.timer("ums.news.ingest.time"));
+        }
+    }
+
+    private String doIngest(RawItemFetchedMessage message) {
         RawItemFetchedMessage.Item item = requireItem(message);
 
         if (!SUPPORTED_SCHEMA.equals(message.schema_version())) {
@@ -88,6 +102,7 @@ public class NewsIngestServiceImpl implements NewsIngestService {
             news.setArticleId(UUID.randomUUID().toString());
             try {
                 newsMapper.insert(news);
+                meterRegistry.counter("ums.news.ingest", "mode", "inserted").increment();
                 return news.getArticleId();
             } catch (DuplicateKeyException e) {
                 // 并发插入已被其他事务抢占，回查真实 article_id 走更新
@@ -100,6 +115,7 @@ public class NewsIngestServiceImpl implements NewsIngestService {
         news.setArticleId(existing.getArticleId());
         // updateById 默认 NOT_NULL 策略：publish_time/author 为 null 时跳过，保留旧值
         newsMapper.updateById(news);
+        meterRegistry.counter("ums.news.ingest", "mode", "updated").increment();
         return existing.getArticleId();
     }
 

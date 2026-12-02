@@ -48,7 +48,7 @@ public class JingcaiCardSender {
 
     private final JingcaiProperties props;
     private final JingcaiReceiverResolver receiverResolver;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper;
 
     /** token 缓存：过期前 60s 刷新 */
     private String cachedToken;

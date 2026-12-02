@@ -45,13 +45,17 @@ public class SupplyChainServiceImpl implements SupplyChainService {
 
     @Override
     public List<IndicatorSeriesDto> listMaterials() {
+        // 仅外部市场数据（SMM / 卓创资讯 / 广期所）：内部推演序列（INTERNAL）不进原材料市场
         List<CpIndicatorSeries> seriesList = indicatorSeriesMapper.selectList(
                 new LambdaQueryWrapper<CpIndicatorSeries>()
+                        .eq(CpIndicatorSeries::getDataScope, "EXTERNAL_MARKET_DATA")
                         .orderByAsc(CpIndicatorSeries::getCode));
         return seriesList.stream().map(s -> {
+            // 仅取实际值时序：FORECAST 行（如首页锂价机构预测）不进原材料市场序列
             List<CpIndicatorPoint> points = indicatorPointMapper.selectList(
                     new LambdaQueryWrapper<CpIndicatorPoint>()
                             .eq(CpIndicatorPoint::getSeriesCode, s.getCode())
+                            .eq(CpIndicatorPoint::getValueType, "ACTUAL")
                             .orderByAsc(CpIndicatorPoint::getPointDate));
             List<IndicatorPointDto> pointDtos = points.stream()
                     .map(p -> new IndicatorPointDto(p.getPointDate(), p.getValue()))

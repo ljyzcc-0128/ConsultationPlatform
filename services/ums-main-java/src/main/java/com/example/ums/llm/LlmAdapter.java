@@ -7,9 +7,9 @@ package com.example.ums.llm;
  * GLM 公网 API、OpenAI、公司 AI 网关、内网 vLLM 等均可通过配置切换，
  * 无需改动调用方代码。配置见 application.yml 的 ums.llm 段：
  * <pre>
- *   base-url: ${UMS_LLM_BASE_URL}   # 如 https://open.bigmodel.cn/api/paas/v4
+ *   base-url: ${UMS_LLM_BASE_URL}   # 如公司 AI 网关 https://ai.ctaigw.cn/v1
  *   api-key:  ${UMS_LLM_API_KEY}    # 仅环境变量，不进仓库
- *   model:    ${UMS_LLM_MODEL}      # 如 glm-4-flash
+ *   model:    ${UMS_LLM_MODEL}      # 如 qwen4-max
  * </pre>
  */
 public interface LlmAdapter {

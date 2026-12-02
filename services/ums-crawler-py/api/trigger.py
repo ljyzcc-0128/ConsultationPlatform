@@ -6,7 +6,7 @@ from datetime import datetime
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-from parsing.date_parser import parse_publish_time
+from parsing.date_parser import parse_range_bound
 from runner import run_source
 from supplychain.service import parse_trade_date, run_gfex_collection, run_sci99_collection, run_smm_collection
 
@@ -18,7 +18,9 @@ app = FastAPI(title='ums-crawler', version='1.0.0')
 
 class TriggerBody(BaseModel):
     since: str | None = None   # 增量起始时间（ISO 8601），可空
+    until: str | None = None   # 增量结束时间（ISO 8601），可空
     limit: int | None = None   # 限制条数（联调用），可空
+    max_pages: int | None = None  # 最大翻页页数（区间抓取可调），可空
 
 
 class SupplyChainTriggerBody(BaseModel):
@@ -37,9 +39,11 @@ async def healthz():
 async def trigger(source_code: str, body: TriggerBody | None = None):
     """资讯信源采集：抓取完成后整体 POST Java /internal/ingest 入库（原 MQ 通道已移除）"""
     body = body or TriggerBody()
-    since = parse_publish_time(body.since) if body.since else None
+    since = parse_range_bound(body.since)
+    until = parse_range_bound(body.until)
     try:
-        summary = await run_source(source_code, since=since, limit=body.limit)
+        summary = await run_source(source_code, since=since, until=until,
+                                   limit=body.limit, max_pages=body.max_pages)
     except FileNotFoundError as exc:
         # 错误码风格对齐技术设计文档第五节（SRC 模块）
         raise HTTPException(status_code=404, detail={'code': 'SRC_4041', 'message': str(exc)})

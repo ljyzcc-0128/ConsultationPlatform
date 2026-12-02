@@ -2,6 +2,8 @@ package com.example.ums.llm;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -34,7 +36,8 @@ public class OpenAiCompatAdapter implements LlmAdapter {
             "\n\n【输出要求】仅输出一个合法的 JSON 对象，不要输出任何解释、前后缀或 Markdown 代码围栏。";
 
     private final LlmProperties props;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper;
+    private final MeterRegistry meterRegistry;
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1)
@@ -58,35 +61,44 @@ public class OpenAiCompatAdapter implements LlmAdapter {
         String model = options.getModel() != null && !options.getModel().isBlank()
                 ? options.getModel()
                 : props.getModel();
-        Map<String, Object> body = new java.util.HashMap<>();
-        body.put("model", model);
-        body.put("messages", List.of(
-                Map.of("role", "system", "content", systemPrompt == null ? "" : systemPrompt),
-                Map.of("role", "user", "content", userPrompt == null ? "" : userPrompt)));
-        if (options.getTemperature() != null) {
-            body.put("temperature", options.getTemperature());
-        }
-        if (options.getMaxTokens() != null) {
-            body.put("max_tokens", options.getMaxTokens());
-        }
-        if (jsonMode) {
-            body.put("response_format", Map.of("type", "json_object"));
-        }
+        // 低基数 tag：model 来自固定配置；outcome 仅 success/error，防止时间序列爆炸
+        String modelTag = model == null || model.isBlank() ? "unknown" : model;
+        Timer.Sample sample = Timer.start(meterRegistry);
+        try {
+            Map<String, Object> body = new java.util.HashMap<>();
+            body.put("model", model);
+            body.put("messages", List.of(
+                    Map.of("role", "system", "content", systemPrompt == null ? "" : systemPrompt),
+                    Map.of("role", "user", "content", userPrompt == null ? "" : userPrompt)));
+            if (options.getTemperature() != null) {
+                body.put("temperature", options.getTemperature());
+            }
+            if (options.getMaxTokens() != null) {
+                body.put("max_tokens", options.getMaxTokens());
+            }
+            if (jsonMode) {
+                body.put("response_format", Map.of("type", "json_object"));
+            }
 
-        JsonNode resp = postChatCompletions(body);
-        String content = resp.path("choices").path(0).path("message").path("content").asText(null);
-        String finishReason = resp.path("choices").path(0).path("finish_reason").asText("");
-        if ("length".equals(finishReason)) {
-            log.error("LLM 输出被 max_tokens 截断: model={} maxTokens={}", model, options.getMaxTokens());
-            throw new IllegalStateException("LLM 输出被 max_tokens 截断（finish_reason=length，model="
-                    + model + "），需降低输出规模或提高上限");
+            JsonNode resp = postChatCompletions(body);
+            String content = resp.path("choices").path(0).path("message").path("content").asText(null);
+            String finishReason = resp.path("choices").path(0).path("finish_reason").asText("");
+            if ("length".equals(finishReason)) {
+                log.error("LLM 输出被 max_tokens 截断: model={} maxTokens={}", model, options.getMaxTokens());
+                throw new IllegalStateException("LLM 输出被 max_tokens 截断（finish_reason=length，model="
+                        + model + "），需降低输出规模或提高上限");
+            }
+            if (content == null || content.isBlank()) {
+                throw new IllegalStateException("LLM 返回内容为空（model=" + model
+                        + "，finish_reason=" + finishReason + "）");
+            }
+            logUsage(model, resp);
+            sample.stop(meterRegistry.timer("ums.llm.call", "model", modelTag, "outcome", "success"));
+            return content;
+        } catch (RuntimeException e) {
+            sample.stop(meterRegistry.timer("ums.llm.call", "model", modelTag, "outcome", "error"));
+            throw e;
         }
-        if (content == null || content.isBlank()) {
-            throw new IllegalStateException("LLM 返回内容为空（model=" + model
-                    + "，finish_reason=" + finishReason + "）");
-        }
-        logUsage(model, resp);
-        return content;
     }
 
     @Override

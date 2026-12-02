@@ -98,7 +98,8 @@ public class ContentSearchServiceImpl implements ContentSearchService {
             LambdaQueryWrapper<CpNews> catWrapper = new LambdaQueryWrapper<CpNews>()
                     .ne(CpNews::getArticleId, articleId)
                     .notIn(!excludeIds.isEmpty(), CpNews::getArticleId, excludeIds)
-                    .apply("JSON_CONTAINS(category, {0})", "\"" + parseFirstCategory(source.getCategory()) + "\"")
+                    // JSON_QUOTE 由 MySQL 转义，避免分类值含引号破坏 JSON 字面量（语义注入）
+                    .apply("JSON_CONTAINS(category, JSON_QUOTE({0}))", parseFirstCategory(source.getCategory()))
                     .orderByDesc(CpNews::getPublishDate)
                     .last("LIMIT " + (MAX_RELATED - result.size()));
             List<CpNews> catNews = newsMapper.selectList(catWrapper);

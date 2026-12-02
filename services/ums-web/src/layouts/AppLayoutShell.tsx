@@ -1,38 +1,58 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
 import { Avatar, Badge, Dropdown } from 'antd';
-import { BellOutlined, BulbOutlined, LogoutOutlined, ThunderboltOutlined, UserOutlined } from '@ant-design/icons';
+import {
+  AppstoreOutlined,
+  BellOutlined,
+  BulbOutlined,
+  CarryOutOutlined,
+  ClusterOutlined,
+  DownOutlined,
+  HomeOutlined,
+  LineChartOutlined,
+  LogoutOutlined,
+  SafetyCertificateOutlined,
+  SettingOutlined,
+  ShopOutlined,
+  ThunderboltOutlined,
+  UserOutlined,
+} from '@ant-design/icons';
 import { useAuth } from '../auth/AuthContext';
 import { useTheme } from '../theme/ThemeProvider';
 import { QaRobot } from '../components/QaRobot';
 import './shell.css';
 
-const NAV_ITEMS = [
-  { key: '/news', label: '资讯中心' },
-  { key: '/analysis', label: '分析中心' },
-  { key: '/supply-chain', label: '供应链' },
-] as const;
+/** 侧边栏导航子项（内联缩进展示，不再使用独立二级侧边栏） */
+type NavChild = { key: string; label: string; icon: React.ReactNode; end?: boolean };
+type NavItem = { key: string; label: string; icon: React.ReactNode; children?: readonly NavChild[] };
 
-/** 分析中心二级导航（设计稿：红框范围=侧边栏，子菜单挂"分析中心"下） */
-const ANALYSIS_SUB_ITEMS = [
-  { key: '/analysis', label: '首页' },
-  { key: '/analysis/policy', label: '政策与合规' },
-  { key: '/analysis/market', label: '市场规模与趋势' },
-  { key: '/analysis/industry', label: '行业与竞品' },
-  { key: '/analysis/project', label: '项目与机会' },
-] as const;
+/** 分析中心子项（与 /analysis/:tab 路由对应） */
+const ANALYSIS_SUB_ITEMS: readonly NavChild[] = [
+  { key: '/analysis', label: '首页', icon: <HomeOutlined />, end: true },
+  { key: '/analysis/policy', label: '政策与合规', icon: <SafetyCertificateOutlined /> },
+  { key: '/analysis/market', label: '市场规模与趋势', icon: <LineChartOutlined /> },
+  { key: '/analysis/industry', label: '行业与竞品', icon: <ShopOutlined /> },
+  { key: '/analysis/project', label: '项目与机会', icon: <CarryOutOutlined /> },
+];
 
-/** 供应链二级导航（三个子页，与 /supply-chain/:tab 路由对应） */
-const SUPPLY_SUB_ITEMS = [
-  { key: '/supply-chain/materials', label: '原材料市场' },
-  { key: '/supply-chain/inventory', label: '供需与库存' },
-  { key: '/supply-chain/suppliers', label: '供应商档案' },
-] as const;
+/** 供应链子项（与 /supply-chain/:tab 路由对应） */
+const SUPPLY_SUB_ITEMS: readonly NavChild[] = [
+  { key: '/supply-chain/materials', label: '原材料市场', icon: <ClusterOutlined /> },
+  { key: '/supply-chain/inventory', label: '供需与库存', icon: <AppstoreOutlined /> },
+  { key: '/supply-chain/suppliers', label: '供应商档案', icon: <ShopOutlined /> },
+];
 
-/** 当前路由命中的二级导航组（无则不显示第二列） */
-function subItemsFor(pathname: string): readonly { key: string; label: string }[] | null {
-  if (pathname.startsWith('/analysis')) return ANALYSIS_SUB_ITEMS;
-  if (pathname.startsWith('/supply-chain')) return SUPPLY_SUB_ITEMS;
-  return null;
+/** 侧边栏导航：一级项可展开子菜单（手风琴，单开） */
+const NAV_ITEMS: readonly NavItem[] = [
+  { key: '/news', label: '资讯中心', icon: <AppstoreOutlined /> },
+  { key: '/analysis', label: '分析中心', icon: <HomeOutlined />, children: ANALYSIS_SUB_ITEMS },
+  { key: '/supply-chain', label: '供应链', icon: <ClusterOutlined />, children: SUPPLY_SUB_ITEMS },
+];
+
+/** 当前路由所属的可折叠分组（无子菜单的一级项不算分组） */
+function groupKeyOf(pathname: string): string | null {
+  const hit = NAV_ITEMS.find((item) => item.children && pathname.startsWith(item.key));
+  return hit ? hit.key : null;
 }
 
 /** 顶栏页面标题：按一级路由映射；二级模块带子页名（如"分析中心 - 首页"） */
@@ -84,6 +104,12 @@ export function AppLayoutShell() {
   const demoSuffix = new URLSearchParams(window.location.search).has('demo') ? '?demo=1' : '';
   const withDemo = (path: string) => (demoSuffix ? `${path}${demoSuffix}` : path);
 
+  // 手风琴展开状态：默认展开当前路由所属分组，路由变化自动跟随
+  const [openKey, setOpenKey] = useState<string | null>(() => groupKeyOf(pathname));
+  useEffect(() => {
+    setOpenKey(groupKeyOf(pathname));
+  }, [pathname]);
+
   return (
     <div className="app-shell">
       {/* 左侧固定侧边栏 */}
@@ -98,38 +124,55 @@ export function AppLayoutShell() {
           </div>
         </div>
         <nav className="shell-nav">
-          {NAV_ITEMS.map((item) => (
-            <NavLink key={item.key} to={withDemo(item.key)}>
-              {item.label}
+          {NAV_ITEMS.map((item) =>
+            item.children ? (
+              // 可折叠分组：标题行切换展开，子项内联缩进（对齐设计稿深绿菜单）
+              <div key={item.key} className="shell-nav-group">
+                <button
+                  type="button"
+                  className={[
+                    'shell-nav-item',
+                    'shell-nav-parent',
+                    openKey === item.key ? 'is-open' : '',
+                    pathname.startsWith(item.key) ? 'is-active-group' : '',
+                  ].filter(Boolean).join(' ')}
+                  onClick={() => setOpenKey((cur) => (cur === item.key ? null : item.key))}
+                >
+                  <span className="shell-nav-icon">{item.icon}</span>
+                  {item.label}
+                  <DownOutlined className="shell-nav-chev" />
+                </button>
+                {openKey === item.key && (
+                  <div className="shell-nav-children">
+                    {item.children.map((sub) => (
+                      <NavLink key={sub.key} to={withDemo(sub.key)} end={sub.end} className="shell-nav-child">
+                        <span className="shell-nav-icon">{sub.icon}</span>
+                        {sub.label}
+                      </NavLink>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              // 无子菜单的一级项：直接跳转
+              <NavLink key={item.key} to={withDemo(item.key)} className="shell-nav-item">
+                <span className="shell-nav-icon">{item.icon}</span>
+                {item.label}
+              </NavLink>
+            ),
+          )}
+          {isAdmin && (
+            <NavLink to={withDemo('/admin')} className="shell-nav-item">
+              <span className="shell-nav-icon"><SettingOutlined /></span>
+              管理后台
             </NavLink>
-          ))}
-          {isAdmin && <NavLink to={withDemo('/admin')}>管理后台</NavLink>}
+          )}
         </nav>
         <div className="shell-sidebar-foot">Jinko ESS · 内部参考</div>
       </aside>
 
-      {/* 二级子侧边栏（独立第二列，紧贴主侧边栏右侧；分析中心 / 供应链路由显示） */}
-      {(() => {
-        const subs = subItemsFor(pathname);
-        if (!subs) return null;
-        return (
-          <aside className="shell-subsidebar">
-            <div className="shell-subsidebar-title">
-              {pathname.startsWith('/analysis') ? '分析中心' : '供应链看板'}
-            </div>
-            <nav className="shell-subnav">
-              {subs.map((sub) => (
-                <NavLink key={sub.key} to={withDemo(sub.key)} end>
-                  {sub.label}
-                </NavLink>
-              ))}
-            </nav>
-          </aside>
-        );
-      })()}
-
       {/* 主区域 */}
-      <div className={subItemsFor(pathname) ? 'shell-main has-subsidebar' : 'shell-main'}>
+      <div className="shell-main">
         <header className="shell-topbar">
           <div className="shell-topbar-title">{title}</div>
           <div className="shell-topbar-right">
@@ -143,7 +186,7 @@ export function AppLayoutShell() {
               <BulbOutlined />
             </button>
             <button className="shell-icon-btn" type="button" aria-label="通知" title="通知中心">
-              <Badge dot color="#2f6bff" offset={[-2, 2]}>
+              <Badge dot color="#16a34a" offset={[-2, 2]}>
                 <BellOutlined style={{ fontSize: 18 }} />
               </Badge>
             </button>
@@ -166,7 +209,7 @@ export function AppLayoutShell() {
               }}
             >
               <Avatar
-                style={{ backgroundColor: '#2f6bff', cursor: 'pointer' }}
+                style={{ backgroundColor: '#16a34a', cursor: 'pointer' }}
                 aria-label="用户菜单"
               >
                 {(user?.displayName || user?.username || '用').slice(0, 1)}

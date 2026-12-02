@@ -3,6 +3,7 @@ package com.example.ums.ingest.web;
 import com.example.ums.admin.mapper.CrawlerLogMapper;
 import com.example.ums.admin.model.CpCrawlerLog;
 import com.example.ums.ai.async.AiEnrichExecutor;
+import com.example.ums.content.service.CompetitorEventTrigger;
 import com.example.ums.content.service.DimensionBriefTrigger;
 import com.example.ums.ingest.model.CrawlerPayload;
 import com.example.ums.processing.model.RawItemFetchedMessage;
@@ -48,6 +49,7 @@ public class InternalIngestController {
     private final SupplyChainIngestService supplyChainIngestService;
     private final AiEnrichExecutor aiEnrichExecutor;
     private final DimensionBriefTrigger dimensionBriefTrigger;
+    private final CompetitorEventTrigger competitorEventTrigger;
     private final CrawlerLogMapper crawlerLogMapper;
     private final ObjectMapper objectMapper;
 
@@ -113,6 +115,12 @@ public class InternalIngestController {
                 dimensionBriefTrigger.triggerAfterChange("batch-ingested");
             } catch (Exception e) {
                 log.warn("[ingest] 触发综述刷新失败 task_id={}: {}", payload.task_id(), e.getMessage());
+            }
+            // 采集批次入库成功 → 事件驱动竞对事件抽取（按 news_id 幂等，重复触发零 token）
+            try {
+                competitorEventTrigger.triggerAfterChange("batch-ingested");
+            } catch (Exception e) {
+                log.warn("[ingest] 触发竞对事件抽取失败 task_id={}: {}", payload.task_id(), e.getMessage());
             }
         }
         return saved;

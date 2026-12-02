@@ -55,8 +55,8 @@ services:
       UMS_MYSQL_USER: ums_app
       UMS_MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD}   # 修复：与 01-users.sh 建号密码同源（原误传 root 密码导致认证失败）
       UMS_AI_ENABLED: "true"
-      UMS_AI_BASE_URL: https://open.bigmodel.cn/api/paas/v4
-      UMS_AI_MODEL: glm-4-flash
+      UMS_AI_BASE_URL: https://ai.ctaigw.cn/v1
+      UMS_AI_MODEL: qwen4-max    # 临时用千问；glm-5.3 开通后改回 glm-5.3
       # UMS_AI_API_KEY 由 env_file(/opt/ums/app/app.env) 提供，勿在此写占位值覆盖真实 Key
       UMS_CRAWLER_URL: http://ums-crawler-py:8100
       UMS_XXL_ADMIN: http://xxl-job-admin:8080/xxl-job-admin

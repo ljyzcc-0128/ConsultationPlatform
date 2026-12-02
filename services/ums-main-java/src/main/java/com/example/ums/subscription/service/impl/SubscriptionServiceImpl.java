@@ -10,6 +10,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -90,6 +91,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public SubscriptionDto create(String userId, SubscriptionCreateRequest req) {
         CpSubscription entity = new CpSubscription();
         entity.setId(UUID.randomUUID().toString());
@@ -104,6 +106,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public SubscriptionDto update(String userId, String id, SubscriptionCreateRequest req) {
         CpSubscription entity = subscriptionMapper.selectOne(
                 new LambdaQueryWrapper<CpSubscription>()
@@ -132,6 +135,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void delete(String userId, String id) {
         subscriptionMapper.delete(
                 new LambdaQueryWrapper<CpSubscription>()

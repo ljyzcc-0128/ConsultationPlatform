@@ -64,6 +64,15 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-aop</artifactId>
         </dependency>
+        <!-- 缓存：Spring Cache 抽象 + Caffeine 本地缓存（热点查询） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-cache</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
         <!-- XXL-JOB 执行器（调度中心 xxl-job-admin 另行部署，见操作记录阶段 12） -->
         <dependency>
             <groupId>com.xuxueli</groupId>

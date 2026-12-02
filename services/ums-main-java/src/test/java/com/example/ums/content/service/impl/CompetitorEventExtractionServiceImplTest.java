@@ -1,0 +1,333 @@
+package com.example.ums.content.service.impl;
+
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.example.ums.ai.mapper.AiLogMapper;
+import com.example.ums.content.CompetitorExtractionProperties;
+import com.example.ums.content.service.CompetitorEventExtractionService;
+import com.example.ums.content.service.CompetitorEventExtractionService.ExtractionReport;
+import com.example.ums.content.service.impl.CompetitorEventExtractionServiceImpl.ExtractedEvent;
+import com.example.ums.content.service.impl.CompetitorEventExtractionServiceImpl.ExtractionResult;
+import com.example.ums.llm.LlmAdapter;
+import com.example.ums.llm.LlmProperties;
+import com.example.ums.processing.mapper.CompetitorEventMapper;
+import com.example.ums.processing.mapper.CompetitorMapper;
+import com.example.ums.processing.mapper.NewsContentMapper;
+import com.example.ums.processing.mapper.NewsMapper;
+import com.example.ums.processing.mapper.ProductSpecMapper;
+import com.example.ums.processing.model.CpCompetitorEvent;
+import com.example.ums.processing.model.CpNews;
+import com.example.ums.processing.model.CpNewsContent;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * 竞对事件 AI 抽取管道核心逻辑单测（mock 全部依赖，不打 DB / 不调 LLM）。
+ * 覆盖：六类归一化、细分阈值归类、公司名消歧、标题去重、低置信 PENDING、
+ * 名单外公司丢弃、news_id 幂等缓存跳过、LLM 未配置 skipped。
+ */
+@ExtendWith(MockitoExtension.class)
+class CompetitorEventExtractionServiceImplTest {
+
+    private static final LocalDate DATE = LocalDate.of(2026, 11, 30);
+
+    @Mock
+    private NewsMapper newsMapper;
+    @Mock
+    private NewsContentMapper newsContentMapper;
+    @Mock
+    private CompetitorMapper competitorMapper;
+    @Mock
+    private CompetitorEventMapper competitorEventMapper;
+    @Mock
+    private ProductSpecMapper productSpecMapper;
+    @Mock
+    private AiLogMapper aiLogMapper;
+    @Mock
+    private LlmAdapter llmAdapter;
+
+    private LlmProperties llmProperties;
+    private CompetitorExtractionProperties props;
+    private CompetitorEventExtractionServiceImpl service;
+
+    @BeforeEach
+    void setUp() {
+        // 纯单测无 MyBatis-Plus 运行时：手动初始化 CpNews 的 lambda 列缓存（LambdaQueryWrapper 用）
+        TableInfoHelper.initTableInfo(
+                new MapperBuilderAssistant(new MybatisConfiguration(), ""), CpNews.class);
+        llmProperties = new LlmProperties();
+        llmProperties.setBaseUrl("https://llm.example/api");
+        llmProperties.setApiKey("test-key");
+        llmProperties.setModel("qwen4-max");
+        props = new CompetitorExtractionProperties();
+        service = new CompetitorEventExtractionServiceImpl(newsMapper, newsContentMapper,
+                competitorMapper, competitorEventMapper, productSpecMapper, aiLogMapper, llmAdapter,
+                llmProperties, props, new com.fasterxml.jackson.databind.ObjectMapper());
+    }
+
+    // ---------------- 纯逻辑 ----------------
+
+    @Test
+    void classifySegment_byCapacityThresholds() {
+        assertEquals("大储", classify(event(null, null, null).capacityMwh(6.25).build()));
+        assertEquals("大储", classify(event(null, null, null).capacityKwh(5000.0).build()));
+        // 20-300kWh 工商储；300kWh-5MWh 缺口归工商储延伸口径
+        assertEquals("工商储", classify(event(null, null, null).capacityKwh(100.0).build()));
+        assertEquals("工商储", classify(event(null, null, null).capacityKwh(1200.0).build()));
+        assertEquals("户储", classify(event(null, null, null).capacityKwh(10.0).build()));
+        // 容量规则优先于 LLM 判断
+        assertEquals("大储", classify(event(null, null, "工商储").capacityMwh(8.0).build()));
+        // 无容量 → 采信 LLM 上下文判断；非法值置 null
+        assertEquals("户储", classify(event(null, null, "户储").build()));
+        assertNull(classify(event(null, null, "电站").build()));
+        assertNull(classify(event(null, null, null).build()));
+    }
+
+    @Test
+    void normalizeCategory_sixTypesAndVariants() {
+        for (String c : List.of("签约", "订单", "出货", "新品", "扩产", "中标")) {
+            assertEquals(c, CompetitorEventExtractionServiceImpl.normalizeCategory(c));
+        }
+        assertEquals("签约", CompetitorEventExtractionServiceImpl.normalizeCategory("战略合作协议"));
+        assertEquals("新品", CompetitorEventExtractionServiceImpl.normalizeCategory("新品发布"));
+        assertEquals("扩产", CompetitorEventExtractionServiceImpl.normalizeCategory("产能布局"));
+        assertEquals("中标", CompetitorEventExtractionServiceImpl.normalizeCategory("集采中标"));
+        assertEquals("出货", CompetitorEventExtractionServiceImpl.normalizeCategory("批量交付"));
+        assertNull(CompetitorEventExtractionServiceImpl.normalizeCategory("融资"));
+        assertNull(CompetitorEventExtractionServiceImpl.normalizeCategory(null));
+    }
+
+    @Test
+    void resolveCompany_exactThenContains() {
+        List<Map<String, Object>> watchlist = List.of(
+                Map.of("id", 1L, "name", "宁德时代"),
+                Map.of("id", 2L, "name", "阳光电源"));
+        assertEquals(1L, ((Number) CompetitorEventExtractionServiceImpl
+                .resolveCompany("宁德时代", watchlist).get("id")).longValue());
+        // 全称/带品牌别名：包含匹配（短名 ≥4 字才参与，防误伤）
+        assertEquals(1L, ((Number) CompetitorEventExtractionServiceImpl
+                .resolveCompany("宁德时代新能源科技股份有限公司", watchlist).get("id")).longValue());
+        assertEquals(2L, ((Number) CompetitorEventExtractionServiceImpl
+                .resolveCompany("阳光电源股份有限公司", watchlist).get("id")).longValue());
+        assertNull(CompetitorEventExtractionServiceImpl.resolveCompany("华为数字能源", watchlist));
+        assertNull(CompetitorEventExtractionServiceImpl.resolveCompany("  ", watchlist));
+    }
+
+    @Test
+    void isDuplicateTitle_normalizedEqualOrContainment() {
+        List<String> recent = List.of(
+                "宁德时代发布第五代储能电芯，循环寿命突破15000次",
+                "阳光电源中标沙特7.8GWh独立储能项目");
+        // 归一化后相等（标点/空白/大小写差异）
+        assertTrue(CompetitorEventExtractionServiceImpl.isDuplicateTitle(
+                "宁德时代发布第五代储能电芯 循环寿命突破 15000 次！", recent));
+        // 互为包含（较长一侧 ≥10 字）
+        assertTrue(CompetitorEventExtractionServiceImpl.isDuplicateTitle(
+                "快讯：阳光电源中标沙特7.8GWh独立储能项目", recent));
+        // 不同事件不误伤
+        assertFalse(CompetitorEventExtractionServiceImpl.isDuplicateTitle(
+                "比亚迪在匈牙利建设首个海外储能系统集成工厂", recent));
+        assertFalse(CompetitorEventExtractionServiceImpl.isDuplicateTitle("", recent));
+    }
+
+    @Test
+    void clampImportance_defaultsToP3() {
+        assertEquals("P1", CompetitorEventExtractionServiceImpl.clampImportance("P1"));
+        assertEquals("P3", CompetitorEventExtractionServiceImpl.clampImportance("A"));
+        assertEquals("P3", CompetitorEventExtractionServiceImpl.clampImportance(null));
+    }
+
+    // ---------------- 抽取流程 ----------------
+
+    @Test
+    void llmNotConfigured_skipped() {
+        llmProperties.setApiKey("");
+        ExtractionReport r = service.extractForLatest(false);
+        assertTrue(r.skipped());
+        verify(llmAdapter, never()).structured(anyString(), anyString(), any());
+    }
+
+    @Test
+    void noNewsInDb_skipped() {
+        when(newsMapper.selectOne(any())).thenReturn(null);
+        ExtractionReport r = service.extractForLatest(false);
+        assertTrue(r.skipped());
+    }
+
+    @Test
+    void allNewsAlreadyExtracted_cachedHitZeroLlmCalls() {
+        when(newsMapper.selectOne(any())).thenReturn(newsOf(DATE));
+        when(newsMapper.selectList(any())).thenReturn(new java.util.ArrayList<>(List.of(news("a-1"))));
+        when(competitorEventMapper.countByNewsId("a-1")).thenReturn(1L);
+
+        ExtractionReport r = service.extractForLatest(false);
+
+        assertTrue(r.skipped());
+        verify(llmAdapter, never()).structured(anyString(), anyString(), any());
+    }
+
+    @Test
+    void extractionFlow_publishPendingDropAndDedup() {
+        mockInputs(List.of("a-1"));
+        when(llmAdapter.structured(anyString(), anyString(), eq(ExtractionResult.class)))
+                .thenReturn(new ExtractionResult(List.of(
+                        // ① 正常发布：高置信 + 6.25MWh → 大储 + 市场拓展（新品映射）
+                        new ExtractedEvent("a-1", "宁德时代", "新品", "EnerC+ 6.25MWh 系统海外批量交付",
+                                "完成海外首批批量交付。", 6.25, null, "欧洲", null, "P1", 0.9),
+                        // ② 低置信 → PENDING 待人工确认
+                        new ExtractedEvent("a-1", "宁德时代", "签约", "与欧洲能源集团签署供货协议",
+                                "签署 4GWh 供货协议。", null, null, "欧洲", "大储", "P2", 0.4),
+                        // ③ 名单外公司 → 丢弃
+                        new ExtractedEvent("a-1", "华为数字能源", "订单", "获得储能订单", "获得订单。",
+                                null, null, "国内", null, "P3", 0.8),
+                        // ④ 标题与已有演示事件重复 → 去重
+                        new ExtractedEvent("a-1", "阳光电源", "中标", "阳光电源中标沙特 7.8GWh 独立储能项目",
+                                "中标沙特项目。", null, null, "中东", null, "P1", 0.9),
+                        // ⑤ 六类之外的非法类型 → 丢弃
+                        new ExtractedEvent("a-1", "宁德时代", "融资", "完成融资", "完成融资。",
+                                null, null, null, null, "P3", 0.8)),
+                        List.of()));
+
+        ExtractionReport r = service.extractForLatest(false);
+
+        assertFalse(r.skipped());
+        assertEquals(1, r.newsScanned());
+        assertEquals(2, r.inserted());
+        assertEquals(1, r.pending());
+        assertEquals(1, r.duplicates());
+        assertEquals(1, r.noCompany());
+
+        ArgumentCaptor<CpCompetitorEvent> captor = ArgumentCaptor.forClass(CpCompetitorEvent.class);
+        verify(competitorEventMapper, times(2)).insert(captor.capture());
+        List<CpCompetitorEvent> rows = captor.getAllValues();
+        CpCompetitorEvent published = rows.stream()
+                .filter(x -> "PUBLISHED".equals(x.getReviewStatus())).findFirst().orElseThrow();
+        assertEquals(1L, published.getCompetitorId());
+        assertEquals("新品发布", published.getEventType()); // 六类 → 页面五类映射
+        assertEquals("新品", published.getEventCategory());
+        assertEquals("大储", published.getSegment()); // 6.25MWh 阈值规则
+        assertEquals("P1", published.getImportance());
+        assertEquals(Integer.valueOf(0), published.getIsDemo());
+        assertEquals("a-1", published.getNewsId());
+        assertEquals("演示信源", published.getSourceName()); // 溯源 = 新闻信源
+
+        CpCompetitorEvent pendingRow = rows.stream()
+                .filter(x -> "PENDING".equals(x.getReviewStatus())).findFirst().orElseThrow();
+        assertEquals("市场拓展", pendingRow.getEventType());
+        assertEquals("大储", pendingRow.getSegment()); // LLM 上下文判断（无容量）
+
+        verify(aiLogMapper).insert(any(com.example.ums.ai.model.AiProcessingLog.class));
+    }
+
+    @Test
+    void llmCallFails_batchIsolated_zeroInserts() {
+        mockInputs(List.of("a-1"));
+        when(llmAdapter.structured(anyString(), anyString(), eq(ExtractionResult.class)))
+                .thenThrow(new IllegalStateException("LLM 调用失败"));
+
+        ExtractionReport r = service.extractForLatest(false);
+
+        assertFalse(r.skipped());
+        assertEquals(1, r.failedCalls());
+        assertEquals(0, r.inserted());
+        verify(competitorEventMapper, never()).insert(any(CpCompetitorEvent.class));
+    }
+
+    // ---------------- 布线 ----------------
+
+    /** 模拟：最新发布日 1 条新闻（未抽取过）+ 名单 2 家 + 正文 + 去重基准标题 */
+    private void mockInputs(List<String> newsIds) {
+        when(newsMapper.selectOne(any())).thenReturn(newsOf(DATE));
+        List<CpNews> newsList = newsIds.stream().map(this::news).toList();
+        when(newsMapper.selectList(any())).thenReturn(new java.util.ArrayList<>(newsList));
+        when(competitorEventMapper.countByNewsId(anyString())).thenReturn(0L);
+        when(competitorMapper.selectActiveCompetitors()).thenReturn(List.of(
+                Map.of("id", 1L, "name", "宁德时代"),
+                Map.of("id", 2L, "name", "阳光电源")));
+        when(newsContentMapper.selectBatchIds(any())).thenReturn(newsIds.stream()
+                .map(id -> {
+                    CpNewsContent c = new CpNewsContent();
+                    c.setNewsId(id);
+                    c.setBody("正文内容");
+                    return c;
+                }).toList());
+        // 去重基准：含一条演示事件标题（供重复用例命中）
+        when(competitorEventMapper.selectTitlesSince(any()))
+                .thenReturn(List.of("阳光电源中标沙特7.8GWh独立储能项目"));
+        // 溯源来源（仅正常发布路径会走到 selectById，失败用例下为多余打桩 → lenient）
+        org.mockito.Mockito.lenient().when(newsMapper.selectById(anyString())).thenReturn(news(newsIds.get(0)));
+    }
+
+    private CpNews newsOf(LocalDate date) {
+        CpNews n = new CpNews();
+        n.setPublishDate(date);
+        return n;
+    }
+
+    private CpNews news(String articleId) {
+        CpNews n = new CpNews();
+        n.setArticleId(articleId);
+        n.setPublishDate(DATE);
+        n.setTitle("测试新闻标题 " + articleId);
+        n.setSourceName("演示信源");
+        return n;
+    }
+
+    private static String classify(ExtractedEvent ev) {
+        return CompetitorEventExtractionServiceImpl.classifySegment(ev);
+    }
+
+    /** ExtractedEvent 不可变 record 的流式构造器（测试辅助） */
+    private static final class ExtractedEventBuilder {
+        private String newsId = "a-1";
+        private String companyName;
+        private String eventType;
+        private String title = "测试事件标题";
+        private String summary;
+        private Double capacityMwh;
+        private Double capacityKwh;
+        private String region;
+        private String segment;
+        private String importance;
+        private Double confidence;
+
+        private ExtractedEventBuilder(String companyName, String eventType, String segment) {
+            this.companyName = companyName;
+            this.eventType = eventType;
+            this.segment = segment;
+        }
+
+        ExtractedEventBuilder capacityMwh(Double v) { this.capacityMwh = v; return this; }
+        ExtractedEventBuilder capacityKwh(Double v) { this.capacityKwh = v; return this; }
+
+        ExtractedEvent build() {
+            return new ExtractedEvent(newsId, companyName, eventType, title, summary,
+                    capacityMwh, capacityKwh, region, segment, importance, confidence);
+        }
+    }
+
+    private static ExtractedEventBuilder event(String newsId, String eventType, String segment) {
+        return new ExtractedEventBuilder("宁德时代", eventType, segment);
+    }
+}

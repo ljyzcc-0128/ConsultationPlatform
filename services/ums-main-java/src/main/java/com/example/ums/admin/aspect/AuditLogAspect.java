@@ -29,8 +29,8 @@ public class AuditLogAspect {
     private static final int DETAIL_MAX_LENGTH = 2000;
 
     private final AuditLogMapper auditLogMapper;
-    /** findAndRegisterModules 注册 JavaTimeModule，否则含 LocalDateTime 的结果序列化失败退化为 toString */
-    private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
+    /** 注入 Spring Boot 全局 ObjectMapper（已注册 JavaTimeModule，含 LocalDateTime 序列化支持） */
+    private final ObjectMapper objectMapper;
 
     @Around("@annotation(audited)")
     public Object around(ProceedingJoinPoint jp, Audited audited) throws Throwable {

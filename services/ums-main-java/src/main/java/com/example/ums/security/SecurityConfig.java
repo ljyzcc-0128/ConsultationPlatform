@@ -36,7 +36,10 @@ public class SecurityConfig {
                 .requestMatchers("/api/auth/sso/**").permitAll()
                 // Mock IAM（仅 sso-mock profile 存在，生产环境无此端点）
                 .requestMatchers("/api/mock-iam/**").permitAll()
-                .requestMatchers("/api/news/**", "/actuator/**").permitAll()
+                .requestMatchers("/api/news/**").permitAll()
+                // Actuator：探活端点公开（负载均衡/K8s），其余端点需管理员
+                .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
+                .requestMatchers("/actuator/**").hasRole("ADMIN")
                 .requestMatchers("/api/v1/search").permitAll()
                 .requestMatchers("/api/v1/contents/**").permitAll()
                 .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")

@@ -1,5 +1,6 @@
 package com.example.ums.admin.dto;
 
+import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 
 /**
@@ -10,15 +11,18 @@ import lombok.Data;
 public class XxlJobUpsertRequest {
 
     /** 任务描述（必填） */
+    @NotBlank(message = "任务描述不能为空")
     private String jobDesc;
 
     /** 调度类型：CRON / FIX_RATE，默认 CRON */
     private String scheduleType = "CRON";
 
     /** 调度配置：cron 表达式或固定速率秒数（必填） */
+    @NotBlank(message = "调度配置不能为空")
     private String scheduleConf;
 
     /** JobHandler 名称（必填） */
+    @NotBlank(message = "JobHandler 不能为空")
     private String executorHandler;
 
     /** 任务参数 */

@@ -17,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -60,6 +61,7 @@ public class InsightDimensionBriefServiceImpl implements InsightDimensionBriefSe
     private final AiLogMapper aiLogMapper;
     private final LlmAdapter llmAdapter;
     private final LlmProperties llmProperties;
+    private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -120,8 +122,12 @@ public class InsightDimensionBriefServiceImpl implements InsightDimensionBriefSe
         row.setSourceInsights(toJson(selected.stream().map(CpIndustryInsight::getInsightId).toList()));
         row.setAiModel(llmProperties.getModel());
 
-        briefMapper.deleteByKey(dimKey, today);
-        briefMapper.insert(row);
+        // 先删后插必须原子（防重跑双写）：编程式事务只包写段，
+        // 避免把耗时的 LLM 调用圈进数据库事务（长事务占用连接）
+        transactionTemplate.executeWithoutResult(status -> {
+            briefMapper.deleteByKey(dimKey, today);
+            briefMapper.insert(row);
+        });
         recordLog(dimKey, "SUCCESS", null, null);
         log.info("维度每日分析完成 {}：当日事件 {}（P1 {}/P2 {}/P3 {}）",
                 def.name(), all.size(), p1, p2, p3);

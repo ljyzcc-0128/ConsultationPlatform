@@ -34,7 +34,8 @@ class Connector(ABC):
     """统一连接器接口（对应需求 SRC-003 / ADR-07）"""
 
     @abstractmethod
-    async def fetch_list(self, config: dict, since: datetime | None = None) -> list[ItemRef]:
+    async def fetch_list(self, config: dict, since: datetime | None = None,
+                         until: datetime | None = None) -> list[ItemRef]:
         """返回待抓取的条目引用列表"""
 
     @abstractmethod

@@ -7,6 +7,7 @@ import com.example.ums.ai.mapper.AiLogMapper;
 import com.example.ums.ai.model.AiProcessingLog;
 import com.example.ums.ai.service.AiEnrichService;
 import com.example.ums.common.util.UrlHashCalculator;
+import com.example.ums.content.service.CompetitorEventTrigger;
 import com.example.ums.content.service.DimensionBriefTrigger;
 import com.example.ums.dedup.service.DuplicationService;
 import com.example.ums.processing.mapper.NewsAnalysisMapper;
@@ -49,6 +50,7 @@ public class AiEnrichServiceImpl implements AiEnrichService {
     private final AIProcessingService aiService;
     private final DuplicationService duplicationService;
     private final DimensionBriefTrigger dimensionBriefTrigger;
+    private final CompetitorEventTrigger competitorEventTrigger;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -166,6 +168,12 @@ public class AiEnrichServiceImpl implements AiEnrichService {
                     dimensionBriefTrigger.triggerAfterChange("analysis-written");
                 } catch (Exception ex) {
                     log.warn("触发综述刷新失败 articleId={}", articleId, ex);
+                }
+                // AI 摘要就绪 → 事件驱动竞对事件抽取（按 news_id 幂等，重复触发零 token）
+                try {
+                    competitorEventTrigger.triggerAfterChange("analysis-written");
+                } catch (Exception ex) {
+                    log.warn("触发竞对事件抽取失败 articleId={}", articleId, ex);
                 }
             } catch (Exception e) {
                 record(articleId, "analyze", "FAILED",

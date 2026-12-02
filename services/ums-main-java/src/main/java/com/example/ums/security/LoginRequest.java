@@ -1,3 +1,8 @@
 package com.example.ums.security;
 
-public record LoginRequest(String provider, String username, String credential) {}
+import jakarta.validation.constraints.NotBlank;
+
+public record LoginRequest(
+        String provider,
+        @NotBlank(message = "用户名不能为空") String username,
+        @NotBlank(message = "密码不能为空") String credential) {}

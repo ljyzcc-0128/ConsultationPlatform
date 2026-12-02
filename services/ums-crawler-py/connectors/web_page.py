@@ -13,7 +13,7 @@ from aiolimiter import AsyncLimiter
 from parsel import Selector
 from tenacity import retry, stop_after_attempt, wait_exponential
 
-from parsing.date_parser import parse_publish_time
+from parsing.date_parser import in_date_range, parse_publish_time
 from parsing.fallback import extract_main_text
 from parsing.url_utils import normalize_url
 from .base import Connector, ItemRef, RawItemDraft
@@ -125,7 +125,8 @@ class WebPageConnector(Connector):
                     await browser.close()
 
     # ---------- 列表页 ----------
-    async def fetch_list(self, config: dict, since: datetime | None = None) -> list[ItemRef]:
+    async def fetch_list(self, config: dict, since: datetime | None = None,
+                         until: datetime | None = None) -> list[ItemRef]:
         refs: list[ItemRef] = []
         seen: set[str] = set()
         max_items = self.cfg.get('max_items', 200)
@@ -141,12 +142,22 @@ class WebPageConnector(Connector):
                     html = await self._get(client, page_url)
                     new_refs = self._parse_list_html(html, page_url)
                     fresh = [r for r in new_refs if r.detail_url not in seen]
-                    refs.extend(fresh)
                     seen.update(r.detail_url for r in fresh)
-                    page_url = self._next_page_url(Selector(text=html), page_url) \
-                        if self.cfg.get('pagination') else None
+                    # 给了 since/until 时按列表页日期过滤（list_publish_time 为 None 的保留）
+                    if since is not None or until is not None:
+                        fresh = [r for r in fresh
+                                 if in_date_range(r.list_publish_time, since, until)]
+                    refs.extend(fresh)
                     if len(refs) >= max_items:
                         return refs[:max_items]
+                    # 提前停止翻页：列表通常倒序，本页原始解析出的 refs 存在列表日期且
+                    # 最小值 < since 时后续页只会更旧，停止本列翻页（用过滤前 refs 判断；
+                    # 无列表日期的信源不提前停止，靠详情页日期在 runner 层过滤）
+                    page_times = [r.list_publish_time for r in new_refs if r.list_publish_time]
+                    if since is not None and page_times and min(page_times) < since:
+                        break
+                    page_url = self._next_page_url(Selector(text=html), page_url) \
+                        if self.cfg.get('pagination') else None
         return refs[:max_items]
 
     def _parse_list_html(self, html: str, page_url: str) -> list[ItemRef]:

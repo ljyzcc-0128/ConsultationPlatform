@@ -4,8 +4,11 @@ import com.example.ums.security.SecurityContextHelper;
 import com.example.ums.subscription.dto.SubscriptionCreateRequest;
 import com.example.ums.subscription.dto.SubscriptionDto;
 import com.example.ums.subscription.service.SubscriptionService;
+import com.example.ums.common.validation.OnCreate;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -23,6 +26,7 @@ import java.util.Map;
 /** 当前用户订阅规则 REST 接口。 */
 @RestController
 @RequestMapping("/api/me/subscriptions")
+@Validated
 @RequiredArgsConstructor
 public class SubscriptionController {
 
@@ -42,14 +46,14 @@ public class SubscriptionController {
 
     /** 创建订阅规则。 */
     @PostMapping
-    public ResponseEntity<SubscriptionDto> create(@RequestBody SubscriptionCreateRequest req) {
+    public ResponseEntity<SubscriptionDto> create(@Validated(OnCreate.class) @RequestBody SubscriptionCreateRequest req) {
         SubscriptionDto dto = subscriptionService.create(currentUserId(), req);
         return ResponseEntity.status(HttpStatus.CREATED).body(dto);
     }
 
     /** 更新订阅规则。 */
     @PutMapping("/{id}")
-    public SubscriptionDto update(@PathVariable String id, @RequestBody SubscriptionCreateRequest req) {
+    public SubscriptionDto update(@PathVariable String id, @Valid @RequestBody SubscriptionCreateRequest req) {
         return subscriptionService.update(currentUserId(), id, req);
     }
 

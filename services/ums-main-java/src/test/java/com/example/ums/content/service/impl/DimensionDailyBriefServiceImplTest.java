@@ -77,7 +77,7 @@ class DimensionDailyBriefServiceImplTest {
         llmProperties = new LlmProperties();
         llmProperties.setBaseUrl("https://llm.example/api");
         llmProperties.setApiKey("test-key");
-        llmProperties.setModel("glm-4-flash");
+        llmProperties.setModel("qwen4-max");
         briefProperties = new AnalysisBriefProperties();
         service = new DimensionDailyBriefServiceImpl(newsMapper, newsAnalysisMapper,
                 analysisDailyMapper, aiLogMapper, llmAdapter, llmProperties,
@@ -123,8 +123,7 @@ class DimensionDailyBriefServiceImplTest {
         mockSingleDimensionNews();
         when(analysisDailyMapper.selectByDateDimension(DATE, DIM))
                 .thenReturn(successRow(DIM, digestOf("a-1")));
-        mockLlmOutput(new DimensionDailyBriefServiceImpl.DimensionBriefResult(
-                "导语", List.of("洞察一"), List.of("关注一")));
+        mockLlmOutput(brief("导语", List.of("洞察一"), List.of("关注一")));
 
         DimensionDailyBriefService.GenerationReport r = service.generateForLatest(true);
 
@@ -143,8 +142,7 @@ class DimensionDailyBriefServiceImplTest {
         // 已有行 digest 与当前输入不一致（同日新增了新闻）
         when(analysisDailyMapper.selectByDateDimension(DATE, DIM))
                 .thenReturn(successRow(DIM, digestOf("old-id")));
-        mockLlmOutput(new DimensionDailyBriefServiceImpl.DimensionBriefResult(
-                "新导语", List.of("洞察"), List.of("关注")));
+        mockLlmOutput(brief("新导语", List.of("洞察"), List.of("关注")));
 
         DimensionDailyBriefService.GenerationReport r = service.generateForLatest(false);
 
@@ -166,8 +164,7 @@ class DimensionDailyBriefServiceImplTest {
         when(llmAdapter.structured(anyString(), contains("分析维度：政策与合规"), any()))
                 .thenThrow(new IllegalStateException("LLM 调用失败"));
         when(llmAdapter.structured(anyString(), contains("分析维度：市场规模与趋势"), any()))
-                .thenReturn(new DimensionDailyBriefServiceImpl.DimensionBriefResult(
-                        "市场导语", List.of("洞察"), List.of("关注")));
+                .thenReturn(brief("市场导语", List.of("洞察"), List.of("关注")));
 
         DimensionDailyBriefService.GenerationReport r = service.generateForLatest(false);
 
@@ -205,8 +202,7 @@ class DimensionDailyBriefServiceImplTest {
         when(analysisDailyMapper.selectByDateDimension(DATE, DIM)).thenReturn(null);
         List<String> insights = List.of("一", "二", "三", "四", "五", "六", "七");
         List<String> focus = List.of("甲", "乙", "丙", "丁", "戊");
-        mockLlmOutput(new DimensionDailyBriefServiceImpl.DimensionBriefResult(
-                "导语", insights, focus));
+        mockLlmOutput(brief("导语", insights, focus));
 
         service.generateForLatest(false);
 
@@ -216,7 +212,7 @@ class DimensionDailyBriefServiceImplTest {
         assertEquals(5, parseList(row.getKeyInsights()).size());
         assertEquals(4, parseList(row.getFocusItems()).size());
         assertEquals(1, row.getNewsCount());
-        assertEquals("glm-4-flash", row.getAiModel());
+        assertEquals("qwen4-max", row.getAiModel());
         assertNotNull(row.getGeneratedAt());
     }
 
@@ -224,8 +220,7 @@ class DimensionDailyBriefServiceImplTest {
     void blankSummary_treatedAsFailure() {
         mockSingleDimensionNews();
         when(analysisDailyMapper.selectByDateDimension(DATE, DIM)).thenReturn(null);
-        mockLlmOutput(new DimensionDailyBriefServiceImpl.DimensionBriefResult(
-                "  ", List.of("洞察"), List.of("关注")));
+        mockLlmOutput(brief("  ", List.of("洞察"), List.of("关注")));
 
         DimensionDailyBriefService.GenerationReport r = service.generateForLatest(false);
 
@@ -268,7 +263,7 @@ class DimensionDailyBriefServiceImplTest {
         assertEquals(1, brief.keyInsights().size());
         assertEquals(1, brief.focusItems().size());
         assertEquals(3, brief.newsCount());
-        assertEquals("glm-4-flash", brief.aiModel());
+        assertEquals("qwen4-max", brief.aiModel());
     }
 
     @Test
@@ -289,6 +284,13 @@ class DimensionDailyBriefServiceImplTest {
 
     private void mockLlmOutput(DimensionDailyBriefServiceImpl.DimensionBriefResult result) {
         when(llmAdapter.structured(anyString(), anyString(), any())).thenReturn(result);
+    }
+
+    /** 构造完整五字段输出（V15 起 judgment/focusItems/actions 必填非空才判 SUCCESS） */
+    private DimensionDailyBriefServiceImpl.DimensionBriefResult brief(
+            String summary, List<String> insights, List<String> focus) {
+        return new DimensionDailyBriefServiceImpl.DimensionBriefResult(
+                summary, "态势判断：总体稳中向好", insights, focus, List.of("建议重点跟踪储能竞对动态"));
     }
 
     private CpNews newsOf(LocalDate date) {
@@ -329,7 +331,7 @@ class DimensionDailyBriefServiceImplTest {
         row.setFocusItems("[\"关注一\"]");
         row.setNewsCount(3);
         row.setSourceDigest(digest);
-        row.setAiModel("glm-4-flash");
+        row.setAiModel("qwen4-max");
         return row;
     }
 

@@ -44,7 +44,15 @@ api.interceptors.request.use((config) => {
 
 // 响应拦截器：统一脱壳 + 401 跳登录
 api.interceptors.response.use(
-  (res) => res.data,
+  (res) => {
+    const body = res.data;
+    // 后端统一包装 {code, message, data, timestamp} → 脱壳取 data；
+    // 未包装响应（错误体等）原样透传，保持兼容
+    if (body && typeof body === 'object' && 'code' in body && 'data' in body && 'message' in body) {
+      return body.data;
+    }
+    return body;
+  },
   (error: AxiosError) => {
     if (error.response?.status === 401) {
       // 通知 AuthProvider 清除登录态，由路由守卫跳转 /login

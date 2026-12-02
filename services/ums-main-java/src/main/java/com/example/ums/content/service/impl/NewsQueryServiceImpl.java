@@ -15,6 +15,7 @@ import com.example.ums.processing.model.CpNewsAnalysis;
 import com.example.ums.processing.model.CpNewsContent;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import lombok.RequiredArgsConstructor;
 
@@ -58,8 +59,9 @@ public class NewsQueryServiceImpl implements NewsQueryService {
             wrapper.eq(CpNews::getSourceId, sourceId.trim());
         }
         if (category != null && !category.isBlank()) {
-            // JSON 数组元素匹配：JSON_CONTAINS(category, '"BESS"')
-            wrapper.apply("JSON_CONTAINS(category, {0})", "\"" + category.trim() + "\"");
+            // JSON 数组元素匹配：JSON_CONTAINS(category, JSON_QUOTE({0}))，
+            // 由 MySQL JSON_QUOTE 负责转义，避免用户输入含引号破坏 JSON 字面量（语义注入）
+            wrapper.apply("JSON_CONTAINS(category, JSON_QUOTE({0}))", category.trim());
         }
         if (language != null && !language.isBlank()) {
             wrapper.eq(CpNews::getLanguage, language.trim());
@@ -111,6 +113,7 @@ public class NewsQueryServiceImpl implements NewsQueryService {
     }
 
     @Override
+    @Cacheable(cacheNames = "sourceLatest")
     public List<SourceLatestDto> listSourceLatest() {
         Map<String, Long> counts = newsMapper.selectSourceCounts().stream()
                 .collect(Collectors.toMap(
@@ -122,6 +125,7 @@ public class NewsQueryServiceImpl implements NewsQueryService {
     }
 
     @Override
+    @Cacheable(cacheNames = "newsDetail", key = "#articleId", unless = "#result == null")
     public NewsDetailDto getDetail(String articleId) {
         CpNews news = newsMapper.selectById(articleId);
         if (news == null) {

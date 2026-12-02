@@ -9,6 +9,7 @@ import com.example.ums.admin.model.CpSource;
 import com.example.ums.admin.service.AdminSourceService;
 import com.example.ums.scheduler.CrawlTriggerClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 import java.util.List;
@@ -30,6 +31,7 @@ public class AdminSourceServiceImpl implements AdminSourceService {
 
     @Override
     @Audited(action = "SOURCE_CREATE", objectType = "cp_source")
+    @Transactional(rollbackFor = Exception.class)
     public CpSource create(SourceCreateRequest request) {
         // 必填字段校验
         if (request.sourceId() == null || request.sourceId().isBlank()) {
@@ -71,6 +73,7 @@ public class AdminSourceServiceImpl implements AdminSourceService {
 
     @Override
     @Audited(action = "SOURCE_UPDATE", objectType = "cp_source")
+    @Transactional(rollbackFor = Exception.class)
     public CpSource update(String sourceId, SourceUpdateRequest request) {
         CpSource source = sourceMapper.selectById(sourceId);
         if (source == null) {

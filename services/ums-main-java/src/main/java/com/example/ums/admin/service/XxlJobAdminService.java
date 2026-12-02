@@ -41,7 +41,7 @@ public class XxlJobAdminService {
     private final String password;
     /** 执行器 appname（与 XxlJobConfig 一致），用于动态解析执行器分组 ID */
     private final String appname;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper;
 
     /** xxl-job-admin 登录会话 Cookie（XXL_JOB_LOGIN_IDENTITY=...），失效后自动重登 */
     private volatile String loginCookie;
@@ -59,11 +59,13 @@ public class XxlJobAdminService {
             @Value("${ums.xxl-job.admin-addresses:}") String adminAddresses,
             @Value("${ums.xxl-job.username:}") String username,
             @Value("${ums.xxl-job.password:}") String password,
-            @Value("${ums.xxl-job.appname:}") String appname) {
+            @Value("${ums.xxl-job.appname:}") String appname,
+            ObjectMapper objectMapper) {
         this.adminAddresses = adminAddresses == null ? "" : adminAddresses.trim();
         this.username = username;
         this.password = password;
         this.appname = appname == null ? "" : appname.trim();
+        this.objectMapper = objectMapper;
     }
 
     /** 任务分页列表（jobDesc 模糊、triggerStatus -1=全部/0=停止/1=运行）。 */

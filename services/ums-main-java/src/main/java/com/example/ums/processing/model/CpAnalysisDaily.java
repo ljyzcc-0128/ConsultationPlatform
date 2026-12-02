@@ -27,6 +27,10 @@ public class CpAnalysisDaily {
     private String keyInsights;
     /** 重点关注项（JSON 字符串数组，3-4 条） */
     private String focusItems;
+    /** 态势判断（方向性结论+依据，AI 生成） */
+    private String judgment;
+    /** 行动建议（JSON 字符串数组，3-4 条下一步动作与方向） */
+    private String actions;
     /** 生成时该维度当日资讯条数 */
     private Integer newsCount;
     /** 输入资讯 articleId 集合 SHA-256（缓存命中判据） */
@@ -54,6 +58,10 @@ public class CpAnalysisDaily {
     public void setKeyInsights(String keyInsights) { this.keyInsights = keyInsights; }
     public String getFocusItems() { return focusItems; }
     public void setFocusItems(String focusItems) { this.focusItems = focusItems; }
+    public String getJudgment() { return judgment; }
+    public void setJudgment(String judgment) { this.judgment = judgment; }
+    public String getActions() { return actions; }
+    public void setActions(String actions) { this.actions = actions; }
     public Integer getNewsCount() { return newsCount; }
     public void setNewsCount(Integer newsCount) { this.newsCount = newsCount; }
     public String getSourceDigest() { return sourceDigest; }

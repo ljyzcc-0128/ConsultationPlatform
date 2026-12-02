@@ -56,7 +56,7 @@ public class SsoService {
     private final SsoProperties props;
     private final IamUserStore userStore;
     private final IamOrgClient iamOrgClient;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper;
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1)

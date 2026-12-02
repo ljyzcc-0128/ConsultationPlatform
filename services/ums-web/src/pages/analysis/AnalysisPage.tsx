@@ -1,20 +1,11 @@
 import { useEffect, useReducer, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Button, DatePicker, Spin } from 'antd';
+import { Button, DatePicker } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import {
-  ArrowRightOutlined,
-  AuditOutlined,
-  LineChartOutlined,
-  RobotOutlined,
-  RocketOutlined,
-  TeamOutlined,
-} from '@ant-design/icons';
-import { EmptyState } from '../../components/EmptyState';
 import { DIMENSION_KEY_TO_LABEL } from '../../constants/analysis';
-import { getErrorMessage } from '../../api/client';
 import { fetchLatestDataDate } from '../../api/news';
-import { DIMENSION_CONTENT } from './analysisData';
+import { CompetitorPage } from './CompetitorPage';
+import { AnalysisHomePage } from './AnalysisHomePage';
 import {
   fetchDimensionBrief,
   fetchInsights,
@@ -25,46 +16,14 @@ import { DIMENSION_CATEGORIES, importanceMeta } from '../../constants/insight';
 
 /**
  * 分析中心（v2.0 解析文档第五章口径）：
- * - 首页：四维度概览卡片（数据源=事件情报统计）
+ * - 首页：全球储能产业态势总览（KPI/AI 研判/锂价/预测表现/竞对异动/增长信号/重点机会）
  * - 维度子页：每日分析（AI 按本维度当日事件分析其传递信号，非事件总结）+ 当日统计 + 事件情报卡片
- * 全部内容基于 cp_industry_insight（AI 实质性分析链路），无旧维度接口数据。
- * 日期筛选：首页与四个维度 Tab 统一共用同一筛选日期（切 Tab 不丢失），默认展示最新数据日
+ * 日期筛选：维度子页共用同一筛选日期（切 Tab 不丢失），默认展示最新数据日
  * （采集资讯发布时间通常为前一天），DatePicker 可切换任意日期，清空=全部日期，并同步到 URL ?date=。
  */
 
 /** 维度子页 key（导航在侧边栏，路由 /analysis/:tab 驱动） */
 const TAB_KEYS = ['policy', 'market', 'industry', 'project'] as const;
-
-const KPI_ICONS = {
-  policy: { icon: <AuditOutlined />, bg: '#e8f0ff', color: '#2f6bff' },
-  market: { icon: <LineChartOutlined />, bg: '#e8f3ee', color: '#16a34a' },
-  industry: { icon: <TeamOutlined />, bg: '#fff4e5', color: '#d97706' },
-  project: { icon: <RocketOutlined />, bg: '#f0eaff', color: '#7c5cd6' },
-} as const;
-
-const HERO_IMG =
-  'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=' +
-  encodeURIComponent(
-    'large scale solar photovoltaic farm with white battery energy storage containers at golden hour, wide landscape, photorealistic, clean energy future',
-  ) +
-  '&image_size=landscape_16_9';
-
-/** AI 生成标签（绿色） */
-function AiTag() {
-  return (
-    <span className="ai-tag">
-      <RobotOutlined /> AI 生成
-    </span>
-  );
-}
-
-function PageSpin() {
-  return (
-    <div style={{ display: 'flex', justifyContent: 'center', padding: 96 }}>
-      <Spin size="large" />
-    </div>
-  );
-}
 
 /**
  * 分析中心统一日期筛选：首页与四个维度 Tab 共用同一筛选日期，切换 Tab 不丢失。
@@ -164,118 +123,7 @@ function DateFilter({
 export function AnalysisPage() {
   const { tab } = useParams();
   const dimKey = TAB_KEYS.find((k) => k === tab);
-  return dimKey ? <DimensionTab dimKey={dimKey} /> : <HomeTab />;
-}
-
-/* ---------------- 首页：hero + 四大分析维度概览（事件情报统计） ---------------- */
-
-function HomeTab() {
-  const navigate = useNavigate();
-  const { date, setDate } = useDateParam();
-  const [items, setItems] = useState<InsightListItem[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (date === undefined) {
-      // 统一日期解析中（默认取最新数据日）：不请求，保持 loading 占位
-      return () => {
-        cancelled = true;
-      };
-    }
-    // 默认仅最新数据日事件情报（可切换日期，清空=全部），前端按维度聚合统计
-    fetchInsights({ page: 1, size: 100, date: date || undefined })
-      .then((d) => { if (!cancelled) setItems(d.items); })
-      .catch((e) => { if (!cancelled) setError(getErrorMessage(e)); });
-    return () => { cancelled = true; };
-  }, [date]);
-
-  if (error) return <EmptyState title="分析数据加载失败" description={error} />;
-  if (items === null) return <PageSpin />;
-  if (items.length === 0) {
-    return (
-      <EmptyState
-        title={date ? '当日暂无分析数据' : '暂无分析数据'}
-        description={
-          latestDataDateCache != null && date && date !== latestDataDateCache
-            ? `该日期暂无数据（当前最新数据日为 ${latestDataDateCache}），可在日期筛选中切回最新。每日信源抓取与 AI 实质性分析完成后，这里会展示四维度事件情报概览。`
-            : '每日信源抓取与 AI 实质性分析完成后，这里会展示四维度事件情报概览。'
-        }
-      />
-    );
-  }
-
-  const p1Total = items.filter((i) => i.importance === 'P1').length;
-
-  return (
-    <>
-      {/* hero 横幅 */}
-      <div className="analysis-hero">
-        <img src={HERO_IMG} alt="全球储能市场分析" />
-        <div className="analysis-hero-mask" />
-        <div className="analysis-hero-body">
-          <h2>四大分析维度概览</h2>
-          <p>
-            基于全球信源持续采集的市场情报，AI 按事件归并进行实质性分析，
-            在政策与合规、市场规模与趋势、行业与竞品、项目与机会四个维度展示。
-            当前{date ? '当日' : '累计'}事件情报 {items.length} 条，其中 P1 重大情报 {p1Total} 条。
-          </p>
-          <Button className="hero-enter-btn" size="large" onClick={() => navigate('/analysis/policy')}>
-            进入政策与合规 <ArrowRightOutlined />
-          </Button>
-        </div>
-      </div>
-
-      {/* 日期筛选：默认当日，清空=全部日期 */}
-      <div className="dim-date-bar" style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
-        <DateFilter date={date} onChange={setDate} />
-      </div>
-
-      {/* 2x2 维度概览卡片（本维度事件情报统计，点击进入维度子页） */}
-      <div className="dimension-overview" data-testid="dimension-overview">
-        {TAB_KEYS.map((key) => {
-          const label = DIMENSION_KEY_TO_LABEL[key];
-          const content = DIMENSION_CONTENT.find((d) => d.key === key);
-          if (!content) return null;
-          const categories = DIMENSION_CATEGORIES[key] ?? [];
-          const dimItems = items.filter((i) => categories.includes((i.category ?? '').trim()));
-          const dimP1 = dimItems.filter((i) => i.importance === 'P1').length;
-          const dimP2 = dimItems.filter((i) => i.importance === 'P2').length;
-          const conf = KPI_ICONS[key];
-
-          return (
-            <div key={key} className="dimension-card" data-testid={`dimension-card-${key}`}>
-              <div className="dimension-card-head">
-                <span className="dimension-card-icon" style={{ background: conf.bg, color: conf.color }}>
-                  {conf.icon}
-                </span>
-                <button
-                  type="button"
-                  className="dimension-card-title"
-                  onClick={() => navigate(`/analysis/${key}`)}
-                >
-                  {label}
-                </button>
-                <span className="dimension-card-count" style={{ color: conf.color }}>
-                  {dimItems.length}<small> 条事件</small>
-                </span>
-                <AiTag />
-              </div>
-              <p className="dimension-card-desc">{content.description}</p>
-              <div className="dim-brief-stats" data-testid={`dimension-stats-${key}`}>
-                <span>事件 <b>{dimItems.length}</b></span>
-                <span className="is-p1">P1 <b>{dimP1}</b></span>
-                <span>P2 <b>{dimP2}</b></span>
-              </div>
-              <Button block onClick={() => navigate(`/analysis/${key}`)}>
-                查看维度详情 <ArrowRightOutlined />
-              </Button>
-            </div>
-          );
-        })}
-      </div>
-    </>
-  );
+  return dimKey ? <DimensionTab dimKey={dimKey} /> : <AnalysisHomePage />;
 }
 
 /* ---------------- 维度子页：每日分析 Brief + 事件情报（v2.0 文档 5.2） ---------------- */
@@ -331,6 +179,8 @@ function DimensionTab({ dimKey }: { dimKey: string }) {
     let cancelled = false;
     setBrief(null);
     setBriefError(false);
+    // industry 维度由竞品页独占，不请求每日分析
+    if (dimKey === 'industry') return () => { cancelled = true; };
     if (date === undefined) {
       // 统一日期解析中：不请求，保持"分析加载中"占位
       return () => {
@@ -345,30 +195,37 @@ function DimensionTab({ dimKey }: { dimKey: string }) {
 
   return (
     <>
-      <div className="dim-head">
-        <h2>{label}</h2>
-        {/* 日期筛选：默认当日，清空=全部日期（与资讯中心口径一致） */}
-        <span style={{ marginLeft: 'auto' }}>
-          <DateFilter date={date} onChange={setDate} />
-        </span>
-      </div>
+      {/* 竞品页（行业与竞品维度专属：自带页头/筛选，独占该维度页，不渲染默认标题与日期筛选） */}
+      {dimKey === 'industry' ? (
+        <CompetitorPage />
+      ) : (
+        <>
+          <div className="dim-head">
+            <h2>{label}</h2>
+            {/* 日期筛选：默认当日，清空=全部日期（与资讯中心口径一致） */}
+            <span style={{ marginLeft: 'auto' }}>
+              <DateFilter date={date} onChange={setDate} />
+            </span>
+          </div>
 
-      {/* 每日分析（AI 按本维度当日事件分析其传递信号，非事件总结） */}
-      <div className="dim-section" data-testid={`dimension-brief-${dimKey}`}>
-        <h3 className="dim-brief-head">每日分析</h3>
-        {brief ? (
-          <BriefMarkdown text={brief.content} />
-        ) : (
-          <p className="insight-summary-text">
-            {briefError
-              ? `${date ? '本维度当日' : '本维度'}分析尚未生成（每日情报批次后自动生成），可先浏览下方事件情报。`
-              : '分析加载中…'}
-          </p>
-        )}
-      </div>
+          {/* 每日分析（AI 按本维度当日事件分析其传递信号，非事件总结） */}
+          <div className="dim-section" data-testid={`dimension-brief-${dimKey}`}>
+            <h3 className="dim-brief-head">每日分析</h3>
+            {brief ? (
+              <BriefMarkdown text={brief.content} />
+            ) : (
+              <p className="insight-summary-text">
+                {briefError
+                  ? `${date ? '本维度当日' : '本维度'}分析尚未生成（每日情报批次后自动生成），可先浏览下方事件情报。`
+                  : '分析加载中…'}
+              </p>
+            )}
+          </div>
 
-      {/* 事件情报（AI 实质性分析，按本维度归类的事件级 Insight） */}
-      <DimensionInsights dimKey={dimKey} date={date} />
+          {/* 事件情报（AI 实质性分析，按本维度归类的事件级 Insight） */}
+          <DimensionInsights dimKey={dimKey} date={date} />
+        </>
+      )}
     </>
   );
 }

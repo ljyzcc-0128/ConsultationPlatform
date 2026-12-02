@@ -8,6 +8,7 @@ import com.example.ums.push.model.PushTask;
 import com.example.ums.push.service.PushTaskService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import lombok.RequiredArgsConstructor;
 
@@ -30,6 +31,7 @@ public class PushTaskServiceImpl implements PushTaskService {
 
     @Override
     @Audited(action = "PUSH_TOGGLE", objectType = "push_task")
+    @Transactional(rollbackFor = Exception.class)
     public PushTaskDto toggleStatus(String taskId) {
         PushTask task = pushTaskMapper.selectById(taskId);
         if (task == null) {

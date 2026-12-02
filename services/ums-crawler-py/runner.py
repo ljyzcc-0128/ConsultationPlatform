@@ -9,7 +9,9 @@ import yaml
 
 from connectors.registry import build_connector
 from ingest_client import push_ingest
-from settings import DEFAULT_REQUEST_INTERVAL_SEC, INTERNAL_API_BASE_URL, SELECTORS_DIR
+from parsing.date_parser import in_date_range
+from settings import (DEFAULT_REQUEST_INTERVAL_SEC, INTERNAL_API_BASE_URL, RANGE_MAX_PAGES,
+                      SELECTORS_DIR)
 
 log = logging.getLogger(__name__)
 
@@ -66,25 +68,37 @@ def _item_dict(draft) -> dict:
 
 
 async def run_source(source_code: str, since: datetime | None = None,
-                     limit: int | None = None) -> dict:
+                     until: datetime | None = None, limit: int | None = None,
+                     max_pages: int | None = None) -> dict:
     """执行一次采集：抓取完成后整体推送 Java /internal/ingest（3 次重试，重推幂等）；
-    返回 {fetched, published, failed, errors} 汇总（对应 SRC-004 字段口径）"""
+    返回 {fetched, published, failed, errors, filtered} 汇总（对应 SRC-004 字段口径）"""
     task_id = uuid.uuid4().hex
     started = datetime.now(timezone.utc)
     cfg = await fetch_source_config(source_code)
     cfg.setdefault('request_interval_sec', DEFAULT_REQUEST_INTERVAL_SEC)
+    # 区间抓取需要更深翻页：显式 max_pages 优先；否则 since/until 非空时取
+    # max(现有 max_pages, RANGE_MAX_PAGES)，避免反而变浅
+    if max_pages is not None:
+        cfg['max_pages'] = max_pages
+    elif since is not None or until is not None:
+        cfg['max_pages'] = max(cfg.get('max_pages', 1), RANGE_MAX_PAGES)
     connector = build_connector(cfg)
 
     errors: list[dict] = []
     items: list[dict] = []
     refs: list = []
+    filtered = 0
     try:
-        refs = await connector.fetch_list(cfg, since)
+        refs = await connector.fetch_list(cfg, since, until)
         if limit:
             refs = refs[:limit]
         for ref in refs:
             try:
                 draft = await connector.fetch_detail(ref)
+                # 详情页发布时间落在区间外则过滤（None 视为满足），不入 items
+                if not in_date_range(draft.publish_time, since, until):
+                    filtered += 1
+                    continue
                 draft.task_id = task_id
                 items.append(_item_dict(draft))
             except Exception as exc:
@@ -128,6 +142,7 @@ async def run_source(source_code: str, since: datetime | None = None,
         'fetched': len(refs),
         'published': published,
         'failed': len(errors),
+        'filtered': filtered,
         'errors': errors[:20],
         'mode': 'http' if INTERNAL_API_BASE_URL else 'stdout',
     }

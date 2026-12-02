@@ -4,6 +4,7 @@ import com.example.ums.admin.dto.SourceCreateRequest;
 import com.example.ums.admin.dto.SourceUpdateRequest;
 import com.example.ums.admin.model.CpSource;
 import com.example.ums.admin.service.AdminSourceService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,7 +38,7 @@ public class AdminSourceController {
 
     /** 新增信源。 */
     @PostMapping
-    public ResponseEntity<CpSource> create(@RequestBody SourceCreateRequest request) {
+    public ResponseEntity<CpSource> create(@Valid @RequestBody SourceCreateRequest request) {
         try {
             CpSource created = adminSourceService.create(request);
             return ResponseEntity.status(HttpStatus.CREATED).body(created);

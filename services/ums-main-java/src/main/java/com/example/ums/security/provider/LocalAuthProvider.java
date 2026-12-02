@@ -20,7 +20,7 @@ import java.util.List;
 public class LocalAuthProvider implements AuthenticationProvider {
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper;
 
     @Override
     public String providerId() { return "LOCAL"; }

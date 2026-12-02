@@ -13,6 +13,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 import java.time.temporal.ChronoUnit;
@@ -40,6 +41,7 @@ public class DuplicationServiceImpl implements DuplicationService {
     private final NewsContentMapper newsContentMapper;
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void aggregate(String articleId) {
         CpNews news = newsMapper.selectById(articleId);
         if (news == null) {

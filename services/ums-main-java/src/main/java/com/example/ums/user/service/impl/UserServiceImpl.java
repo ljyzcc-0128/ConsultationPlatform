@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import lombok.RequiredArgsConstructor;
 
@@ -40,6 +41,7 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Audited(action = "USER_CREATE", objectType = "cp_user")
+    @Transactional(rollbackFor = Exception.class)
     public UserDto create(UserCreateRequest request) {
         String provider = request.provider() != null ? request.provider() : DEFAULT_PROVIDER;
         Long count = userMapper.selectCount(new LambdaQueryWrapper<CpUser>()
@@ -70,6 +72,7 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Audited(action = "USER_UPDATE", objectType = "cp_user")
+    @Transactional(rollbackFor = Exception.class)
     public UserDto update(String id, UserUpdateRequest request) {
         CpUser user = userMapper.selectById(id);
         if (user == null) {
@@ -101,12 +104,14 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Audited(action = "USER_DELETE", objectType = "cp_user")
+    @Transactional(rollbackFor = Exception.class)
     public void delete(String id) {
         userMapper.deleteById(id);
     }
 
     @Override
     @Audited(action = "USER_SET_PASSWORD", objectType = "cp_user")
+    @Transactional(rollbackFor = Exception.class)
     public void setPassword(String id, String password) {
         if (password == null || password.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "密码不能为空");

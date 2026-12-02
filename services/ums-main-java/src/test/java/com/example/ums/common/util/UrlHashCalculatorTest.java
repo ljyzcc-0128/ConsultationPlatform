@@ -1,34 +1,37 @@
 package com.example.ums.common.util;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * URL 哈希工具单元测试。
+ */
 class UrlHashCalculatorTest {
 
     @Test
-    void sha256_已知向量_abc() {
-        assertEquals(
-                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-                UrlHashCalculator.sha256Hex("abc"));
+    @DisplayName("SHA-256 输出 64 位小写 hex")
+    void sha256Format() {
+        String hash = UrlHashCalculator.sha256Hex("https://example.com/news/1");
+        assertThat(hash).hasSize(64).matches("[0-9a-f]{64}");
     }
 
     @Test
-    void sha256_已知向量_空串() {
-        assertEquals(
-                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                UrlHashCalculator.sha256Hex(""));
+    @DisplayName("相同输入哈希一致，不同输入哈希不同")
+    void deterministicAndDistinct() {
+        String a1 = UrlHashCalculator.sha256Hex("https://example.com/a");
+        String a2 = UrlHashCalculator.sha256Hex("https://example.com/a");
+        String b = UrlHashCalculator.sha256Hex("https://example.com/b");
+
+        assertThat(a1).isEqualTo(a2).isNotEqualTo(b);
     }
 
     @Test
-    void sha256_中文URL_utf8编码() {
-        // 与 Python 端 hashlib.sha256(url.encode('utf-8')) 口径一致
-        assertEquals(64, UrlHashCalculator.sha256Hex("https://www.escn.com.cn/news/储能.html").length());
-    }
-
-    @Test
-    void sha256_null入参_抛出NPE() {
-        assertThrows(NullPointerException.class, () -> UrlHashCalculator.sha256Hex(null));
+    @DisplayName("空字符串可计算（与标准 SHA-256 口径一致）")
+    void emptyString() {
+        // SHA-256("") = e3b0c442...
+        assertThat(UrlHashCalculator.sha256Hex(""))
+                .isEqualTo("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
     }
 }

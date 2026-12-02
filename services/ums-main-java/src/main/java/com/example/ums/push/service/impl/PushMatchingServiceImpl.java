@@ -9,6 +9,7 @@ import com.example.ums.subscription.model.CpSubscription;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 import java.util.List;
@@ -24,6 +25,7 @@ public class PushMatchingServiceImpl implements PushMatchingService {
     private final PushMessageMapper pushMessageMapper;
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void onArticleProcessed(String articleId) {
         try {
             // TODO: 接入真实订阅匹配逻辑（按订阅类型/值匹配文章标签、企业、关键词等）

@@ -9,7 +9,7 @@ import java.util.List;
  * @param mode       回答模式：NEWS=基于平台采集资讯；PLATFORM=基于平台使用知识
  * @param references 引用来源列表（PLATFORM 模式为空）
  * @param provider   AI 供应商标识（如 glm）
- * @param model      模型名（如 glm-4-flash）
+ * @param model      模型名（如 qwen4-max）
  */
 public record QaAnswerDto(String answer, String mode, List<QaReferenceDto> references,
                           String provider, String model) {

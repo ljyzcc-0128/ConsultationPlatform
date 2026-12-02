@@ -2,7 +2,7 @@
 
 .app-shell {
   min-height: 100vh;
-  background: #f5f7fa;
+  background: #f3f7f4;
 }
 
 /* ---- 侧边栏 ---- */
@@ -12,7 +12,7 @@
   left: 0;
   bottom: 0;
   width: 220px;
-  background: #1b2a4a;
+  background: #0e3a2d;
   color: #fff;
   display: flex;
   flex-direction: column;
@@ -54,36 +54,106 @@
   letter-spacing: 1.5px;
 }
 
+/* ---- 侧边栏导航：一级可折叠分组 + 内联缩进子项（对齐设计稿深绿菜单） ---- */
 .shell-nav {
   flex: 1;
-  padding: 18px 12px;
+  padding: 14px 12px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
+  overflow-y: auto;
 }
 
-.shell-nav a {
+.shell-nav-item {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 11px 14px;
-  border-radius: 8px;
-  color: rgba(255, 255, 255, 0.72);
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.78);
   font-size: 14px;
+  font-family: inherit;
+  text-align: left;
   text-decoration: none;
+  cursor: pointer;
+  width: 100%;
   transition: background 0.15s, color 0.15s;
 }
 
-.shell-nav a:hover {
+.shell-nav-item:hover {
   color: #fff;
   background: rgba(255, 255, 255, 0.08);
 }
 
-.shell-nav a.active {
-  background: #2f6bff;
+/* 无子菜单一级项激活：绿色胶囊 */
+.shell-nav-item.active {
+  background: #1d7a46;
   color: #fff;
   font-weight: 600;
-  box-shadow: 0 4px 12px rgba(47, 107, 255, 0.35);
+}
+
+.shell-nav-icon {
+  width: 18px;
+  font-size: 16px;
+  display: inline-flex;
+  justify-content: center;
+  flex: none;
+}
+
+/* 分组标题行：展开时浅色带（设计稿"分析中心"底色） */
+.shell-nav-parent.is-open {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-weight: 600;
+}
+
+.shell-nav-parent.is-active-group {
+  color: #fff;
+  font-weight: 600;
+}
+
+.shell-nav-chev {
+  margin-left: auto;
+  font-size: 11px;
+  opacity: 0.75;
+  transition: transform 0.2s;
+}
+
+.shell-nav-parent.is-open .shell-nav-chev {
+  transform: rotate(180deg);
+}
+
+/* 缩进子项：当前页绿色胶囊高亮 */
+.shell-nav-children {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 2px 0 8px 14px;
+}
+
+.shell-nav-child {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.66);
+  text-decoration: none;
+  transition: background 0.15s, color 0.15s;
+}
+
+.shell-nav-child:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.shell-nav-child.active {
+  background: #1d7a46;
+  color: #fff;
+  font-weight: 500;
 }
 
 .shell-sidebar-foot {
@@ -91,57 +161,6 @@
   font-size: 11px;
   color: rgba(255, 255, 255, 0.35);
   border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-/* 分析中心子侧边栏（独立第二列，紧贴主侧边栏右侧） */
-.shell-subsidebar {
-  position: fixed;
-  top: 0;
-  left: 220px;
-  bottom: 0;
-  width: 188px;
-  background: #16213a;
-  border-right: 1px solid rgba(255, 255, 255, 0.06);
-  z-index: 99;
-  padding: 22px 12px 16px;
-  display: flex;
-  flex-direction: column;
-}
-
-.shell-subsidebar-title {
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.42);
-  letter-spacing: 1px;
-  padding: 0 12px 12px;
-}
-
-.shell-subnav {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.shell-subnav a {
-  display: block;
-  padding: 9px 12px;
-  border-radius: 8px;
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.62);
-  text-decoration: none;
-  transition: background 0.15s, color 0.15s;
-}
-
-.shell-subnav a:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.06);
-}
-
-/* 激活子项：浅蓝半透明底（与一级实心蓝底区分） */
-.shell-subnav a.active {
-  background: rgba(47, 107, 255, 0.28);
-  color: #fff;
-  font-weight: 500;
-  box-shadow: none;
 }
 
 /* ---- 主区域 ---- */
@@ -152,18 +171,13 @@
   flex-direction: column;
 }
 
-/* 分析中心路由：主内容为子侧边栏让位（220 + 188） */
-.shell-main.has-subsidebar {
-  margin-left: 408px;
-}
-
 .shell-topbar {
   position: sticky;
   top: 0;
   z-index: 90;
   height: 60px;
   background: #fff;
-  border-bottom: 1px solid #e5e9f0;
+  border-bottom: 1px solid #e3ece6;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1056,5 +1070,1416 @@ a.nb-link:hover {
   }
   .news-detail-pane {
     max-height: none;
+  }
+}
+
+/* ================= 竞品页（分析中心·行业与竞品维度）—— 对齐设计稿绿色主题 ================= */
+
+.cp-page {
+  --cp-green: #16a34a;
+  --cp-green-deep: #14532d;
+  --cp-green-bg: #e8f4ec;
+  --cp-line: #e3ece6;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* 页头：面包屑 + 大标题/副标题 + 行内筛选（对齐设计稿） */
+.cp-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.cp-crumb {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: #8aa392;
+}
+
+.cp-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cp-title-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #1d7a46, #16a34a);
+  color: #fff;
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cp-title-row h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: #14532d;
+  white-space: nowrap;
+}
+
+.cp-title-row .cp-sub {
+  margin: 0 0 3px 4px;
+  font-size: 13px;
+  color: #6b8f7a;
+  white-space: nowrap;
+}
+
+.cp-head-filters {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-bottom: 2px;
+}
+
+.cp-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cp-filter > label {
+  font-size: 13px;
+  color: #4a5772;
+}
+
+.cp-filter .ant-select {
+  min-width: 104px;
+}
+
+.cp-demo-tag {
+  font-size: 12px;
+  color: #b45309;
+  background: #fef3c7;
+  border-radius: 10px;
+  padding: 2px 10px;
+}
+
+/* 白色区块容器 */
+.cp-section {
+  background: #fff;
+  border: 1px solid var(--cp-line);
+  border-radius: 14px;
+  padding: 18px 22px 20px;
+}
+
+/* 浅绿面板变体（核心竞对情报：绿底白卡，对齐设计稿） */
+.cp-section-green {
+  background: linear-gradient(180deg, #edf5ef, #e6f1e9);
+  border-color: #dcebe0;
+}
+
+/* 白底圆形图标变体（用于浅绿面板头部） */
+.cp-section-icon.white {
+  background: #fff;
+  color: var(--cp-green);
+  box-shadow: 0 1px 2px rgba(20, 83, 45, 0.12);
+}
+
+/* 区块头：绿色图标 + 标题 + 灰色副标题 + 右侧操作 */
+.cp-section-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.cp-section-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--cp-green-bg);
+  color: var(--cp-green);
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cp-section-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #17233d;
+}
+
+.cp-section-head .cp-sub {
+  margin: 0;
+  font-size: 12.5px;
+  color: #94a3b8;
+}
+
+.cp-flex {
+  flex: 1;
+}
+
+.cp-link {
+  border: none;
+  background: none;
+  font-size: 12.5px;
+  color: var(--cp-green);
+  cursor: pointer;
+}
+
+.cp-link:hover {
+  opacity: 0.8;
+}
+
+/* ---- 核心竞对情报卡 ---- */
+.cp-cards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+
+.cp-card {
+  border: 1px solid var(--cp-line);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: linear-gradient(180deg, #fbfefc, #fff);
+}
+
+.cp-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cp-logo {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cp-logo.sm {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.cp-card-name {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #17233d;
+}
+
+.cp-key-tag {
+  margin-left: auto;
+  font-size: 11px;
+  color: #d97706;
+  background: #fff4e5;
+  border-radius: 10px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.cp-card-stats {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.cp-stat {
+  display: flex;
+  flex-direction: column;
+}
+
+.cp-stat b {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--cp-green-deep);
+  line-height: 1.1;
+}
+
+.cp-stat small {
+  font-size: 11px;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.cp-type-tag {
+  font-size: 11px;
+  color: var(--cp-green);
+  background: var(--cp-green-bg);
+  border-radius: 10px;
+  padding: 2px 8px;
+  white-space: nowrap;
+  margin-bottom: 3px;
+}
+
+.cp-card-img {
+  width: 64px;
+  height: 46px;
+  border-radius: 8px;
+  object-fit: cover;
+  margin-left: auto;
+  border: 1px solid var(--cp-line);
+}
+
+/* 竞对卡底部 AI 事件类型标签行（多标签展示） */
+.cp-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--cp-line);
+}
+
+.cp-seg-tag {
+  font-size: 11px;
+  color: #475569;
+  background: #eef2f7;
+  border-radius: 10px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.cp-card-bullets {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cp-card-bullets li {
+  position: relative;
+  padding-left: 12px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #4a5772;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cp-card-bullets li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cp-green);
+}
+
+/* ---- 竞争格局概览：绿色胶囊 Tab ---- */
+.cp-pill-tabs {
+  display: flex;
+  gap: 6px;
+  background: #f1f6f3;
+  border-radius: 16px;
+  padding: 3px;
+}
+
+.cp-pill-tabs button {
+  border: none;
+  background: transparent;
+  border-radius: 13px;
+  padding: 4px 14px;
+  font-size: 12.5px;
+  color: #4a5772;
+  cursor: pointer;
+}
+
+.cp-pill-tabs button.is-active {
+  background: var(--cp-green);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* 竞争格局图表：环形图+图例 | 出货柱线图（整行铺满，左右并排） */
+.cp-market-grid {
+  display: grid;
+  grid-template-columns: 4.2fr 5.8fr;
+  gap: 16px;
+  align-items: stretch;
+}
+
+.cp-panel {
+  border: 1px solid var(--cp-line);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.cp-panel-title {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.cp-share-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cp-share-wrap .cp-donut {
+  flex: 1.1;
+  min-width: 0;
+}
+
+.cp-share-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cp-share-list li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: #4a5772;
+}
+
+.cp-share-list b {
+  margin-left: auto;
+  color: #17233d;
+  font-size: 12.5px;
+}
+
+.cp-share-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.cp-empty-note {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: #94a3b8;
+}
+
+/* ---- 主体上下分栏：上=竞争格局概览（图），下=产品与技术对标（文） ---- */
+.cp-main-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+/* 数据口径标注 */
+.cp-meta-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0 12px;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.cp-meta-sep {
+  width: 1px;
+  height: 12px;
+  background: var(--cp-line);
+}
+
+/* 产品对标表 */
+.cp-cell-brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: #334155;
+  white-space: nowrap;
+}
+
+.cp-prod-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #334155;
+  white-space: nowrap;
+}
+
+.cp-prod-img {
+  width: 40px;
+  height: 30px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid var(--cp-line);
+}
+
+.cp-tech-tag {
+  display: inline-block;
+  font-size: 11px;
+  color: var(--cp-green);
+  background: var(--cp-green-bg);
+  border-radius: 8px;
+  padding: 1px 7px;
+  margin-right: 4px;
+  white-space: nowrap;
+}
+
+.cp-table-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+/* 产品对标·容量段分组（头部品牌技术路线对标） */
+.cp-cap-group {
+  margin-bottom: 14px;
+}
+
+.cp-cap-group:last-child {
+  margin-bottom: 0;
+}
+
+.cp-cap-group-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.cp-cap-badge {
+  display: inline-block;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--cp-green);
+  background: var(--cp-green-bg);
+  border-radius: 8px;
+  padding: 2px 12px;
+}
+
+.cp-cap-sub {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.cp-loading {
+  display: flex;
+  justify-content: center;
+  padding: 48px;
+}
+
+/* ==================== 分析中心·首页（态势总览，对齐设计稿） ==================== */
+
+/* 数据更新时间小字 */
+.cp-updated-at {
+  font-size: 12px;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+/* 页头一行：图标 + 标题 + 副标题 + 更新时间 */
+.cp-home-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cp-home-head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: #17233d;
+  white-space: nowrap;
+}
+
+.cp-home-head .cp-sub {
+  margin: 0;
+  font-size: 13px;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+/* ---- KPI 行：5 张横卡（图标在左，标签/数值/涨幅在右） ---- */
+.cp-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 14px;
+}
+
+.cp-kpi {
+  background: #fff;
+  border: 1px solid var(--cp-line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cp-kpi-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--cp-green-bg);
+  color: var(--cp-green);
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cp-kpi-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.cp-kpi-label {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cp-kpi-value {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 800;
+  color: var(--cp-green-deep);
+  line-height: 1.15;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.cp-kpi-value small {
+  font-size: 12px;
+  font-weight: 500;
+  color: #6b8f7a;
+}
+
+.cp-kpi-window {
+  font-size: 11px;
+  font-weight: 500;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+/* 环比涨跌：正绿负红，持平灰 */
+.cp-kpi-trend {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cp-kpi-trend.is-up {
+  color: #16a34a;
+}
+
+.cp-kpi-trend.is-down {
+  color: #dc2626;
+}
+
+.cp-kpi-trend.is-flat {
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+/* ---- 产业态势研判（AI）整行横条 ---- */
+.cp-outlook-bar {
+  background: #fff;
+  border: 1px solid var(--cp-line);
+  border-radius: 14px;
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.cp-outlook-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.cp-outlook-head h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #17233d;
+  white-space: nowrap;
+}
+
+.cp-outlook-head .cp-sub {
+  margin: 0;
+  font-size: 11.5px;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.cp-outlook-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #334155;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 绿色描边按钮（查看完整研判） */
+.cp-btn-outline {
+  border: 1px solid var(--cp-green);
+  color: var(--cp-green);
+  background: #fff;
+  border-radius: 10px;
+  padding: 7px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+
+.cp-btn-outline:hover {
+  background: var(--cp-green-bg);
+}
+
+/* ---- 首页两栏布局 ---- */
+.cp-home-row4 {
+  display: grid;
+  grid-template-columns: 8fr 4fr;
+  gap: 14px;
+  align-items: stretch;
+}
+
+.cp-home-grid {
+  display: grid;
+  grid-template-columns: 7fr 5fr;
+  gap: 14px;
+  align-items: stretch;
+}
+
+.cp-home-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cp-home-col .cp-section {
+  flex: 1;
+}
+
+/* 区块头右侧小提示（预测区间说明） */
+.cp-range-note {
+  font-size: 11.5px;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+/* ---- 供应链动态：左侧筛选/均价竖排 + 右侧大图 ---- */
+.cp-lithium-grid {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 16px;
+  align-items: stretch;
+}
+
+.cp-price-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cp-range-btns {
+  display: flex;
+  gap: 14px;
+}
+
+/* 图表列：时间筛选横排（对齐样例，位于图表上方）+ 图表 */
+.cp-chart-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cp-range-btns button {
+  flex: none;
+  border: 1px solid var(--cp-line);
+  background: #f6f8f7;
+  padding: 6px 18px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  font-family: inherit;
+  color: #64748b;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+
+.cp-range-btns button {
+  flex: 1;
+  border: none;
+  background: #f6f8f7;
+  padding: 6px 0;
+  font-size: 11.5px;
+  font-family: inherit;
+  color: #64748b;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+
+.cp-range-btns button.is-active {
+  background: var(--cp-green);
+  color: #fff;
+  font-weight: 600;
+}
+
+.cp-price-side-label {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.cp-price-now {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--cp-green-deep);
+  white-space: nowrap;
+}
+
+.cp-price-now small {
+  font-size: 12px;
+  font-weight: 500;
+  color: #6b8f7a;
+}
+
+.cp-price-chg {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: 6px 10px;
+  background: #f6f8f7;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+/* 数据来源小字（品类下拉下方） */
+.cp-price-source {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: #8a97ad;
+  white-space: nowrap;
+}
+
+/* 周/月环比胶囊（对齐设计稿描边小胶囊） */
+.cp-price-chg .cp-kpi-trend {
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-weight: 600;
+}
+
+/* ---- 政策与合规·关键变化（类型胶囊 + 标题 + 日期） ---- */
+.cp-policy-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cp-policy-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px dashed var(--cp-line);
+}
+
+.cp-policy-row:last-child {
+  border-bottom: none;
+}
+
+.cp-policy-tag {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 700;
+  border-radius: 8px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.cp-policy-tag.is-key {
+  color: #ea580c;
+  background: #fef3e7;
+}
+
+.cp-policy-tag.is-req {
+  color: var(--cp-green);
+  background: var(--cp-green-bg);
+}
+
+.cp-policy-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+}
+
+.cp-policy-body .cp-view-title {
+  min-width: 0;
+}
+
+/* 摘要小字：第二行，跨整行 */
+.cp-policy-desc {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: #7a86a0;
+  line-height: 1.5;
+}
+
+.cp-policy-date {
+  font-size: 11px;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.cp-view-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #17233d;
+  line-height: 1.55;
+}
+
+/* ---- 行业与竞品·核心竞对异动（logo + 名称 + 类型胶囊 + 摘要） ---- */
+.cp-move-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cp-move-row {
+  display: grid;
+  grid-template-columns: auto auto auto 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 0;
+  border-bottom: 1px dashed var(--cp-line);
+}
+
+.cp-move-row:last-child {
+  border-bottom: none;
+}
+
+.cp-move-logo {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cp-move-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #17233d;
+  white-space: nowrap;
+}
+
+.cp-move-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #64748b;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---- 机构预测表现（观点/正错/准确率进度条） ---- */
+.cp-acc-table {
+  display: flex;
+  flex-direction: column;
+}
+
+.cp-acc-head,
+.cp-acc-row {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 0.8fr 1.6fr;
+  align-items: center;
+  gap: 10px;
+}
+
+.cp-acc-head {
+  font-size: 11.5px;
+  color: #94a3b8;
+  padding-bottom: 8px;
+}
+
+.cp-acc-row {
+  padding: 10px 0;
+  border-top: 1px dashed var(--cp-line);
+  font-size: 13px;
+  color: #334155;
+}
+
+/* 卡内子块：机构预测表现（供应链动态卡内） */
+.cp-acc-block {
+  margin-top: 12px;
+  border-top: 1px dashed var(--cp-line);
+  padding-top: 10px;
+}
+
+.cp-acc-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 2px;
+}
+
+.cp-acc-title-row h4 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #1c2733;
+}
+
+.cp-acc-title-row .cp-sub {
+  margin: 0;
+}
+
+/* 机构排名奖章（对齐设计稿） */
+.cp-acc-medal {
+  margin-right: 5px;
+  font-size: 12px;
+}
+
+.cp-stance {
+  font-size: 11.5px;
+  font-weight: 700;
+  border-radius: 8px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.cp-stance.is-bull {
+  color: #16a34a;
+  background: var(--cp-green-bg);
+}
+
+.cp-stance.is-bear {
+  color: #dc2626;
+  background: #fee2e2;
+}
+
+.cp-acc-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cp-acc-bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: #e8efe9;
+  overflow: hidden;
+}
+
+.cp-acc-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--cp-green);
+}
+
+.cp-acc-cell b {
+  font-size: 12.5px;
+  color: #17233d;
+  white-space: nowrap;
+}
+
+.cp-cell-strong {
+  font-weight: 600;
+  color: #17233d;
+}
+
+/* ---- AI 观点与影响（浅绿卡 bullet） ---- */
+.cp-ai-bullets {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cp-ai-bullets li {
+  position: relative;
+  padding-left: 14px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: #2f5d41;
+}
+
+.cp-ai-bullets li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 8px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cp-green);
+}
+
+.cp-panel-green {
+  background: linear-gradient(180deg, #f0f7f2, #e9f2ec);
+  border-color: #dcebe0;
+}
+
+/* ---- 增长信号迷你趋势卡（类别 + 大字名称 + 涨幅） ---- */
+.cp-spark-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+.cp-spark-card {
+  border: 1px solid var(--cp-line);
+  border-radius: 12px;
+  padding: 12px 16px 8px;
+  background: linear-gradient(180deg, #fbfefc, #fff);
+}
+
+.cp-spark-cat {
+  margin: 0;
+  font-size: 11px;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.cp-spark-title {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #17233d;
+  white-space: nowrap;
+}
+
+.cp-spark-value {
+  margin: 2px 0 2px;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--cp-green);
+  white-space: nowrap;
+}
+
+/* ---- 项目表：国旗 / 阶段与关注度胶囊 ---- */
+.cp-flag {
+  font-size: 12px;
+  color: #334155;
+  white-space: nowrap;
+}
+
+.cp-pill {
+  font-size: 11.5px;
+  font-weight: 700;
+  border-radius: 10px;
+  padding: 2px 10px;
+  white-space: nowrap;
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.cp-pill.is-high {
+  color: #ea580c;
+  background: #fef3e7;
+}
+
+.cp-pill.is-mid {
+  color: #ca8a04;
+  background: #fef9c3;
+}
+
+/* ---- 首页紧凑模式：压缩卡片与间距，一屏呈现全部内容 ---- */
+.cp-home {
+  gap: 10px;
+}
+
+.cp-home .cp-section {
+  padding: 12px 14px;
+}
+
+.cp-home .cp-section-head {
+  margin-bottom: 10px;
+  gap: 8px;
+}
+
+.cp-home .cp-section-icon {
+  width: 24px;
+  height: 24px;
+  font-size: 13px;
+  border-radius: 7px;
+}
+
+.cp-home .cp-section-head h3 {
+  font-size: 13.5px;
+}
+
+.cp-home .cp-section-head .cp-sub,
+.cp-home .cp-home-head .cp-sub {
+  font-size: 11px;
+}
+
+.cp-home .cp-range-note,
+.cp-home .cp-updated-at {
+  font-size: 11px;
+}
+
+.cp-home .cp-home-head h2 {
+  font-size: 17px;
+}
+
+.cp-home .cp-home-head {
+  gap: 10px;
+}
+
+/* KPI 横卡压缩 */
+.cp-home .cp-kpi {
+  padding: 9px 12px;
+  gap: 9px;
+}
+
+.cp-home .cp-kpi-icon {
+  width: 32px;
+  height: 32px;
+  font-size: 14px;
+  border-radius: 8px;
+}
+
+.cp-home .cp-kpi-label {
+  font-size: 11px;
+  margin-bottom: 2px;
+}
+
+.cp-home .cp-kpi-value {
+  font-size: 17px;
+  gap: 6px;
+}
+
+.cp-home .cp-kpi-value small {
+  font-size: 10.5px;
+}
+
+.cp-home .cp-kpi-trend {
+  font-size: 10.5px;
+}
+
+/* 产业态势研判横条压缩 */
+.cp-home .cp-outlook-bar {
+  padding: 10px 14px;
+  gap: 14px;
+}
+
+.cp-home .cp-outlook-text {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.cp-home .cp-btn-outline {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+/* 锂价区压缩 */
+.cp-home .cp-lithium-grid {
+  grid-template-columns: 176px 1fr;
+  gap: 12px;
+}
+
+.cp-home .cp-range-btns button {
+  padding: 4px 0;
+  font-size: 10.5px;
+}
+
+.cp-home .cp-price-now {
+  font-size: 19px;
+}
+
+.cp-home .cp-price-chg {
+  padding: 4px 8px;
+  font-size: 11.5px;
+}
+
+/* 右列两卡与列表压缩 */
+.cp-home .cp-policy-row,
+.cp-home .cp-move-row {
+  padding: 6px 0;
+}
+
+.cp-home .cp-view-title {
+  font-size: 12px;
+}
+
+.cp-home .cp-policy-tag,
+.cp-home .cp-stance,
+.cp-home .cp-pill {
+  font-size: 10.5px;
+  padding: 1px 7px;
+}
+
+.cp-home .cp-move-logo {
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+  border-radius: 6px;
+}
+
+.cp-home .cp-move-name {
+  font-size: 12px;
+}
+
+.cp-home .cp-move-desc {
+  font-size: 11px;
+  -webkit-line-clamp: 1;
+}
+
+/* 预测表现表压缩 */
+.cp-home .cp-acc-head,
+.cp-home .cp-acc-row {
+  gap: 8px;
+  padding: 5px 0;
+}
+
+.cp-home .cp-acc-head {
+  padding-bottom: 6px;
+}
+
+.cp-home .cp-acc-row {
+  font-size: 12px;
+}
+
+.cp-home .cp-acc-bar {
+  height: 6px;
+}
+
+.cp-home .cp-acc-cell b {
+  font-size: 11.5px;
+}
+
+/* AI 观点与影响压缩 */
+.cp-home .cp-ai-bullets {
+  gap: 6px;
+}
+
+.cp-home .cp-ai-bullets li {
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+/* 增长信号卡压缩 */
+.cp-home .cp-spark-card {
+  padding: 8px 12px 4px;
+}
+
+.cp-home .cp-spark-title {
+  font-size: 14px;
+}
+
+.cp-home .cp-spark-value {
+  font-size: 16px;
+  margin: 0 0 2px;
+}
+
+/* 表格单元格压缩 */
+.cp-home .ant-table-tbody > tr > td,
+.cp-home .ant-table-thead > tr > th {
+  padding: 5px 8px;
+  font-size: 12px;
+}
+
+@media (max-width: 1100px) {
+  .cp-cards {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .cp-market-grid {
+    grid-template-columns: 1fr;
+  }
+  .cp-main-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 首页专属响应式断点（窄窗口才堆叠，≥960px 保持多列一屏布局） */
+@media (max-width: 960px) {
+  .cp-kpis {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .cp-home-head {
+    flex-wrap: wrap;
+  }
+  .cp-outlook-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .cp-home-row4,
+  .cp-home-grid {
+    grid-template-columns: 1fr;
+  }
+  .cp-lithium-grid {
+    grid-template-columns: 1fr;
+  }
+  .cp-spark-cards {
+    grid-template-columns: 1fr;
   }
 }

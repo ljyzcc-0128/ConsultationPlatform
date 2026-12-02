@@ -1,0 +1,108 @@
+import { api } from './client';
+
+/**
+ * 竞品页（分析中心·行业与竞品维度）API。
+ * 数据源 cp_competitor / cp_competitor_event / cp_shipment_stat / cp_product_spec，
+ * 服务端一次聚合返回（GET /api/v1/analysis/competitor/overview）。
+ */
+
+/** 核心竞对情报卡 */
+export interface CompetitorCard {
+  id: number;
+  name: string;
+  logoUrl: string | null;
+  /** 覆盖细分市场（大储/工商储/户储） */
+  segments: string[];
+  /** 本期跟踪动态条数 */
+  trackCount: number;
+  /** 重点动态数（P1） */
+  keyEventCount: number;
+  /** 最新动态标题 */
+  latestEventTitle: string | null;
+  /** 最新动态日期 */
+  latestEventDate: string | null;
+}
+
+/** 市场份额条目（饼图） */
+export interface ShareItem {
+  companyName: string;
+  marketSharePct: number;
+  isDemo: boolean;
+}
+
+/** 出货量条目（柱图 + 同比折线） */
+export interface ShipmentItem {
+  companyName: string;
+  shipmentGwh: number;
+  yoyPct: number | null;
+  isDemo: boolean;
+}
+
+/** 产品对标条目（表格行） */
+export interface ProductItem {
+  companyName: string;
+  productName: string;
+  /** 产品类型（产品形态：集装箱系统/一体柜等），与细分市场正交 */
+  productType: string | null;
+  segment: string;
+  capacityValue: number | null;
+  capacityUnit: string | null;
+  efficiencyPct: number | null;
+  techRoute: string | null;
+  safetyPlan: string | null;
+  sellingPoint: string | null;
+  /** 解决痛点（对标分析·深化对标内容） */
+  painPoint: string | null;
+  isDemo: boolean;
+}
+
+/** 竞对动态条目（仅供竞对卡最新动态要点使用） */
+export interface CompetitorEventItem {
+  id: number;
+  companyName: string;
+  eventType: string;
+  /** AI 抽取六类原类目（签约/订单/出货/新品/扩产/中标），演示数据为 null */
+  eventCategory: string | null;
+  /** AI 细分归类（大储/工商储/户储），演示数据为 null */
+  segment: string | null;
+  /** 事件区域（AI 抽取，演示数据为 null） */
+  region: string | null;
+  title: string;
+  summary: string | null;
+  importance: string;
+  eventDate: string | null;
+  isDemo: boolean;
+  /** 关联资讯原文 id（AI 抽取溯源，可点击跳转资讯详情），演示数据为 null */
+  newsId: string | null;
+}
+
+/** 分细分市场统计（竞争格局概览细分 Tab 图表数据） */
+export interface SegmentMarket {
+  /** 细分名（大储/工商储/户储，与页内 Tab 值一致） */
+  segment: string;
+  /** 该细分装机合计（GWh，合计行；无区域数据时取全球口径） */
+  totalInstallGwh: number;
+  shares: ShareItem[];
+  shipments: ShipmentItem[];
+}
+
+/** 竞品页聚合数据 */
+export interface CompetitorOverview {
+  statYear: number;
+  competitors: CompetitorCard[];
+  /** 分细分市场统计数据（大储/工商储/户储；无数据的细分不返回） */
+  markets: SegmentMarket[];
+  products: ProductItem[];
+  /** 竞对动态（仅供核心竞对情报卡的最新动态要点使用，页面无独立动态列表） */
+  events: CompetitorEventItem[];
+}
+
+/**
+ * 竞品页聚合数据。
+ * @param region 区域口径（如"欧洲"/"澳洲"）；缺省或"全球"时取全球口径
+ */
+export function fetchCompetitorOverview(region?: string): Promise<CompetitorOverview> {
+  return api.get('/v1/analysis/competitor/overview', {
+    params: region && region !== '全球' ? { region } : undefined,
+  });
+}

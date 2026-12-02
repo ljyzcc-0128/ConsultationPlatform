@@ -54,3 +54,31 @@ def parse_publish_time(raw: str | None) -> datetime | None:
         # 未来日期必为页面噪音（活动日期/相关推荐日期），按缺失口径返回 None，不得入库
         return None
     return parsed.astimezone(timezone.utc)
+
+
+def parse_range_bound(raw: str | None) -> datetime | None:
+    """日期区间边界解析：None/空串返回 None；纯日期按北京时间(UTC+8)当日 00:00 归一化为 UTC
+    （如 since=2026-11-01 表示北京 11-01 00:00）；其余交给 parse_publish_time（含未来保护）。"""
+    if raw is None or not str(raw).strip():
+        return None
+    text = str(raw).strip()
+    if _DATE_ONLY_RE.match(text):
+        # 复用纯日期正则与年月日提取写法：按北京时间构造当日 00:00 再转 UTC
+        m = re.match(r'(\d{4})[-/年.](\d{1,2})[-/月.](\d{1,2})', text)
+        if not m:
+            return None
+        year, month, day = (int(g) for g in m.groups())
+        return datetime(year, month, day, tzinfo=CN_TZ).astimezone(timezone.utc)
+    return parse_publish_time(text)
+
+
+def in_date_range(t: datetime | None, since: datetime | None,
+                  until: datetime | None) -> bool:
+    """发布时间 t 是否落在 [since, until) 区间内；t 为 None 视为满足（不误删无日期数据）。"""
+    if t is None:
+        return True
+    if since is not None and t < since:
+        return False
+    if until is not None and t >= until:
+        return False
+    return True

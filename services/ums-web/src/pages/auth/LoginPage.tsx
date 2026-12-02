@@ -68,7 +68,8 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       await login(values.username.trim(), 'LOCAL', values.password);
-      const from = (location.state as { from?: string } | null)?.from ?? '/feed';
+      // 登录成功默认进分析中心首页；受保护路由拦截时回跳原页
+      const from = (location.state as { from?: string } | null)?.from ?? '/analysis';
       navigate(from, { replace: true });
     } catch (e) {
       // 401=认证失败（用户名/密码错误或未设置密码）；其余按通用错误提示
@@ -94,11 +95,14 @@ export function LoginPage() {
     try {
       const res = await fetch('/api/auth/sso/config');
       if (res.ok) {
-        const cfg = (await res.json()) as {
+        const raw = (await res.json()) as {
+          data?: { enabled?: string; authorizeUrl?: string; clientId?: string };
           enabled?: string;
           authorizeUrl?: string;
           clientId?: string;
         };
+        // 后端统一包装 {code, message, data}；兼容未包装旧格式
+        const cfg = raw.data ?? raw;
         if (cfg.enabled === 'false') {
           message.warning('IAM 登录未启用（后端 sso.enabled=false）');
           setRedirecting(false);

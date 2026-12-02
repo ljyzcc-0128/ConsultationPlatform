@@ -105,8 +105,23 @@ interface MockIndicator {
   points?: { date: string; value: number }[];
 }
 
+/** 碳酸锂周度时序（与后端 V11 种子一致：收口 7.85 万元/吨，周环比 +2.4%，月环比 -3.6%） */
+const MOCK_LC_WEEKLY = [
+  8.6, 8.55, 8.62, 8.55, 8.48, 8.42, 8.48, 8.55, 8.48, 8.42, 8.35, 8.28, 8.35,
+  8.28, 8.22, 8.14, 8.06, 7.98, 7.85, 7.665, 7.85,
+];
+
+/** 周度日期序列（升序，末点为今天） */
+function weeklyLcPoints() {
+  return MOCK_LC_WEEKLY.map((value, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (MOCK_LC_WEEKLY.length - 1 - i) * 7);
+    return { date: d.toISOString().slice(0, 10), value };
+  });
+}
+
 const MOCK_INDICATORS: MockIndicator[] = [
-  { code: 'lic-lc', name: '电池级碳酸锂', unit: '万元/吨', source: 'SMM', base: 8.62, weekly: 2.3, mom: 5.1, category: '锂电原料', frequency: '周度 / 月度', markets: [['华东', 8.62], ['华南', 8.65], ['西南', 8.58]] },
+  { code: 'lic-lc', name: '电池级碳酸锂（99.5%）', unit: '万元/吨', source: 'SMM', base: 7.85, weekly: 2.4, mom: -3.6, category: '锂电原料', frequency: '周度 / 月度', markets: [['华东', 7.85], ['华南', 7.88], ['西南', 7.82]], points: weeklyLcPoints() },
   { code: 'spodumene', name: '锂辉石精矿（Li₂O 6%）', unit: '美元/吨', source: 'SMM', base: 1180, weekly: 1.8, mom: 4.2, category: '锂电原料', frequency: '周度 / 月度', markets: [['澳矿', 1180], ['津巴布韦 5%', 815], ['津巴布韦 5.5%', 950], ['津巴布韦 6%', 1080]] },
   { code: 'lepidolite', name: '锂云母（Li₂O 2–2.5%）', unit: '元/吨', source: 'SMM', base: 3200, weekly: 0.9, mom: 3.6, category: '锂电原料', frequency: '周度 / 月度' },
   { code: 'salt-lake-lc', name: '盐湖提锂（碳酸型）', unit: '万元/吨', source: 'SMM', base: 6.8, weekly: 1.2, mom: 2.9, category: '锂电原料', frequency: '周度 / 月度' },

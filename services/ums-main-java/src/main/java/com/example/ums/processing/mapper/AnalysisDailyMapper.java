@@ -22,14 +22,15 @@ public interface AnalysisDailyMapper extends BaseMapper<CpAnalysisDaily> {
     /** 幂等 upsert：同 (stat_date, dimension) 覆盖更新（任务重跑 / 手动 force 收敛点） */
     @Insert("""
             INSERT INTO cp_analysis_daily
-              (stat_date, dimension, summary, key_insights, focus_items, news_count,
-               source_digest, status, ai_model, error_summary, generated_at)
-            VALUES (#{statDate}, #{dimension}, #{summary}, #{keyInsights}, #{focusItems},
-                    #{newsCount}, #{sourceDigest}, #{status}, #{aiModel}, #{errorSummary},
-                    #{generatedAt})
+              (stat_date, dimension, summary, judgment, key_insights, focus_items, actions,
+               news_count, source_digest, status, ai_model, error_summary, generated_at)
+            VALUES (#{statDate}, #{dimension}, #{summary}, #{judgment}, #{keyInsights},
+                    #{focusItems}, #{actions}, #{newsCount}, #{sourceDigest}, #{status},
+                    #{aiModel}, #{errorSummary}, #{generatedAt})
             ON DUPLICATE KEY UPDATE
-              summary = VALUES(summary), key_insights = VALUES(key_insights),
-              focus_items = VALUES(focus_items), news_count = VALUES(news_count),
+              summary = VALUES(summary), judgment = VALUES(judgment),
+              key_insights = VALUES(key_insights), focus_items = VALUES(focus_items),
+              actions = VALUES(actions), news_count = VALUES(news_count),
               source_digest = VALUES(source_digest), status = VALUES(status),
               ai_model = VALUES(ai_model), error_summary = VALUES(error_summary),
               generated_at = VALUES(generated_at)

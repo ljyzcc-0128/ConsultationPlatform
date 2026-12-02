@@ -3,6 +3,7 @@ package com.example.ums.ai.web;
 import com.example.ums.ai.dto.QaAnswerDto;
 import com.example.ums.ai.dto.QaAskRequest;
 import com.example.ums.ai.service.QaService;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -26,7 +27,7 @@ public class QaController {
      * 示例：POST /api/v1/qa/ask {"question":"最近储能行业有什么政策动态？"}
      */
     @PostMapping("/api/v1/qa/ask")
-    public QaAnswerDto ask(@RequestBody QaAskRequest request) {
+    public QaAnswerDto ask(@Valid @RequestBody QaAskRequest request) {
         return qaService.ask(request.question());
     }
 }

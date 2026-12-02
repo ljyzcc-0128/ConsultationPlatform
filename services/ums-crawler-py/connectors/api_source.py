@@ -37,7 +37,8 @@ class ApiConnector(Connector):
             resp.raise_for_status()
             return resp.json()
 
-    async def fetch_list(self, config: dict, since: datetime | None = None) -> list[ItemRef]:
+    async def fetch_list(self, config: dict, since: datetime | None = None,
+                         until: datetime | None = None) -> list[ItemRef]:
         refs: list[ItemRef] = []
         async with httpx.AsyncClient() as client:
             for page in range(1, self.cfg.get('max_pages', 1) + 1):

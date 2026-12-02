@@ -67,13 +67,16 @@ public class DimensionDailyBriefServiceImpl implements DimensionDailyBriefServic
     private static final int ERROR_CHARS = 500;
     private static final int KEY_INSIGHTS_MAX = 5;
     private static final int FOCUS_ITEMS_MAX = 4;
+    private static final int ACTIONS_MAX = 4;
 
     /** LLM 结构化输出契约（OpenAiCompatAdapter 用裸 ObjectMapper，必须容忍未知字段） */
     @JsonIgnoreProperties(ignoreUnknown = true)
     record DimensionBriefResult(
             String summary,
+            String judgment,
             List<String> keyInsights,
-            List<String> focusItems) {
+            List<String> focusItems,
+            List<String> actions) {
     }
 
     private final NewsMapper newsMapper;
@@ -202,19 +205,24 @@ public class DimensionDailyBriefServiceImpl implements DimensionDailyBriefServic
                 systemPrompt(dimension), userPrompt(statDate, dimension, inputs),
                 DimensionBriefResult.class);
         String summary = result.summary() != null ? result.summary().trim() : "";
+        String judgment = result.judgment() != null ? result.judgment().trim() : "";
         List<String> keyInsights = clamp(result.keyInsights(), KEY_INSIGHTS_MAX);
         List<String> focusItems = clamp(result.focusItems(), FOCUS_ITEMS_MAX);
-        if (summary.isBlank() || keyInsights.isEmpty() || focusItems.isEmpty()) {
+        List<String> actions = clamp(result.actions(), ACTIONS_MAX);
+        if (summary.isBlank() || judgment.isBlank() || keyInsights.isEmpty()
+                || focusItems.isEmpty() || actions.isEmpty()) {
             throw new IllegalStateException(
-                    "LLM 输出不完整（summary/keyInsights/focusItems 存在空值），拒绝落库");
+                    "LLM 输出不完整（summary/judgment/keyInsights/focusItems/actions 存在空值），拒绝落库");
         }
 
         CpAnalysisDaily row = new CpAnalysisDaily();
         row.setStatDate(statDate);
         row.setDimension(dimension);
         row.setSummary(summary);
+        row.setJudgment(judgment);
         row.setKeyInsights(toJson(keyInsights));
         row.setFocusItems(toJson(focusItems));
+        row.setActions(toJson(actions));
         row.setNewsCount(inputs.size());
         row.setSourceDigest(digest);
         row.setStatus("SUCCESS");
@@ -237,8 +245,13 @@ public class DimensionDailyBriefServiceImpl implements DimensionDailyBriefServic
 
                 输出 JSON 对象，字段定义：
                 - summary: 维度导语，120-200 字，一段话概括当日该维度的整体态势与最值得关注的方向
+                - judgment: 态势判断，80-150 字，必须给出明确的方向性结论（如"机会扩大""短期承压""转折信号""风险聚集"等定性判断）
+                  加 1-2 句支撑依据，并点明未来 1-4 周的走势方向；这是"分析师结论"，不是内容复述
                 - keyInsights: 关键洞察数组，3-5 条，每条一句话（不超过 60 字），给出事实+判断式的洞察
                 - focusItems: 重点关注数组，3-4 条，每条为 8-20 字的搜索关键词短语（用于站内资讯检索），聚焦当日热度主题
+                - actions: 行动建议数组，3-4 条，每条 30-60 字，以动词开头给出可执行的下一步动作与方向
+                  （如"建议重点跟踪……""可提前布局……""需规避……风险"），围绕公司业务视角：情报跟踪、市场布局、
+                  风险规避、供应链决策；禁止空泛表述，必须落到具体对象
                 """.formatted(dimension, DIMENSION_CONTEXT.get(dimension));
     }
 

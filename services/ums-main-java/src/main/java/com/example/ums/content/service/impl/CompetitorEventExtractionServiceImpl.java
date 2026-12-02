@@ -1,0 +1,619 @@
+package com.example.ums.content.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.example.ums.ai.mapper.AiLogMapper;
+import com.example.ums.ai.model.AiProcessingLog;
+import com.example.ums.common.util.UrlHashCalculator;
+import com.example.ums.content.CompetitorExtractionProperties;
+import com.example.ums.content.service.CompetitorEventExtractionService;
+import com.example.ums.llm.LlmAdapter;
+import com.example.ums.llm.LlmProperties;
+import com.example.ums.processing.mapper.CompetitorEventMapper;
+import com.example.ums.processing.mapper.CompetitorMapper;
+import com.example.ums.processing.mapper.NewsContentMapper;
+import com.example.ums.processing.mapper.NewsMapper;
+import com.example.ums.processing.mapper.ProductSpecMapper;
+import com.example.ums.processing.model.CpCompetitorEvent;
+import com.example.ums.processing.model.CpNews;
+import com.example.ums.processing.model.CpNewsContent;
+import com.example.ums.processing.model.CpProductSpec;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.stereotype.Service;
+import lombok.RequiredArgsConstructor;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
+
+/**
+ * 竞对事件 AI 自动抽取管道实现（七环节见 {@link CompetitorEventExtractionService}）。
+ *
+ * <p>幂等策略：按 news_id 去重（同一新闻只抽取一次，重复触发零 token 成本）；
+ * 跨源同事件按标题相似度（归一化后相等或互为包含）去重；
+ * 置信度低于 ums.analysis.competitor-extraction.min-confidence 的事件落库为
+ * PENDING（待人工确认），查询侧（竞品页动态列表/首页 KPI）只统计 PUBLISHED。
+ */
+@Service
+@RequiredArgsConstructor
+@EnableConfigurationProperties(CompetitorExtractionProperties.class)
+public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtractionService {
+
+    private static final Logger log = LoggerFactory.getLogger(CompetitorEventExtractionServiceImpl.class);
+
+    /** LLM 抽取六类事件原类目 */
+    public static final Set<String> CATEGORIES = Set.of("签约", "订单", "出货", "新品", "扩产", "中标");
+    /** 六类原类目 → 页面五类（前端 EVENT_TYPES 筛选契约：新品发布/技术突破/市场拓展/产能布局/经营动态） */
+    private static final Map<String, String> CATEGORY_TO_EVENT_TYPE = Map.of(
+            "签约", "市场拓展",
+            "订单", "市场拓展",
+            "中标", "市场拓展",
+            "出货", "经营动态",
+            "新品", "新品发布",
+            "扩产", "产能布局");
+    /** 细分市场合法值 */
+    public static final Set<String> SEGMENTS = Set.of("大储", "工商储", "户储");
+    /** 重要度合法值 */
+    private static final Set<String> IMPORTANCES = Set.of("P1", "P2", "P3");
+    /** ai_processing_log.error_summary 截断 */
+    private static final int ERROR_CHARS = 500;
+
+    /** 归一化时剔除的分隔符/标点（保留中英文与数字） */
+    private static final Pattern NON_WORD = Pattern.compile("[^\\p{L}\\p{N}]+");
+
+    private final NewsMapper newsMapper;
+    private final NewsContentMapper newsContentMapper;
+    private final CompetitorMapper competitorMapper;
+    private final CompetitorEventMapper competitorEventMapper;
+    private final ProductSpecMapper productSpecMapper;
+    private final AiLogMapper aiLogMapper;
+    private final LlmAdapter llmAdapter;
+    private final LlmProperties llmProperties;
+    private final CompetitorExtractionProperties props;
+    private final ObjectMapper objectMapper;
+
+    /** 抽取任务并发防重入（xxl-job / 事件驱动 / 管理端手动可能撞车） */
+    private final AtomicBoolean extracting = new AtomicBoolean(false);
+
+    @Override
+    public ExtractionReport extractForLatest(boolean force) {
+        LocalDate latest = latestPublishDate();
+        if (latest == null) {
+            return skipped("库中无资讯数据");
+        }
+        return extractForDate(latest, force);
+    }
+
+    @Override
+    public ExtractionReport extractForDate(LocalDate date, boolean force) {
+        if (!extracting.compareAndSet(false, true)) {
+            return new ExtractionReport(null, true, 0, 0, 0, 0, 0, 0, 0,
+                    List.of("已有抽取任务进行中，本次跳过"));
+        }
+        try {
+            return doExtract(date, force);
+        } finally {
+            extracting.set(false);
+        }
+    }
+
+    private ExtractionReport doExtract(LocalDate latest, boolean force) {
+        // ①⑦ 前置条件：开关与 LLM 配置
+        if (!props.isEnabled()) {
+            return skipped("竞对事件抽取未启用（ums.analysis.competitor-extraction.enabled=false）");
+        }
+        if (!llmProperties.isConfigured()) {
+            return skipped("LLM 未配置（UMS_LLM_BASE_URL / UMS_LLM_API_KEY / UMS_LLM_MODEL）");
+        }
+
+        // ② 输入：指定发布日全部入库新闻
+        List<CpNews> newsOfDay = newsOfDay(latest);
+        if (newsOfDay.isEmpty()) {
+            return skipped("发布日 " + latest + " 无新闻");
+        }
+        // 强制重抽：先删除该日期已发布的真实事件（is_demo=0），再整体重跑
+        if (force) {
+            int purged = competitorEventMapper.delete(new LambdaQueryWrapper<CpCompetitorEvent>()
+                    .eq(CpCompetitorEvent::getEventDate, latest)
+                    .eq(CpCompetitorEvent::getIsDemo, 0));
+            log.info("[competitor-extract] force 重抽：清除 date={} 已发布真实事件 {} 条", latest, purged);
+        }
+        // 幂等：过滤已抽取过的新闻（重复触发零 token）
+        List<CpNews> pendingNews = new ArrayList<>();
+        for (CpNews n : newsOfDay) {
+            if (competitorEventMapper.countByNewsId(n.getArticleId()) == 0) {
+                pendingNews.add(n);
+                if (pendingNews.size() >= props.getMaxNewsPerRun()) {
+                    break;
+                }
+            }
+        }
+        if (pendingNews.isEmpty()) {
+            return new ExtractionReport(latest, true, 0, 0, 0, 0, 0, 0, 0,
+                    List.of("当日新闻均已抽取过，缓存跳过"));
+        }
+        // ② 竞对名单上下文（仅抽取名单内公司，控制误报）
+        List<Map<String, Object>> watchlist = competitorMapper.selectActiveCompetitors();
+        if (watchlist.isEmpty()) {
+            return skipped("竞对名单为空（cp_competitor 无 ACTIVE 记录）");
+        }
+        // 正文批量加载（1:1 共享主键）
+        Map<String, String> bodies = loadBodies(pendingNews);
+        // ⑥ 质量控制：去重基准 = 近 N 天已入库标题（拷贝为可变列表：发布成功的新标题需加入）
+        List<String> recentTitles = new ArrayList<>(
+                competitorEventMapper.selectTitlesSince(latest.minusDays(props.getDedupWindowDays())));
+
+        int inserted = 0;
+        int pendingReview = 0;
+        int duplicates = 0;
+        int noCompany = 0;
+        int productsInserted = 0;
+        int failedCalls = 0;
+        List<String> messages = new ArrayList<>();
+
+        // ③ 分包调用 LLM（一包一次调用，控制上下文长度）
+        for (int from = 0; from < pendingNews.size(); from += props.getNewsPerCall()) {
+            List<CpNews> batch = pendingNews.subList(from, Math.min(from + props.getNewsPerCall(), pendingNews.size()));
+            ExtractionResult result;
+            try {
+                result = llmAdapter.structured(systemPrompt(watchlist), userPrompt(latest, batch, bodies),
+                        ExtractionResult.class);
+            } catch (Exception e) {
+                failedCalls++;
+                String error = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                messages.add("LLM 调用失败（" + batch.size() + " 条输入）：" + error);
+                log.warn("[competitor-extract] LLM 调用失败 date={} inputs={}", latest, batch.size(), e);
+                continue;
+            }
+            List<ExtractedEvent> events = result != null ? result.events() : null;
+            for (ExtractedEvent ev : events == null ? List.<ExtractedEvent>of() : events) {
+                InsertOutcome outcome = saveEvent(ev, watchlist, recentTitles, latest);
+                switch (outcome.kind()) {
+                    case INSERTED -> {
+                        inserted++;
+                        if ("PENDING".equals(outcome.reviewStatus())) {
+                            pendingReview++;
+                        } else {
+                            recentTitles.add(ev.title());
+                        }
+                    }
+                    case DUPLICATE -> duplicates++;
+                    case NO_COMPANY -> noCompany++;
+                    case INVALID -> messages.add("无效抽取被丢弃：" + ev);
+                }
+            }
+            // 产品/技术对标：产品名 × 企业幂等落库（同一产品不重复建档）
+            List<ExtractedProduct> products = result != null ? result.products() : null;
+            for (ExtractedProduct product : products == null ? List.<ExtractedProduct>of() : products) {
+                if (saveProduct(product, watchlist)) {
+                    productsInserted++;
+                }
+            }
+        }
+
+        recordLog(inserted > 0 || failedCalls == 0 ? "SUCCESS" : "FAILED",
+                inputDigest(pendingNews), failedCalls > 0 ? "failedCalls=" + failedCalls : null);
+        log.info("[competitor-extract] 完成 date={} scanned={} inserted={} products={} pending={} dup={} noCompany={} failedCalls={}",
+                latest, pendingNews.size(), inserted, productsInserted, pendingReview, duplicates, noCompany, failedCalls);
+        return new ExtractionReport(latest, false, pendingNews.size(), inserted, pendingReview,
+                duplicates, noCompany, productsInserted, failedCalls, messages);
+    }
+
+    /* ---------------- 单条事件处理：④ 细分归类 → ⑤ 落库溯源 → ⑥ 质量控制 ---------------- */
+
+    private enum OutcomeKind { INSERTED, DUPLICATE, NO_COMPANY, INVALID }
+
+    private record InsertOutcome(OutcomeKind kind, String reviewStatus) {
+        static InsertOutcome of(OutcomeKind kind) { return new InsertOutcome(kind, null); }
+    }
+
+    private InsertOutcome saveEvent(ExtractedEvent ev, List<Map<String, Object>> watchlist,
+                                    List<String> recentTitles, LocalDate latest) {
+        // 结构校验：必要字段（公司名/类型/标题）缺失即丢弃
+        if (ev == null || ev.companyName() == null || ev.companyName().isBlank()
+                || ev.title() == null || ev.title().isBlank()) {
+            return InsertOutcome.of(OutcomeKind.INVALID);
+        }
+        String category = normalizeCategory(ev.eventType());
+        if (category == null) {
+            return InsertOutcome.of(OutcomeKind.INVALID);
+        }
+        Map<String, Object> company = resolveCompany(ev.companyName(), watchlist);
+        if (company == null) {
+            return InsertOutcome.of(OutcomeKind.NO_COMPANY);
+        }
+        String title = ev.title().trim();
+        // ⑥ 标题相似度去重（跨源同事件防重复入库）
+        if (isDuplicateTitle(title, recentTitles)) {
+            return InsertOutcome.of(OutcomeKind.DUPLICATE);
+        }
+        double confidence = ev.confidence() != null ? Math.max(0, Math.min(1, ev.confidence())) : 0.5;
+
+        CpCompetitorEvent row = new CpCompetitorEvent();
+        row.setCompetitorId(((Number) company.get("id")).longValue());
+        row.setEventType(CATEGORY_TO_EVENT_TYPE.get(category));
+        row.setEventCategory(category);
+        row.setTitle(truncate(title, 255));
+        row.setSummary(truncate(blank(ev.summary()).trim(), 512));
+        row.setImportance(clampImportance(ev.importance()));
+        row.setEventDate(latest);
+        row.setNewsId(ev.newsId());
+        row.setIsDemo(0);
+        row.setSegment(classifySegment(ev));
+        row.setRegion(truncate(blank(ev.region()).trim(), 64));
+        row.setConfidence(BigDecimal.valueOf(confidence).setScale(3, RoundingMode.HALF_UP));
+        row.setReviewStatus(confidence < props.getMinConfidence() ? "PENDING" : "PUBLISHED");
+        // 事件容量落库（供竞品页「竞争格局概览」聚合）：优先 MWh，否则 kWh 换算；仅正数落库
+        double capacity = ev.capacityMwh() != null ? ev.capacityMwh()
+                : (ev.capacityKwh() != null ? ev.capacityKwh() / 1000.0 : 0.0);
+        if (capacity > 0) {
+            row.setCapacityMwh(BigDecimal.valueOf(capacity).setScale(3, RoundingMode.HALF_UP));
+        }
+        // 溯源：来源名称 = 新闻信源
+        CpNews source = newsById(ev.newsId());
+        row.setSourceName(source != null ? truncate(source.getSourceName(), 128) : null);
+        competitorEventMapper.insert(row);
+        return new InsertOutcome(OutcomeKind.INSERTED, row.getReviewStatus());
+    }
+
+    /**
+     * ⑤ 产品/技术对标落库：companyName/productName 非空且命中名单，同名产品幂等（已存在跳过）。
+     *
+     * @return 是否新写入一条产品规格
+     */
+    private boolean saveProduct(ExtractedProduct p, List<Map<String, Object>> watchlist) {
+        if (p == null || p.companyName() == null || p.companyName().isBlank()
+                || p.productName() == null || p.productName().isBlank()) {
+            return false;
+        }
+        Map<String, Object> company = resolveCompany(p.companyName(), watchlist);
+        if (company == null) {
+            return false;
+        }
+        long competitorId = ((Number) company.get("id")).longValue();
+        String productName = truncate(p.productName().trim(), 128);
+        if (productSpecMapper.countByCompanyAndName(competitorId, productName) > 0) {
+            return false;
+        }
+        CpProductSpec row = new CpProductSpec();
+        row.setCompetitorId(competitorId);
+        row.setProductName(productName);
+        row.setProductType(blankOrNull(truncate(blank(p.productType()).trim(), 16)));
+        row.setSegment(classifyProductSegment(p.segment()));
+        row.setCapacityValue(p.capacityValue() != null
+                ? BigDecimal.valueOf(p.capacityValue()).setScale(3, RoundingMode.HALF_UP) : null);
+        row.setCapacityUnit(blankOrNull(truncate(blank(p.capacityUnit()).trim(), 8)));
+        row.setEfficiencyPct(p.efficiencyPct() != null
+                ? BigDecimal.valueOf(p.efficiencyPct()).setScale(2, RoundingMode.HALF_UP) : null);
+        row.setTechRoute(blankOrNull(truncate(blank(p.techRoute()).trim(), 128)));
+        row.setSafetyPlan(blankOrNull(truncate(blank(p.safetyPlan()).trim(), 255)));
+        row.setCoreSellingPoint(blankOrNull(truncate(blank(p.coreSellingPoint()).trim(), 255)));
+        row.setPainPoint(blankOrNull(truncate(blank(p.painPoint()).trim(), 255)));
+        row.setIsDemo(0);
+        row.setSourceName("信源抽取");
+        productSpecMapper.insert(row);
+        return true;
+    }
+
+    /** 产品细分归类：合法值采信，否则默认"大储"（cp_product_spec.segment 非空列） */
+    static String classifyProductSegment(String raw) {
+        return raw != null && SEGMENTS.contains(raw.trim()) ? raw.trim() : "大储";
+    }
+
+    /**
+     * ④ 细分市场自动归类：容量阈值规则优先（≥5MWh 大储 / 20-300kWh 工商储 / &lt;20kWh 户储；
+     * 300kWh-5MWh 归工商储大规格延伸口径），无容量数字时采信 LLM 上下文判断。
+     */
+    static String classifySegment(ExtractedEvent ev) {
+        if (ev.capacityMwh() != null && ev.capacityMwh() > 0) {
+            return ev.capacityMwh() >= 5 ? "大储" : "工商储";
+        }
+        if (ev.capacityKwh() != null && ev.capacityKwh() > 0) {
+            if (ev.capacityKwh() >= 5000) {
+                return "大储"; // ≥5000kWh（5MWh）与大储下限对齐
+            }
+            // 20-300kWh 为工商储标准区间；300kWh-5MWh 归工商储大规格延伸口径（口径缺口归工商业侧）
+            return ev.capacityKwh() < 20 ? "户储" : "工商储";
+        }
+        String llm = ev.segment();
+        return llm != null && SEGMENTS.contains(llm.trim()) ? llm.trim() : null;
+    }
+
+    /** 六类原类目归一化（容忍 LLM 输出「新品发布」「扩产规划」等变体，关键词映射回六类） */
+    static String normalizeCategory(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String s = raw.trim();
+        if (CATEGORIES.contains(s)) {
+            return s;
+        }
+        if (s.contains("签约") || s.contains("协议") || s.contains("合作")) {
+            return "签约";
+        }
+        if (s.contains("订单") || s.contains("供货")) {
+            return "订单";
+        }
+        if (s.contains("中标") || s.contains("获选")) {
+            return "中标";
+        }
+        if (s.contains("出货") || s.contains("交付")) {
+            return "出货";
+        }
+        if (s.contains("新品") || s.contains("发布") || s.contains("产品")) {
+            return "新品";
+        }
+        if (s.contains("扩产") || s.contains("产能") || s.contains("投产") || s.contains("开工")) {
+            return "扩产";
+        }
+        return null;
+    }
+
+    /**
+     * 公司名消歧：归一化后精确匹配优先，其次互为包含（容忍
+     * 「宁德时代CATL」「宁德时代新能源科技股份有限公司」等写法），仍不命中视为名单外公司。
+     */
+    static Map<String, Object> resolveCompany(String companyName, List<Map<String, Object>> watchlist) {
+        String target = normalize(companyName);
+        if (target.isEmpty()) {
+            return null;
+        }
+        for (Map<String, Object> c : watchlist) {
+            if (normalize((String) c.get("name")).equals(target)) {
+                return c;
+            }
+        }
+        for (Map<String, Object> c : watchlist) {
+            String name = normalize((String) c.get("name"));
+            if (name.length() >= 4 && (target.contains(name) || name.contains(target))) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    /** ⑥ 标题相似度去重：归一化后相等或互为包含（较长一侧 ≥10 字，防短标题误伤） */
+    static boolean isDuplicateTitle(String title, List<String> recentTitles) {
+        String t = normalize(title);
+        if (t.isEmpty()) {
+            return false;
+        }
+        for (String recent : recentTitles) {
+            String r = normalize(recent);
+            if (r.isEmpty()) {
+                continue;
+            }
+            if (t.equals(r) || ((t.contains(r) || r.contains(t)) && Math.min(t.length(), r.length()) >= 10)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static String clampImportance(String raw) {
+        return raw != null && IMPORTANCES.contains(raw.trim()) ? raw.trim() : "P3";
+    }
+
+    /** 归一化：小写 + 剔除标点/空白，保留中英文与数字 */
+    static String normalize(String s) {
+        return s == null ? "" : NON_WORD.matcher(s.toLowerCase(Locale.ROOT)).replaceAll("");
+    }
+
+    /* ---------------- ③ LLM prompt ---------------- */
+
+    /** LLM 结构化输出契约（裸 ObjectMapper 反序列化，必须容忍未知字段） */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ExtractionResult(List<ExtractedEvent> events, List<ExtractedProduct> products) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ExtractedEvent(
+            String newsId,
+            String companyName,
+            String eventType,
+            String title,
+            String summary,
+            Double capacityMwh,
+            Double capacityKwh,
+            String region,
+            String segment,
+            String importance,
+            Double confidence) {
+    }
+
+    /** LLM 抽取的产品/技术对标契约（产品与技术对标表数据源，容忍未知字段） */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ExtractedProduct(
+            String newsId,
+            String companyName,
+            String productName,
+            String productType,
+            String segment,
+            Double capacityValue,
+            String capacityUnit,
+            Double efficiencyPct,
+            String techRoute,
+            String safetyPlan,
+            String coreSellingPoint,
+            String painPoint,
+            Double confidence) {
+    }
+
+    private String systemPrompt(List<Map<String, Object>> watchlist) {
+        StringBuilder names = new StringBuilder();
+        for (Map<String, Object> c : watchlist) {
+            names.append("- ").append(c.get("name")).append('\n');
+        }
+        return """
+                你是一名资深的储能行业情报分析师，任务是从新闻列表中识别「竞对动态」。
+
+                跟踪名单（只抽取这些公司的动态，companyName 必须与名单写法完全一致）：
+                %s
+                事件类型限定六类：
+                - 签约：与客户/政府/伙伴签署合作协议、框架协议、战略协议
+                - 订单：获得供货订单、采购意向、中标外的商业合同
+                - 中标：在招标/集采/竞标中获选
+                - 出货：产品出货、批量交付、出货指引或业绩中的出货数据
+                - 新品：新产品/新系统发布、产品迭代
+                - 扩产：产能建设、工厂投产、基地开工、产能扩建
+
+                判断规则：
+                - 仅抽取与名单内公司直接相关的动态；与名单无关的新闻返回空数组 events: []
+                - 一条新闻可抽取 0 到多条事件；不确定是否名单公司动态时宁可返回空
+                - title 用不超过 40 字概括事件本身；summary 60-150 字基于原文事实撰写，禁止编造
+                - capacityMwh/capacityKwh：原文明确提到项目/产品/产能容量数值时换算填入（MWh 用大写兆瓦时口径，kWh 用千瓦时口径），未提到填 null；两个单位只填其一
+                - segment：无容量数字时按上下文判断细分（大储=电网侧/表前大型储能，工商储=工商业表后储能，户储=家庭储能），无法判断填 null
+                - importance：P1=重大战略级动态（大额订单/重大发布/重大扩产），P2=较重要，P3=一般动态
+                - confidence：判断该条确实是名单公司动态的置信度（0-1）
+
+                产品/技术对标（products，供「产品与技术对标」表）——仅当新闻明确提及名单公司的具体产品/技术参数时输出，宁缺毋滥：
+                - productName 必填（产品名，用原文写法）；companyName 必填（名单内公司名称原文）；newsId 照抄输入块
+                - capacityValue/capacityUnit：产品容量数值及单位（MWh 或 kWh），未提及填 null
+                - efficiencyPct：系统效率（0-100 的百分数值），未提及填 null
+                - productType：产品形态（如 集装箱系统/一体柜），未知填 null
+                - segment：大储|工商储|户储，无法判断填 null
+                - techRoute/safetyPlan/coreSellingPoint/painPoint：技术路线/安全方案/核心卖点/解决的客户痛点，未提及填 null
+                - confidence：判断该产品参数确实属于该名单公司的置信度（0-1）
+
+                输出 JSON 对象，字段名严格按如下契约（不得省略/改名；newsId / companyName / eventType 与 productName 必填）：
+                {"events": [{
+                  "newsId": "照抄输入块中的 newsId 原文",
+                  "companyName": "名单内的公司名称原文",
+                  "eventType": "签约|订单|出货|新品|扩产|中标 之一",
+                  "title": "不超过40字的事件标题",
+                  "summary": "60-150字事件摘要",
+                  "capacityMwh": null,
+                  "capacityKwh": null,
+                  "region": "事件所在区域，未知填 null",
+                  "segment": "大储|工商储|户储|null",
+                  "importance": "P1|P2|P3",
+                  "confidence": 0.9
+                }],
+                 "products": [{
+                  "newsId": "照抄输入块中的 newsId 原文",
+                  "companyName": "名单内的公司名称原文",
+                  "productName": "产品名称原文",
+                  "productType": "集装箱系统|一体柜|null",
+                  "segment": "大储|工商储|户储|null",
+                  "capacityValue": null,
+                  "capacityUnit": "MWh|kWh|null",
+                  "efficiencyPct": null,
+                  "techRoute": "技术路线，未知填 null",
+                  "safetyPlan": "安全方案，未知填 null",
+                  "coreSellingPoint": "核心卖点，未知填 null",
+                  "painPoint": "解决的客户痛点，未知填 null",
+                  "confidence": 0.9
+                }]}
+                与名单无关的新闻输出 {"events": [], "products": []}。
+                """.formatted(names.toString());
+    }
+
+    private String userPrompt(LocalDate statDate, List<CpNews> batch, Map<String, String> bodies) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("发布日期：").append(statDate).append("\n")
+          .append("新闻条数：").append(batch.size()).append("\n\n");
+        for (CpNews n : batch) {
+            String body = bodies.getOrDefault(n.getArticleId(), "");
+            String block = """
+                    ---
+                    newsId：%s
+                    标题：%s
+                    正文：%s
+                    AI 摘要：%s
+                    """.formatted(
+                    n.getArticleId(),
+                    blank(n.getTitle()),
+                    truncate(body, props.getMaxBodyChars()),
+                    truncate(blank(n.getSummary()), 200));
+            sb.append(block);
+        }
+        return sb.toString();
+    }
+
+    /* ---------------- 数据访问 ---------------- */
+
+    private LocalDate latestPublishDate() {
+        LambdaQueryWrapper<CpNews> qw = new LambdaQueryWrapper<>();
+        qw.select(CpNews::getPublishDate)
+          .isNotNull(CpNews::getPublishDate)
+          .orderByDesc(CpNews::getPublishDate)
+          .last("LIMIT 1");
+        CpNews latest = newsMapper.selectOne(qw);
+        return latest != null ? latest.getPublishDate() : null;
+    }
+
+    private List<CpNews> newsOfDay(LocalDate date) {
+        LambdaQueryWrapper<CpNews> qw = new LambdaQueryWrapper<>();
+        qw.eq(CpNews::getPublishDate, date)
+          .orderByDesc(CpNews::getPublishTime);
+        List<CpNews> list = newsMapper.selectList(qw);
+        return list != null ? list : new ArrayList<>();
+    }
+
+    /** 批量加载正文（cp_news_content 与 cp_news 1:1） */
+    private Map<String, String> loadBodies(List<CpNews> news) {
+        Map<String, String> map = new HashMap<>();
+        if (news.isEmpty()) {
+            return map;
+        }
+        List<String> ids = news.stream().map(CpNews::getArticleId).toList();
+        for (CpNewsContent c : newsContentMapper.selectBatchIds(ids)) {
+            map.put(c.getNewsId(), c.getBody() != null ? c.getBody() : "");
+        }
+        return map;
+    }
+
+    private CpNews newsById(String newsId) {
+        if (newsId == null || newsId.isBlank()) {
+            return null;
+        }
+        return newsMapper.selectById(newsId);
+    }
+
+    /** 记 ai_processing_log（operation=competitor_event_extract，非资讯级调用 newsId 置空） */
+    private void recordLog(String status, String inputDigest, String error) {
+        AiProcessingLog entry = new AiProcessingLog();
+        entry.setNewsId(null);
+        entry.setOperation("competitor_event_extract");
+        entry.setProvider("llm-adapter");
+        entry.setModel(llmProperties.getModel());
+        entry.setStatus(status);
+        entry.setInputDigest(inputDigest);
+        entry.setErrorSummary(error != null ? truncate(error, ERROR_CHARS) : null);
+        aiLogMapper.insert(entry);
+    }
+
+    /** 本次输入新闻指纹（有序去重 articleId 的 SHA-256，供审计） */
+    private String inputDigest(List<CpNews> news) {
+        String joined = String.join(",", new java.util.TreeSet<>(news.stream().map(CpNews::getArticleId).toList()));
+        return UrlHashCalculator.sha256Hex(joined);
+    }
+
+    private ExtractionReport skipped(String reason) {
+        return new ExtractionReport(null, true, 0, 0, 0, 0, 0, 0, 0, List.of(reason));
+    }
+
+    private static String blank(String s) {
+        return s != null ? s : "";
+    }
+
+    /** 空串归一为 null（可选文本列不落空串） */
+    private static String blankOrNull(String s) {
+        return s == null || s.isBlank() ? null : s;
+    }
+
+    private static String truncate(String s, int max) {
+        return s != null && s.length() > max ? s.substring(0, max) + "…" : s;
+    }
+}

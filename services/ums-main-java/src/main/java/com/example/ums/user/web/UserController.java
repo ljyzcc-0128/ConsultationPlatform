@@ -5,6 +5,7 @@ import com.example.ums.user.dto.UserDto;
 import com.example.ums.user.dto.UserPasswordRequest;
 import com.example.ums.user.dto.UserUpdateRequest;
 import com.example.ums.user.service.UserService;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,14 +37,14 @@ public class UserController {
 
     /** 创建用户。 */
     @PostMapping
-    public ResponseEntity<UserDto> create(@RequestBody UserCreateRequest request) {
+    public ResponseEntity<UserDto> create(@Valid @RequestBody UserCreateRequest request) {
         UserDto dto = userService.create(request);
         return ResponseEntity.status(CREATED).body(dto);
     }
 
     /** 更新用户。 */
     @PutMapping("/{id}")
-    public UserDto update(@PathVariable String id, @RequestBody UserUpdateRequest request) {
+    public UserDto update(@PathVariable String id, @Valid @RequestBody UserUpdateRequest request) {
         return userService.update(id, request);
     }
 
@@ -55,7 +56,7 @@ public class UserController {
 
     /** 设置/重置用户密码（LOCAL 模式登录用）。 */
     @PutMapping("/{id}/password")
-    public void setPassword(@PathVariable String id, @RequestBody UserPasswordRequest request) {
+    public void setPassword(@PathVariable String id, @Valid @RequestBody UserPasswordRequest request) {
         userService.setPassword(id, request.password());
     }
 }

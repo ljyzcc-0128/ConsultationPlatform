@@ -73,7 +73,7 @@ public class IamAuthProvider implements AuthenticationProvider {
 
     private final IamProperties iamProperties;
     private final IamUserStore userStore;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper;
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1)

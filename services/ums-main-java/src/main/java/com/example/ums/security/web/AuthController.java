@@ -5,9 +5,8 @@ import com.example.ums.security.LoginRequest;
 import com.example.ums.security.LoginResponse;
 import com.example.ums.security.SecurityContextHelper;
 import com.example.ums.security.UserPrincipal;
-import org.springframework.http.HttpStatus;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 import lombok.RequiredArgsConstructor;
 
 @RequiredArgsConstructor
@@ -17,13 +16,12 @@ public class AuthController {
 
     private final AuthenticationService authService;
 
+    /**
+     * 登录。认证失败（BadCredentialsException）与业务异常由 GlobalExceptionHandler 统一返回 401。
+     */
     @PostMapping("/login")
-    public LoginResponse login(@RequestBody LoginRequest req) {
-        try {
-            return authService.login(req);
-        } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, e.getMessage());
-        }
+    public LoginResponse login(@Valid @RequestBody LoginRequest req) {
+        return authService.login(req);
     }
 
     /**
@@ -33,7 +31,8 @@ public class AuthController {
     public UserPrincipal me() {
         UserPrincipal principal = SecurityContextHelper.currentUser();
         if (principal == null) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "未登录");
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.UNAUTHORIZED, "未登录");
         }
         return principal;
     }

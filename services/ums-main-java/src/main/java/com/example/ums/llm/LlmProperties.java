@@ -11,13 +11,13 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "ums.llm")
 public class LlmProperties {
 
-    /** OpenAI 兼容服务地址（不含 /chat/completions），如 GLM: https://open.bigmodel.cn/api/paas/v4 */
+    /** OpenAI 兼容服务地址（不含 /chat/completions），如公司 AI 网关: https://ai.ctaigw.cn/v1 */
     private String baseUrl;
 
     /** API Key（仅环境变量 UMS_LLM_API_KEY） */
     private String apiKey;
 
-    /** 默认模型，如 glm-4-flash / glm-4-plus / gpt-4o-mini */
+    /** 默认模型：临时 qwen4-max（glm-5.3 网关未开通），开通后切回 glm-5.3 */
     private String model;
 
     /** HTTP 超时秒数 */

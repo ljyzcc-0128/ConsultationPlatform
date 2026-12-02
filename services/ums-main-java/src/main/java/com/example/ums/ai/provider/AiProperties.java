@@ -11,13 +11,14 @@ public class AiProperties {
     /** 总开关：false 时消费链路直接 SKIPPED */
     private boolean enabled = true;
 
-    /** 智谱 API key；为空视为未接入（SKIPPED 放行，AI-004 不阻断采集） */
+    /** 公司 AI 网关 AppKey；为空视为未接入（SKIPPED 放行，AI-004 不阻断采集） */
     private String apiKey = "";
 
-    /** OpenAI 兼容端点（智谱） */
-    private String baseUrl = "https://open.bigmodel.cn/api/paas/v4";
+    /** OpenAI 兼容端点（公司 AI 网关） */
+    private String baseUrl = "https://ai.ctaigw.cn/v1";
 
-    private String model = "glm-4-flash";
+    /** 临时用千问（glm-5.3 网关未开通）；开通后改回 glm-5.3，环境变量 UMS_AI_MODEL 可覆盖 */
+    private String model = "qwen4-max";
 
     private int timeoutSeconds = 60;
 

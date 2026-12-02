@@ -6,6 +6,7 @@ import { NewsCenterPage } from './pages/news/NewsCenterPage';
 import { AnalysisPage } from './pages/analysis/AnalysisPage';
 import { InsightsListPage } from './pages/analysis/InsightsListPage';
 import { InsightDetailPage } from './pages/analysis/InsightDetailPage';
+import { AnalysisDailyBriefPage } from './pages/analysis/AnalysisDailyBriefPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { SsoLandingPage } from './pages/auth/SsoLandingPage';
 import { ProfilePage } from './pages/profile/ProfilePage';
@@ -68,6 +69,7 @@ export default function App() {
         <Route path="/news" element={<NewsCenterPage />} />
         <Route path="/news/:contentId" element={<NewsCenterPage />} />
         <Route path="/analysis" element={<AnalysisPage />} />
+        <Route path="/analysis/daily-brief" element={<AnalysisDailyBriefPage />} />
         <Route path="/analysis/insights" element={<InsightsListPage />} />
         <Route path="/analysis/insights/:insightId" element={<InsightDetailRoute />} />
         <Route path="/analysis/:tab" element={<AnalysisPage />} />
