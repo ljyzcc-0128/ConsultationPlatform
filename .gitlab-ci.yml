@@ -28,9 +28,6 @@ backend:build-test:
   stage: build
   image: $MAVEN_IMAGE
   rules:
-    # 手动 Run pipeline（web 源）在 dev 上强制重新构建，绕过 changes 过滤
-    - if: $CI_COMMIT_BRANCH == "dev" && $CI_PIPELINE_SOURCE == "web"
-      when: on_success
     - changes:
         - services/ums-main-java/**/*
   script:
@@ -56,9 +53,6 @@ frontend:build-test:
   stage: build
   image: $NODE_IMAGE
   rules:
-    # 手动 Run pipeline（web 源）在 dev 上强制重新构建，绕过 changes 过滤
-    - if: $CI_COMMIT_BRANCH == "dev" && $CI_PIPELINE_SOURCE == "web"
-      when: on_success
     - changes:
         - services/ums-web/**/*
   script:
@@ -106,9 +100,6 @@ package:images:
   variables:
     DOCKER_HOST: unix:///var/run/docker.sock
   rules:
-    # 手动 Run pipeline（web 源）在 dev 上强制重新打包，绕过 changes 过滤
-    - if: $CI_COMMIT_BRANCH == "dev" && $CI_PIPELINE_SOURCE == "web"
-      when: on_success
     - if: $CI_COMMIT_BRANCH == "dev" || $CI_COMMIT_BRANCH == "main"
       changes:
         - services/ums-main-java/**/*
@@ -143,9 +134,6 @@ deploy:dev:
   environment:
     name: development
   rules:
-    # 手动 Run pipeline（web 源）在 dev 上强制重新部署，绕过 changes 过滤
-    - if: $CI_COMMIT_BRANCH == "dev" && $CI_PIPELINE_SOURCE == "web"
-      when: on_success
     - if: $CI_COMMIT_BRANCH == "dev"
       changes:
         - services/ums-main-java/**/*
