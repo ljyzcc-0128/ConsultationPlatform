@@ -145,7 +145,7 @@ export function QaRobot() {
         <div className="qa-panel" style={panelStyle} role="dialog" aria-label="AI 智能问答">
           <div className="qa-panel-header">
             <span className="qa-panel-title">AI 智能助手</span>
-            <span className="qa-panel-sub">储能资讯平台</span>
+            <span className="qa-panel-sub">储能智讯</span>
             <Button
               type="text"
               size="small"

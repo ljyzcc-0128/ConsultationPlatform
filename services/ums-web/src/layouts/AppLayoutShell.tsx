@@ -14,7 +14,6 @@ import {
   SafetyCertificateOutlined,
   SettingOutlined,
   ShopOutlined,
-  ThunderboltOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import { useAuth } from '../auth/AuthContext';
@@ -116,11 +115,11 @@ export function AppLayoutShell() {
       <aside className="shell-sidebar">
         <div className="shell-logo">
           <span className="shell-logo-icon">
-            <ThunderboltOutlined />
+            <img src="/brand-mark.png" alt="储能智讯" />
           </span>
           <div className="shell-logo-text">
-            储能资讯平台
-            <small>ESS INSIGHT</small>
+            储能智讯
+            <small>ESS DYNAMIS</small>
           </div>
         </div>
         <nav className="shell-nav">

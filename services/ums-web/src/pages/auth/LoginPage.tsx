@@ -147,8 +147,8 @@ export function LoginPage() {
           layout="vertical"
         >
           <div className="brand">
-            <div className="title">储能资讯平台</div>
-            <div className="subtitle">Energy Storage Intelligence</div>
+            <img className="brand-logo" src="/brand-lockup.png" alt="储能智讯 ESS DYNAMIS" />
+            <div className="subtitle">From Potential to Possibility</div>
           </div>
 
           <div className="field">

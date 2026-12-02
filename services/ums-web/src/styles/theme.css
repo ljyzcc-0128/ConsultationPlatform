@@ -1,5 +1,5 @@
 /* =========================================================
-   储能资讯平台 — 全局双主题工业风设计系统
+   储能智讯 — 全局双主题工业风设计系统
    - theme-minimal：暖白亮色（默认）— 深绿品牌 #0f6758 + 暖白底 #f2f5f1 + 暖橙强调 #ed7047
    - theme-cool  ：深绿暗色 — 深绿底 #101815 + 青绿品牌 #63bba7
    - 风格基准：工业数字化 / 克制高级 / 平面化（细边框 + 轻阴影，无霓虹、无发光、无玻璃态）
@@ -1022,11 +1022,12 @@ body.theme-cool {
   box-shadow: var(--shadow-md);
 }
 
-.brand .title {
-  font-size: 22px;
-  font-weight: 700;
-  margin: 0 0 4px 0;
-  color: var(--ink);
+.brand-logo {
+  width: 210px;
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin-bottom: 6px;
 }
 
 .brand .subtitle {
