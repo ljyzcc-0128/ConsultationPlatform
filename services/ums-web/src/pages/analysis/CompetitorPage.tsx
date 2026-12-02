@@ -37,6 +37,17 @@ const BRAND_COLORS = ['#111827', '#dc2626', '#e11d48', '#2563eb', '#0d9488'];
 const MARKET_TABS = ['大储', '工商储', '户储'];
 /** 区域筛选项（欧洲/澳洲等；后端按区域返回，无区域数据回退全球口径） */
 const REGIONS = ['全球', '中国', '欧洲', '澳洲', '北美', '亚太', '中东', '拉美'];
+/**
+ * 时间窗口四档：value 为后端 range 参数（1d/7d/30d/90d），label 为按钮文案，
+ * text 用于口径标注。仅约束事件类模块（份额容量聚合/竞对卡跟踪数/最新动态），
+ * 产品与技术对标为静态规格，不随窗口变化。
+ */
+const RANGES = [
+  { value: '1d', label: '1天', text: '近 1 天' },
+  { value: '7d', label: '7天', text: '近 7 天' },
+  { value: '30d', label: '1月', text: '近 30 天' },
+  { value: '90d', label: '3月', text: '近 90 天' },
+];
 /** 容量段"全部"选项 */
 const CAPACITY_ALL = '全部';
 /** 长尾汇总行名（份额/出货统计中固定排末位、渲染灰色） */
@@ -64,18 +75,23 @@ export function CompetitorPage() {
   const [error, setError] = useState<string | null>(null);
   /** 区域筛选：驱动份额/出货（后端按区域返回，无区域数据回退全球）与竞对卡动态要点 */
   const [region, setRegion] = useState('全球');
+  /** 时间窗口：驱动事件类模块（份额容量聚合/竞对卡跟踪数/最新动态），缺省近 30 天 */
+  const [range, setRange] = useState('30d');
   /** 容量段筛选：仅驱动右侧产品与技术对标表分组（分层下沉） */
   const [capacitySegment, setCapacitySegment] = useState(CAPACITY_ALL);
   const [marketTab, setMarketTab] = useState('大储');
 
   useEffect(() => {
     let cancelled = false;
-    // 区域变化时重新拉取（保留旧数据渲染，避免整页 loading 闪烁）
-    fetchCompetitorOverview(region)
+    // 区域/时间窗口变化时重新拉取（保留旧数据渲染，避免整页 loading 闪烁）
+    fetchCompetitorOverview(region, range)
       .then((d) => { if (!cancelled) { setData(d); setError(null); } })
       .catch((e) => { if (!cancelled) setError(getErrorMessage(e)); });
     return () => { cancelled = true; };
-  }, [region]);
+  }, [region, range]);
+
+  /** 当前窗口口径文案（用于口径标注与空态提示） */
+  const rangeText = RANGES.find((r) => r.value === range)?.text ?? '近 30 天';
 
   /** 核心竞对卡：细分 Tab 联动（仅显示覆盖该细分的企业，跟踪条数前 4） */
   const topCompetitors = useMemo(() => {
@@ -225,6 +241,21 @@ export function CompetitorPage() {
         </div>
         <div className="cp-head-filters">
           <span className="cp-filter">
+            <label>时间</label>
+            <div className="cp-range-btns inline" data-testid="competitor-range">
+              {RANGES.map((r) => (
+                <button
+                  key={r.value}
+                  type="button"
+                  className={r.value === range ? 'is-active' : ''}
+                  onClick={() => setRange(r.value)}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          </span>
+          <span className="cp-filter">
             <label>区域</label>
             <Select
               size="small"
@@ -245,11 +276,11 @@ export function CompetitorPage() {
         </div>
       </div>
 
-      {/* 数据口径标注（统计类季度更新；动态类周更） */}
+      {/* 数据口径标注（统计类季度更新；动态类周更；均按所选时间窗口） */}
       <div className="cp-meta-bar">
-        <span>统计口径：近 30 天信源事件聚合 · 按企业×细分×区域</span>
+        <span>统计口径：{rangeText}信源事件聚合 · 按企业×细分×区域</span>
         <span className="cp-meta-sep" />
-        <span>动态口径：近 30 天 · 周更</span>
+        <span>动态口径：{rangeText} · 周更</span>
         <span className="cp-flex" />
         <span className="cp-demo-tag">{hasDemoData ? '含示例数据' : '真实数据'}</span>
       </div>
@@ -264,6 +295,11 @@ export function CompetitorPage() {
           <button type="button" className="cp-link">管理关注企业</button>
         </div>
         <div className="cp-cards" data-testid="competitor-cards">
+          {events.length === 0 && (
+            <p className="cp-empty-note">
+              当前「{rangeText}」窗口内暂无竞对动态，可切换更长时间范围查看。
+            </p>
+          )}
           {topCompetitors.length === 0 && (
             <p className="cp-empty-note">「{marketTab}」细分暂无覆盖企业，请切换其他细分查看。</p>
           )}
@@ -327,7 +363,9 @@ export function CompetitorPage() {
           {currentMarket ? (
             <MarketCharts year={data.statYear} market={currentMarket} />
           ) : (
-            <p className="cp-empty-note">「{marketTab}」细分市场统计数据整理中。</p>
+            <p className="cp-empty-note">
+              「{marketTab}」在{rangeText}窗口内暂无签约/订单容量数据，可切换更长时间范围。
+            </p>
           )}
         </section>
 

@@ -15,6 +15,9 @@ public interface CompetitorQueryService {
      *
      * @param region 区域口径（如欧洲/澳洲等）；为空或"全球"时取全球口径，
      *               有该区域统计行时份额/出货按区域返回，无数据时回退全球
+     * @param range  时间窗口（1d/7d/30d/90d，缺省 30d）：仅事件类模块
+     *               （份额容量聚合 / 竞对卡跟踪数 / 最新动态）按窗口过滤；
+     *               产品与技术对标为静态规格，不随窗口变化
      */
-    CompetitorOverviewDto overview(String region);
+    CompetitorOverviewDto overview(String region, String range);
 }

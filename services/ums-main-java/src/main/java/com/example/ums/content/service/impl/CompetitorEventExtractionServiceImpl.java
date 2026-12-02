@@ -108,6 +108,20 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
         }
     }
 
+    @Override
+    public List<ExtractionReport> extractRange(LocalDate dateFrom, LocalDate dateTo, boolean force) {
+        if (dateFrom == null || dateTo == null || dateFrom.isAfter(dateTo)) {
+            log.warn("[competitor-extract] 区间回填参数非法 dateFrom={} dateTo={}", dateFrom, dateTo);
+            return List.of();
+        }
+        List<ExtractionReport> reports = new ArrayList<>();
+        for (LocalDate d = dateFrom; !d.isAfter(dateTo); d = d.plusDays(1)) {
+            reports.add(extractForDate(d, force));
+        }
+        log.info("[competitor-extract] 区间回填完成 {} ~ {}，共 {} 天", dateFrom, dateTo, reports.size());
+        return reports;
+    }
+
     private ExtractionReport doExtract(LocalDate latest, boolean force) {
         // ①⑦ 前置条件：开关与 LLM 配置
         if (!props.isEnabled()) {

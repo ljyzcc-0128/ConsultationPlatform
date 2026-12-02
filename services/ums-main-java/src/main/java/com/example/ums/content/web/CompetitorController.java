@@ -21,13 +21,16 @@ public class CompetitorController {
 
     /**
      * 竞品页聚合数据：竞对卡 / 份额饼图 / 出货柱图 / 产品对标表 / 竞对动态。
-     * 示例：GET /api/v1/analysis/competitor/overview?region=欧洲
+     * 示例：GET /api/v1/analysis/competitor/overview?region=欧洲&range=7d
      *
      * @param region 区域口径（可选，如欧洲/澳洲；缺省=全球口径）
+     * @param range  时间窗口（可选，1d/7d/30d/90d；缺省=30d）：仅约束事件类模块
+     *               （份额容量聚合 / 竞对卡跟踪数 / 最新动态），产品对标为静态口径
      */
     @GetMapping("/api/v1/analysis/competitor/overview")
     public CompetitorOverviewDto overview(
-            @RequestParam(name = "region", required = false) String region) {
-        return competitorQueryService.overview(region);
+            @RequestParam(name = "region", required = false) String region,
+            @RequestParam(name = "range", required = false) String range) {
+        return competitorQueryService.overview(region, range);
     }
 }

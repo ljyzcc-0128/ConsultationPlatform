@@ -11,6 +11,7 @@ import com.example.ums.processing.mapper.CompetitorMapper;
 import org.springframework.stereotype.Service;
 import lombok.RequiredArgsConstructor;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -27,6 +28,11 @@ import java.util.Map;
  * <p>区域维度按「分层下沉」处理：某细分存在指定区域的事件容量行时按区域聚合，
  * 无区域数据（或未指定区域）时回退该细分全球口径；
  * 竞对卡最新动态要点由事件列表驱动，页面不再有独立动态列表。
+ *
+ * <p>时间窗口（range=1d/7d/30d/90d）只作用于事件类模块：份额容量聚合、
+ * 竞对卡跟踪条数、最新动态均按「近 N 天（截至昨天）」过滤——因信源抓取止步于
+ * 前一天，基准日取昨天（1 天=前一天数据）；产品与技术对标读 cp_product_spec
+ * 静态规格，不随时间变化。
  */
 @Service
 @RequiredArgsConstructor
@@ -40,14 +46,17 @@ public class CompetitorQueryServiceImpl implements CompetitorQueryService {
     private final CompetitorMapper competitorMapper;
 
     @Override
-    public CompetitorOverviewDto overview(String region) {
+    public CompetitorOverviewDto overview(String region, String range) {
+        // 时间窗口：信源抓取止步于前一天，基准日取昨天（1 天=前一天；7/30/90 天为截至昨天的近 N 天）
+        LocalDate dateFrom = LocalDate.now().minusDays(resolveWindowDays(range));
+
         Integer latestYear = competitorMapper.selectLatestYear();
         int year = latestYear != null ? latestYear : DEFAULT_YEAR;
 
         // 分细门口径（大储/工商储/户储；无事件容量行时跳过，前端显示"整理中"）
         List<CompetitorOverviewDto.SegmentMarket> markets = new ArrayList<>();
         for (String segment : SEGMENTS) {
-            MarketStats stats = buildStats(segment, region);
+            MarketStats stats = buildStats(segment, region, dateFrom);
             if (!stats.shares().isEmpty()) {
                 markets.add(new CompetitorOverviewDto.SegmentMarket(segment,
                         stats.totalInstallGwh(), stats.shares(), stats.shipments()));
@@ -56,12 +65,12 @@ public class CompetitorQueryServiceImpl implements CompetitorQueryService {
 
         // 竞对卡：企业 + 动态聚合（跟踪条数 / P1 数）+ 最新动态标题
         Map<Long, Map<String, Object>> eventAgg = new HashMap<>();
-        for (Map<String, Object> row : competitorMapper.selectEventAgg()) {
+        for (Map<String, Object> row : competitorMapper.selectEventAgg(dateFrom)) {
             eventAgg.put(toLong(row.get("competitorId")), row);
         }
         Map<Long, List<Map<String, Object>>> eventsByCompany = new HashMap<>();
         List<EventItem> events = new ArrayList<>();
-        for (Map<String, Object> row : competitorMapper.selectEvents()) {
+        for (Map<String, Object> row : competitorMapper.selectEvents(dateFrom)) {
             events.add(toEventItem(row));
             // 按企业分组（查询按 P1 优先 + 日期倒序，首条即该企业最新重点动态）
             eventsByCompany.computeIfAbsent(toLong(row.get("competitorId")), k -> new ArrayList<>())
@@ -113,9 +122,9 @@ public class CompetitorQueryServiceImpl implements CompetitorQueryService {
      * <p>区域下沉：region 非空且该细分下存在该区域的事件容量行时只用这些行，
      * 否则回退该细分全部行（全球口径）。
      */
-    private MarketStats buildStats(String segment, String region) {
+    private MarketStats buildStats(String segment, String region, LocalDate dateFrom) {
         List<Map<String, Object>> segmentRows = new ArrayList<>();
-        for (Map<String, Object> row : competitorMapper.selectEventCapacityBySegment()) {
+        for (Map<String, Object> row : competitorMapper.selectEventCapacityBySegment(dateFrom)) {
             if (segment.equals(row.get("segment"))) {
                 segmentRows.add(row);
             }
@@ -164,6 +173,19 @@ public class CompetitorQueryServiceImpl implements CompetitorQueryService {
     /** 保留 2 位小数（份额百分比展示口径） */
     private static double round2(double value) {
         return Math.round(value * 100.0) / 100.0;
+    }
+
+    /** 时间窗口枚举 → 天数（1天/7天/30天/90天；为空或未知回退 30 天） */
+    private static int resolveWindowDays(String range) {
+        if (range == null) {
+            return 30;
+        }
+        return switch (range) {
+            case "1d" -> 1;
+            case "7d" -> 7;
+            case "90d" -> 90;
+            default -> 30;
+        };
     }
 
     /** 保留 6 位小数（容量折算 GWh：兼容亚 GWh 量级，前端自适应换算 MWh/GWh 展示） */

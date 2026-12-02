@@ -39,6 +39,19 @@ public interface CompetitorEventExtractionService {
     ExtractionReport extractForDate(LocalDate date, boolean force);
 
     /**
+     * 对指定日期区间（含端点）逐日执行竞对事件抽取（供运维/管理端批量历史回填）。
+     *
+     * <p>内部逐日复用 {@link #extractForDate(LocalDate, boolean)}：每个发布日独立幂等
+     * （按 news_id 去重），单日失败不中断整体；区间会按自然日循环，跨度大时注意 token 成本。
+     *
+     * @param dateFrom 起始发布日（含）
+     * @param dateTo   结束发布日（含）
+     * @param force    强制重抽：先删除对应发布日已发布的真实事件再整体重跑
+     * @return 每个发布日一条抽取报告（按日期升序；dateFrom/dateTo 非法时返回空列表）
+     */
+    List<ExtractionReport> extractRange(LocalDate dateFrom, LocalDate dateTo, boolean force);
+
+    /**
      * 抽取报告。
      *
      * @param statDate         处理的发布日（skipped 时为 null）

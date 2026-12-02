@@ -100,9 +100,14 @@ export interface CompetitorOverview {
 /**
  * 竞品页聚合数据。
  * @param region 区域口径（如"欧洲"/"澳洲"）；缺省或"全球"时取全球口径
+ * @param range  时间窗口（1d/7d/30d/90d）；仅约束事件类模块（份额容量/竞对卡/动态），
+ *               产品对标为静态口径不受影响
  */
-export function fetchCompetitorOverview(region?: string): Promise<CompetitorOverview> {
+export function fetchCompetitorOverview(region?: string, range?: string): Promise<CompetitorOverview> {
+  const params: Record<string, string> = {};
+  if (region && region !== '全球') params.region = region;
+  if (range) params.range = range;
   return api.get('/v1/analysis/competitor/overview', {
-    params: region && region !== '全球' ? { region } : undefined,
+    params: Object.keys(params).length ? params : undefined,
   });
 }

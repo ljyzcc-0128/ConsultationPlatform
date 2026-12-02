@@ -4,6 +4,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -26,17 +27,18 @@ public interface CompetitorMapper {
             """)
     List<Map<String, Object>> selectCompetitors();
 
-    /** 竞对动态聚合（按企业计数：跟踪条数 + P1 重点动态数） */
+    /** 竞对动态聚合（按企业计数：跟踪条数 + P1 重点动态数；仅统计时间窗口内事件） */
     @Select("""
             SELECT competitor_id AS competitorId,
                    COUNT(*) AS cnt,
                    COALESCE(SUM(importance = 'P1'), 0) AS keyCnt
             FROM cp_competitor_event
+            WHERE event_date >= #{dateFrom}
             GROUP BY competitor_id
             """)
-    List<Map<String, Object>> selectEventAgg();
+    List<Map<String, Object>> selectEventAgg(@Param("dateFrom") LocalDate dateFrom);
 
-    /** 竞对动态明细（join 企业名称，P1 优先、按事件日期倒序；仅已发布，待人工确认不展示） */
+    /** 竞对动态明细（join 企业名称，P1 优先、按事件日期倒序；仅窗口内已发布，待人工确认不展示） */
     @Select("""
             SELECT e.id AS id, e.competitor_id AS competitorId, c.name AS companyName,
                    e.event_type AS eventType, e.event_category AS eventCategory,
@@ -46,10 +48,10 @@ public interface CompetitorMapper {
                    e.news_id AS newsId
             FROM cp_competitor_event e
             JOIN cp_competitor c ON e.competitor_id = c.id
-            WHERE e.review_status = 'PUBLISHED'
+            WHERE e.review_status = 'PUBLISHED' AND e.event_date >= #{dateFrom}
             ORDER BY FIELD(e.importance, 'P1', 'P2', 'P3'), e.event_date DESC, e.id DESC
             """)
-    List<Map<String, Object>> selectEvents();
+    List<Map<String, Object>> selectEvents(@Param("dateFrom") LocalDate dateFrom);
 
     /** 抽取管道用：跟踪中企业名单（id/名称，供 LLM prompt 上下文与公司名消歧） */
     @Select("""
@@ -76,7 +78,7 @@ public interface CompetitorMapper {
     List<Map<String, Object>> selectShipmentStats(@Param("year") int year,
                                                   @Param("segment") String segment);
 
-    /** 竞品页「竞争格局概览」：按企业 × 细分 × 区域汇总真实事件容量（信源抽取，is_demo=0） */
+    /** 竞品页「竞争格局概览」：按企业 × 细分 × 区域汇总窗口内真实事件容量（信源抽取，is_demo=0） */
     @Select("""
             SELECT c.name AS companyName, e.segment AS segment, e.region AS region,
                    SUM(e.capacity_mwh) AS mwh, COUNT(*) AS cnt
@@ -86,10 +88,11 @@ public interface CompetitorMapper {
               AND e.capacity_mwh IS NOT NULL AND e.capacity_mwh > 0
               AND e.event_category IN ('签约','订单','中标','出货')
               AND e.segment IS NOT NULL
+              AND e.event_date >= #{dateFrom}
             GROUP BY c.id, c.name, e.segment, e.region
             ORDER BY mwh DESC
             """)
-    List<Map<String, Object>> selectEventCapacityBySegment();
+    List<Map<String, Object>> selectEventCapacityBySegment(@Param("dateFrom") LocalDate dateFrom);
 
     /** 产品对标明细（join 企业名称，按细分与容量倒序；product_type 为产品形态分类） */
     @Select("""

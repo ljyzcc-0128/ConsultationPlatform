@@ -1869,6 +1869,18 @@ a.nb-link:hover {
   font-weight: 600;
 }
 
+/* 竞品页页头·时间窗口按钮（内联紧凑，不撑满，带边框） */
+.cp-range-btns.inline {
+  gap: 8px;
+}
+
+.cp-range-btns.inline button {
+  flex: none;
+  border: 1px solid var(--cp-line);
+  padding: 5px 14px;
+  border-radius: 9px;
+}
+
 .cp-price-side-label {
   margin: 6px 0 0;
   font-size: 12px;

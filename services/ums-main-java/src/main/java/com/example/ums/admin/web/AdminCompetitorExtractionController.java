@@ -49,6 +49,19 @@ public class AdminCompetitorExtractionController {
                 : extractionService.extractForLatest(force);
     }
 
+    /**
+     * 指定日期区间（含端点）逐日回填竞对事件（历史窗口补齐）。
+     * 示例：POST /api/v1/admin/analysis/competitor-events/extract-range?dateFrom=2026-11-01&dateTo=2026-11-30
+     */
+    @PostMapping("/extract-range")
+    public List<ExtractionReport> extractRange(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
+            @RequestParam(defaultValue = "false") boolean force) {
+        log.info("管理端手动触发竞对事件区间回填 force={} dateFrom={} dateTo={}", force, dateFrom, dateTo);
+        return extractionService.extractRange(dateFrom, dateTo, force);
+    }
+
     /** 待人工确认列表（低置信 PENDING 事件，join 企业名与溯源新闻标题）。 */
     @GetMapping("/pending")
     public List<Map<String, Object>> pending() {
