@@ -55,3 +55,6 @@ curl -X POST http://127.0.0.1:8100/internal/trigger/<source_code>
 
 - [管理员初始化指南](../../储能资讯平台管理员初始化指南_v1.0.md) — 第 6 章采集服务初始化
 - [部署运维文档](../../储能资讯平台部署运维文档_v1.0.md) — 采集失败排查
+
+<!-- ci rebuild & redeploy trigger: 2026-12-02 -->
+
