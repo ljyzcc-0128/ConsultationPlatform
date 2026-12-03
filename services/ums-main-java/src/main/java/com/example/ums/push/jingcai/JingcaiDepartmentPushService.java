@@ -5,6 +5,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,6 +30,9 @@ import java.util.Map;
 public class JingcaiDepartmentPushService {
 
     private static final Logger log = LoggerFactory.getLogger(JingcaiDepartmentPushService.class);
+
+    /** outTrackId 日期段格式（每日一张，同日重复推送会覆盖同一张卡片） */
+    private static final DateTimeFormatter YMD = DateTimeFormatter.ofPattern("yyyyMMdd");
 
     private final SupplyChainDigestService supplyChainDigestService;
     private final NewsDigestService newsDigestService;
@@ -69,15 +74,37 @@ public class JingcaiDepartmentPushService {
             }
         }
         if (!newsReceivers.isEmpty()) {
-            String markdown = newsDigestService.buildMarkdown();
-            if (markdown != null) {
-                taskIds.put(JingcaiReceiverResolver.DEPT_MARKETING + "+" + JingcaiReceiverResolver.DEPT_PRODUCT,
-                        cardSender.sendDigest(newsDigestService.title(), markdown, newsReceivers,
-                                List.of(new JingcaiCardSender.CardButton("资讯中心", props.getNewsCardLink()),
-                                        new JingcaiCardSender.CardButton("分析中心", props.getAnalysisCardLink())),
-                                newsDigestService.buildBanner(), "news"));
-            } else {
+            String groupKey = JingcaiReceiverResolver.DEPT_MARKETING + "+" + JingcaiReceiverResolver.DEPT_PRODUCT;
+            List<NewsDigestService.DigestItem> items = newsDigestService.buildItems();
+            if (items.isEmpty()) {
                 log.warn("资讯每日精选无当日内容，跳过市场部/产品部推送");
+            } else if ("AI_CARD".equalsIgnoreCase(props.getCardMode())) {
+                // 免模板路径：后端直接下发 A2UI 组件树（封面 + 序号条目 + 底部双链接），逐接收人投放到 IM 机器人单聊
+                List<JingcaiCardSender.AiCardItem> aiItems = items.stream()
+                        .map(it -> new JingcaiCardSender.AiCardItem(it.title(), it.desc(), it.url()))
+                        .toList();
+                int delivered = cardSender.sendAiCard(newsDigestService.title(), aiItems,
+                        cardSender.bannerUrl("news"),
+                        List.of(new JingcaiCardSender.CardButton("📰 资讯中心", props.getNewsCardLink()),
+                                new JingcaiCardSender.CardButton("📊 分析中心", props.getAnalysisCardLink())),
+                        newsReceivers, "jingcai-news-ai-" + LocalDate.now().format(YMD) + "-");
+                taskIds.put(groupKey, (long) delivered);
+            } else if ("INTERACTIVE_CARD".equalsIgnoreCase(props.getCardMode())) {
+                // 路线 B：钉钉互动卡片（按已发布模板渲染，逐接收人投放到 IM 机器人单聊）
+                Map<String, String> mediaMap = Map.of();
+                byte[] banner = newsDigestService.buildBanner();
+                if (props.isBannerEnabled() && banner != null && banner.length > 0) {
+                    mediaMap = Map.of("banner", cardSender.uploadMedia(banner));
+                }
+                int delivered = cardSender.sendInteractiveCard(newsDigestService.buildCardParamMap(items),
+                        mediaMap, newsReceivers, "jingcai-news-" + LocalDate.now().format(YMD) + "-");
+                taskIds.put(groupKey, (long) delivered);
+            } else {
+                String markdown = newsDigestService.buildMarkdown();
+                taskIds.put(groupKey, cardSender.sendDigest(newsDigestService.title(), markdown, newsReceivers,
+                        List.of(new JingcaiCardSender.CardButton("资讯中心", props.getNewsCardLink()),
+                                new JingcaiCardSender.CardButton("分析中心", props.getAnalysisCardLink())),
+                        newsDigestService.buildBanner(), "news"));
             }
         } else {
             log.info("市场部/产品部分组无接收人，跳过资讯每日精选推送");

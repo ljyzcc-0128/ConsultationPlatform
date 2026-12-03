@@ -50,20 +50,24 @@ public class NewsDigestService {
         return bannerRenderer.renderDailyDigest();
     }
 
+    /** 单条精选资讯（action_card markdown 与互动卡片扁平变量共用的结构化条目） */
+    public record DigestItem(String title, String desc, String url) {
+    }
+
     /**
-     * 构建资讯每日精选卡片 markdown。
+     * 取最新采集日 Top3 资讯条目。
      *
-     * @return 卡片正文；最新采集日无资讯时返回 null（调用方跳过本次推送）
+     * @return 条目列表；最新采集日无资讯时返回空列表（调用方跳过本次推送）
      */
-    public String buildMarkdown() {
+    public List<DigestItem> buildItems() {
         LocalDate latest = latestPublishDate();
         if (latest == null) {
             log.warn("资讯每日精选：库中无资讯数据，跳过推送");
-            return null;
+            return List.of();
         }
         List<CpNews> news = newsOfDay(latest);
         if (news.isEmpty()) {
-            return null;
+            return List.of();
         }
 
         Map<String, CpNewsAnalysis> analysisMap = loadAnalysis(news);
@@ -77,25 +81,59 @@ public class NewsDigestService {
                 .limit(3)
                 .toList();
 
+        List<DigestItem> items = new ArrayList<>();
+        for (CpNews n : top) {
+            String summary = n.getSummary();
+            String desc = (summary == null || summary.isBlank()) ? "" : truncate(sanitize(summary), 90);
+            items.add(new DigestItem(sanitize(n.getTitle()), desc, detailUrl(n.getArticleId())));
+        }
+        return items;
+    }
+
+    /**
+     * 构建资讯每日精选卡片 markdown（action_card 路径）。
+     *
+     * @return 卡片正文；最新采集日无资讯时返回 null（调用方跳过本次推送）
+     */
+    public String buildMarkdown() {
+        List<DigestItem> items = buildItems();
+        if (items.isEmpty()) {
+            return null;
+        }
         StringBuilder md = new StringBuilder();
         int idx = 1;
-        for (CpNews n : top) {
-            String itemTitle = sanitize(n.getTitle());
-            String url = detailUrl(n.getArticleId());
-            if (url != null) {
-                md.append("[").append("**").append(idx).append(". ").append(itemTitle)
-                        .append("**").append("](").append(url).append(")\n\n");
+        for (DigestItem item : items) {
+            if (item.url() != null) {
+                md.append("[**").append(idx).append(". ").append(item.title())
+                        .append("**](").append(item.url()).append(")\n\n");
             } else {
-                md.append("**").append(idx).append(". ").append(itemTitle).append("**\n\n");
+                md.append("**").append(idx).append(". ").append(item.title()).append("**\n\n");
             }
-            String summary = n.getSummary();
-            if (summary != null && !summary.isBlank()) {
-                md.append("> ").append(truncate(sanitize(summary), 90)).append("\n\n");
+            if (!item.desc().isEmpty()) {
+                md.append("> ").append(item.desc()).append("\n\n");
             }
             idx++;
         }
         md.append("---\n点击下方按钮查看更多 AI 分析资讯");
         return md.toString();
+    }
+
+    /**
+     * 构建互动卡片文本变量（扁平字符串）。键名与钉钉卡片模板中的公有数据变量一一对应：
+     * item1Title/item1Desc/item1Url ... item3Title/item3Desc/item3Url，不足 3 条用空串占位；
+     * newsUrl/analysisUrl 为底部双按钮跳转链接（IAM SSO 深链）。
+     */
+    public Map<String, String> buildCardParamMap(List<DigestItem> items) {
+        Map<String, String> map = new java.util.LinkedHashMap<>();
+        for (int i = 1; i <= 3; i++) {
+            DigestItem item = i <= items.size() ? items.get(i - 1) : null;
+            map.put("item" + i + "Title", item != null ? item.title() : "");
+            map.put("item" + i + "Desc", item != null ? item.desc() : "");
+            map.put("item" + i + "Url", item != null && item.url() != null ? item.url() : "");
+        }
+        map.put("newsUrl", props.getNewsCardLink() == null ? "" : props.getNewsCardLink());
+        map.put("analysisUrl", props.getAnalysisCardLink() == null ? "" : props.getAnalysisCardLink());
+        return map;
     }
 
     /** 条目详情链接：frontBaseUrl + /news/{articleId}；未配置基址返回 null（退化为纯标题） */

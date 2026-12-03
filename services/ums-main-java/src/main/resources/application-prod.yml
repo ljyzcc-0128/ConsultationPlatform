@@ -71,6 +71,8 @@ ums:
     banner-delivery: ${UMS_JINGCAI_BANNER_DELIVERY:URL}
     front-base-url: ${UMS_JINGCAI_FRONT_BASE_URL:}
     card-template-id: ${UMS_JINGCAI_CARD_TEMPLATE_ID:}
+    # 互动卡片机器人 robotCode（IM_ROBOT 场域投放用；留空回退 appKey）
+    robot-code: ${UMS_JINGCAI_ROBOT_CODE:}
 
   xxl-job:
     enabled: ${UMS_XXL_JOB_ENABLED:false}

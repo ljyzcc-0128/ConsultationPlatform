@@ -47,7 +47,7 @@ public class JingcaiProperties {
     /** 资讯每日精选卡片"分析中心"按钮链接（IAM SSO 授权地址，target=/analysis） */
     private String analysisCardLink;
 
-    /** 卡片形态：ACTION_CARD（工作通知 action_card，默认）/ INTERACTIVE_CARD（互动卡片，需卡片平台模板） */
+    /** 卡片形态：ACTION_CARD（工作通知 action_card，默认）/ AI_CARD（AI 卡片，免模板，代码生成）/ INTERACTIVE_CARD（互动卡片，需卡片平台模板） */
     private String cardMode = "ACTION_CARD";
 
     /** 是否渲染封面图（每日精选/日报卡片顶部整幅图） */
@@ -61,6 +61,9 @@ public class JingcaiProperties {
 
     /** 路线 B 互动卡片模板 ID（钉钉卡片平台创建并发布后提供） */
     private String cardTemplateId;
+
+    /** 互动卡片机器人 robotCode（IM_ROBOT 场域投放必填；留空时回退为 appKey） */
+    private String robotCode;
 
     /** 调用钉钉接口超时秒数 */
     private int timeoutSeconds = 10;
@@ -121,6 +124,9 @@ public class JingcaiProperties {
 
     public String getCardTemplateId() { return cardTemplateId; }
     public void setCardTemplateId(String cardTemplateId) { this.cardTemplateId = cardTemplateId; }
+
+    public String getRobotCode() { return robotCode; }
+    public void setRobotCode(String robotCode) { this.robotCode = robotCode; }
 
     public int getTimeoutSeconds() { return timeoutSeconds; }
     public void setTimeoutSeconds(int timeoutSeconds) { this.timeoutSeconds = timeoutSeconds; }
