@@ -150,6 +150,9 @@ public class AiEnrichServiceImpl implements AiEnrichService {
                         ? toJson(analysis.coreViews()) : "[]");
                 row.setImpact(analysis.impact());
                 row.setOpportunity(analysis.opportunity());
+                row.setPolicyPoints(analysis.policyPoints());
+                row.setIndustryImpact(analysis.industryImpact());
+                row.setCompanySuggestions(analysis.companySuggestions());
                 row.setImportanceScore(analysis.importanceScore());
                 row.setAiModel(aiService.modelName());
                 LocalDateTime now = LocalDateTime.now();
@@ -214,6 +217,9 @@ public class AiEnrichServiceImpl implements AiEnrichService {
                 - coreViews: 核心观点数组，2-4 条，每条一句话提炼关键事实或判断，基于原文，禁止臆造
                 - impact: 影响判断，一段话说明该资讯对储能行业格局的影响，未涉及则为 null
                 - opportunity: 潜在机会，一段话说明可关注的市场或业务机会点，未涉及则为 null
+                - policyPoints: 政策要点，一句话概括政策/事件的核心要点，未涉及为 null
+                - industryImpact: 行业影响，一段话说明对行业格局的影响，未涉及为 null
+                - companySuggestions: 企业建议，一段话给出企业可采取的行动建议，未涉及为 null
                 - importanceScore: AI 重要性评分，0-100 整数。评分标准：90-100 行业重大变化（重大政策/巨额投资/龙头重大动作）；70-89 重要（明确市场信号/较大项目）；40-69 一般关注（常规项目/区域性动态）；0-39 常规资讯
                 """;
         String raw = aiService.complete(systemPrompt, truncateForAnalyze(input));
@@ -245,7 +251,10 @@ public class AiEnrichServiceImpl implements AiEnrichService {
                 coreViews,
                 textOrNull(node, "impact"),
                 textOrNull(node, "opportunity"),
-                score == null || score < 0 || score > 100 ? null : score);
+                score == null || score < 0 || score > 100 ? null : score,
+                textOrNull(node, "policyPoints"),
+                textOrNull(node, "industryImpact"),
+                textOrNull(node, "companySuggestions"));
     }
 
     private String truncateForAnalyze(String text) {

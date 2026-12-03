@@ -105,10 +105,11 @@ ums:
     app-secret: "${UMS_JINGCAI_APP_SECRET:}"                # 走环境变量，不入库（本地调试：export UMS_JINGCAI_APP_SECRET=<完整Secret>）
     agent-id: "5099743148"
     receivers: "971880798"                 # TODO：接收人钉钉 userid，逗号分隔
-    card-link: "${UMS_JINGCAI_CARDLINK:http://10.21.13.77/supply-chain}"   # 卡片跳转地址，生产用环境变量覆盖
+    card-link: "${UMS_JINGCAI_CARDLINK:https://info-test.jinkoess.com/supply-chain}"   # 卡片跳转地址，生产用环境变量覆盖
     # 资讯每日精选卡片双按钮（市场部/产品部定向推送，对齐推送模板）
-    news-card-link: "${UMS_JINGCAI_NEWSCARDLINK:http://10.21.13.77/news}"               # 资讯中心按钮
-    analysis-card-link: "${UMS_JINGCAI_ANALYSISCARDLINK:http://10.21.13.77/analysis}"   # 分析中心按钮
+    news-card-link: "${UMS_JINGCAI_NEWSCARDLINK:https://info-test.jinkoess.com/news}"               # 资讯中心按钮
+    analysis-card-link: "${UMS_JINGCAI_ANALYSISCARDLINK:https://info-test.jinkoess.com/analysis}"   # 分析中心按钮
+    front-base-url: "${UMS_JINGCAI_FRONT_BASE_URL:https://info-test.jinkoess.com}"                  # 条目详情链接/封面图 URL 基址
 
   xxl-job:
     enabled: ${UMS_XXL_JOB_ENABLED:true}               # 随应用启动；需临时关闭时 export UMS_XXL_JOB_ENABLED=false

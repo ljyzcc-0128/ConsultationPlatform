@@ -45,6 +45,8 @@ public class JingcaiCardSender {
     private static final String TOKEN_URL = "https://api.dingtalk.com/v1.0/oauth2/accessToken";
     /** 钉钉企业内部应用工作通知端点（asyncsend_v2） */
     private static final String SEND_URL = "https://oapi.dingtalk.com/topapi/message/corpconversation/asyncsend_v2";
+    /** 钉钉媒体文件上传端点（上传图片换 media_id） */
+    private static final String MEDIA_UPLOAD_URL = "https://oapi.dingtalk.com/media/upload";
 
     private final JingcaiProperties props;
     private final JingcaiReceiverResolver receiverResolver;
@@ -53,6 +55,9 @@ public class JingcaiCardSender {
     /** token 缓存：过期前 60s 刷新 */
     private String cachedToken;
     private long tokenExpireAtMillis;
+
+    /** 封面图 media_id 缓存：按图片内容 hash，避免当日多组推送重复上传 */
+    private final java.util.Map<String, String> mediaIdCache = new java.util.concurrent.ConcurrentHashMap<>();
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1)
@@ -83,6 +88,32 @@ public class JingcaiCardSender {
      * @param buttons   卡片按钮：单按钮走 single 模式，多按钮走横排 btns 模式（如"资讯中心/分析中心"）
      */
     public long send(String title, String markdown, List<String> receivers, List<CardButton> buttons) {
+        return sendActionCard(title, markdown, receivers, buttons);
+    }
+
+    /**
+     * 发送带封面图的卡片（资讯每日精选 / 供应链日报）：在正文首行注入封面图。
+     *
+     * @param banner     封面图 PNG（bannerEnabled 时由调用方渲染；MEDIA_ID 交付时上传换 media_id）
+     * @param bannerType 封面类型标识（news / supply），URL 交付方式拼接口参数用
+     */
+    public long sendDigest(String title, String markdown, List<String> receivers,
+            List<CardButton> buttons, byte[] banner, String bannerType) {
+        if (!props.isEnabled()) {
+            throw new BadCredentialsException("晶彩推送未启用（ums.jingcai.enabled=false）");
+        }
+        if ("INTERACTIVE_CARD".equalsIgnoreCase(props.getCardMode())) {
+            // 路线 B（互动卡片）需先在钉钉卡片平台创建并发布模板（templateId/cardData）。
+            // 模板就绪前先回退 action_card，避免整体不可用；后续在此改走 sendInteractiveCard。
+            log.warn("晶彩卡片 cardMode=INTERACTIVE_CARD 尚未接入互动卡片模板（ums.jingcai.card-template-id={}），本次回退 action_card 发送",
+                    props.getCardTemplateId());
+        }
+        String body = coverMarkdown(banner, bannerType) + markdown;
+        return sendActionCard(title, body, receivers, buttons);
+    }
+
+    /** action_card 工作通知发送（markdown 正文 + 单/多按钮） */
+    public long sendActionCard(String title, String markdown, List<String> receivers, List<CardButton> buttons) {
         if (!props.isEnabled()) {
             throw new BadCredentialsException("晶彩推送未启用（ums.jingcai.enabled=false）");
         }
@@ -148,6 +179,96 @@ public class JingcaiCardSender {
         long taskId = resp.path("task_id").asLong();
         log.info("晶彩卡片发送成功: title={} receivers={} task_id={}", title, receivers.size(), taskId);
         return taskId;
+    }
+
+    /** 生成封面图 markdown 首行（按 bannerDelivery 交付方式）；未开启或图片为空返回空串 */
+    private String coverMarkdown(byte[] banner, String bannerType) {
+        if (!props.isBannerEnabled() || banner == null || banner.length == 0) {
+            return "";
+        }
+        String type = (bannerType == null || bannerType.isBlank()) ? "news" : bannerType;
+        if ("MEDIA_ID".equalsIgnoreCase(props.getBannerDelivery())) {
+            return "![每日精选](" + uploadMedia(banner) + ")\n\n";
+        }
+        String base = trimTrailingSlash(props.getFrontBaseUrl());
+        if (base == null) {
+            log.warn("封面图以 URL 交付但未配置 ums.jingcai.front-base-url，本次跳过封面");
+            return "";
+        }
+        return "![每日精选](" + base + "/api/public/jingcai/banner?type=" + type + ")\n\n";
+    }
+
+    /** 上传图片到钉钉媒体库，返回 media_id（按内容 hash 缓存，当日多组推送只上传一次） */
+    public String uploadMedia(byte[] png) {
+        requireConfigured(props.getAppKey(), "ums.jingcai.app-key / UMS_JINGCAI_APP_KEY");
+        requireConfigured(props.getAppSecret(), "ums.jingcai.app-secret / UMS_JINGCAI_APP_SECRET");
+        String hash = sha256Hex(png);
+        String cached = mediaIdCache.get(hash);
+        if (cached != null) {
+            return cached;
+        }
+        String boundary = "----UmsJingcai" + System.nanoTime();
+        byte[] bodyBytes = buildMultipart(boundary, "media", "banner.png", png);
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(MEDIA_UPLOAD_URL + "?access_token=" + accessToken() + "&type=image"))
+                .timeout(Duration.ofSeconds(props.getTimeoutSeconds()))
+                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(bodyBytes))
+                .build();
+
+        JsonNode resp = executeForJson(request, "媒体上传");
+        int errcode = resp.path("errcode").asInt(-1);
+        if (errcode != 0) {
+            throw new BadCredentialsException("钉钉媒体上传失败：" + resp.path("errmsg").asText("unknown")
+                    + "（errcode=" + errcode + "）");
+        }
+        String mediaId = resp.path("media_id").asText(null);
+        if (mediaId == null || mediaId.isBlank()) {
+            throw new BadCredentialsException("钉钉媒体上传未返回 media_id");
+        }
+        mediaIdCache.put(hash, mediaId);
+        return mediaId;
+    }
+
+    /** 构造 multipart/form-data 请求体（单文件字段） */
+    private byte[] buildMultipart(String boundary, String fieldName, String fileName, byte[] content) {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try {
+            out.write(("--" + boundary + "\r\n").getBytes(StandardCharsets.UTF_8));
+            out.write(("Content-Disposition: form-data; name=\"" + fieldName
+                    + "\"; filename=\"" + fileName + "\"\r\n").getBytes(StandardCharsets.UTF_8));
+            out.write("Content-Type: image/png\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+            out.write(content);
+            out.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        } catch (java.io.IOException e) {
+            throw new BadCredentialsException("封面图上传请求体构建失败: " + e.getMessage());
+        }
+        return out.toByteArray();
+    }
+
+    private String sha256Hex(byte[] data) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(data);
+            StringBuilder sb = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                sb.append(Character.forDigit((b >> 4) & 0xF, 16))
+                  .append(Character.forDigit(b & 0xF, 16));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return String.valueOf(java.util.Arrays.hashCode(data));
+        }
+    }
+
+    private String trimTrailingSlash(String url) {
+        if (url == null || url.isBlank()) {
+            return null;
+        }
+        String s = url.trim();
+        while (s.endsWith("/")) {
+            s = s.substring(0, s.length() - 1);
+        }
+        return s;
     }
 
     /** 获取 accessToken（带缓存；失败时报错并清缓存） */

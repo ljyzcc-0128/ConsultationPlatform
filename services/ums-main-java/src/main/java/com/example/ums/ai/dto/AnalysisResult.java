@@ -12,6 +12,9 @@ import java.util.List;
  * @param impact          影响判断
  * @param opportunity     潜在机会
  * @param importanceScore AI 重要性评分 0-100
+ * @param policyPoints    政策要点（AI v3）：一句话概括政策/事件的核心要点，未涉及为 null
+ * @param industryImpact  行业影响（AI v3）：对行业格局的影响，未涉及为 null
+ * @param companySuggestions 企业建议（AI v3）：企业可采取的行动建议，未涉及为 null
  */
 public record AnalysisResult(
         String region,
@@ -19,5 +22,8 @@ public record AnalysisResult(
         List<String> coreViews,
         String impact,
         String opportunity,
-        Integer importanceScore) {
+        Integer importanceScore,
+        String policyPoints,
+        String industryImpact,
+        String companySuggestions) {
 }

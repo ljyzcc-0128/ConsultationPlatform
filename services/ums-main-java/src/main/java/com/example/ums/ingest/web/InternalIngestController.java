@@ -4,7 +4,6 @@ import com.example.ums.admin.mapper.CrawlerLogMapper;
 import com.example.ums.admin.model.CpCrawlerLog;
 import com.example.ums.ai.async.AiEnrichExecutor;
 import com.example.ums.content.service.CompetitorEventTrigger;
-import com.example.ums.content.service.DimensionBriefTrigger;
 import com.example.ums.ingest.model.CrawlerPayload;
 import com.example.ums.processing.model.RawItemFetchedMessage;
 import com.example.ums.processing.service.NewsIngestService;
@@ -48,7 +47,6 @@ public class InternalIngestController {
     private final NewsIngestService newsIngestService;
     private final SupplyChainIngestService supplyChainIngestService;
     private final AiEnrichExecutor aiEnrichExecutor;
-    private final DimensionBriefTrigger dimensionBriefTrigger;
     private final CompetitorEventTrigger competitorEventTrigger;
     private final CrawlerLogMapper crawlerLogMapper;
     private final ObjectMapper objectMapper;
@@ -109,14 +107,8 @@ public class InternalIngestController {
             }
         }
         if (saved > 0) {
-            // 采集批次入库成功 → 尽早唤起综述刷新（异步 AI 分析未完成时 digest 未变命中缓存跳过，不浪费 token；
-            // 待分析落库后 analysis-written 触发会补一次完整生成）
-            try {
-                dimensionBriefTrigger.triggerAfterChange("batch-ingested");
-            } catch (Exception e) {
-                log.warn("[ingest] 触发综述刷新失败 task_id={}: {}", payload.task_id(), e.getMessage());
-            }
             // 采集批次入库成功 → 事件驱动竞对事件抽取（按 news_id 幂等，重复触发零 token）
+            // 综述不在此触发：AI 分析未完成时必然空转；改由 analysis-written（逐篇分析落库）防抖驱动
             try {
                 competitorEventTrigger.triggerAfterChange("batch-ingested");
             } catch (Exception e) {

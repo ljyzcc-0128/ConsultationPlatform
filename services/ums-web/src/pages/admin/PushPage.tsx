@@ -17,6 +17,13 @@ const STATUS_META: Record<PushTask['status'], { text: string; status: 'processin
   FINISHED: { text: '已结束', status: 'default' },
 };
 
+/** 晶彩部门分组推送接口返回：各组人数 + 实际发起推送组的钉钉 task_id（未推送组不在 taskIds 中） */
+type JingcaiPushResult = {
+  groups: Record<string, number>;
+  taskIds: Record<string, number>;
+  message?: string;
+};
+
 /** 发送效果统计：近 N 日发送量与点击量组合图（ADM-006 要求统计图表，不适合纯 CRUD） */
 function pushTrendOption(task: PushTask, chart: ChartPalette) {
   return {
@@ -59,9 +66,17 @@ export function PushPage() {
 
   const jingcaiMutation = useMutation({
     mutationFn: () =>
-      api.post<never, { title: string; taskId: number; receivers: string[] }>('/v1/admin/push/jingcai/digest'),
+      api.post<never, JingcaiPushResult>('/v1/admin/push/jingcai/digest'),
     onSuccess: (res) => {
-      message.success(`已推送「${res.title}」，接收 ${res.receivers.length} 人，钉钉 task_id=${res.taskId}`);
+      const pushedGroups = Object.keys(res.taskIds ?? {});
+      if (pushedGroups.length === 0) {
+        message.warning(res.message ?? '无任何分组发起推送');
+        return;
+      }
+      const detail = pushedGroups
+        .map((group) => `${group} ${res.groups[group] ?? 0} 人（task_id=${res.taskIds[group]}）`)
+        .join('；');
+      message.success(`已按部门推送：${detail}`);
     },
     onError: () => {
       message.error('推送失败，请检查钉钉推送配置（appKey/appSecret/agentId）');

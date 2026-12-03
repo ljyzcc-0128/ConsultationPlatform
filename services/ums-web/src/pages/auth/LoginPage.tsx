@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Form, message, type FormInstance } from 'antd';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { isAxiosError } from 'axios';
@@ -85,10 +85,15 @@ export function LoginPage() {
 
   /* IAM 登录入口：整页跳转 JIP 网关 getCode，回调地址按当前站点自动拼接。
    * 授权地址/租户 ID 运行时从后端 /api/auth/sso/config 动态读取，
-   * 后端不可达时降级构建期 VITE_IAM_* 变量；均不可用则提示配置缺失 */
-  const startIamLogin = async () => {
+   * 后端不可达时降级构建期 VITE_IAM_* 变量；均不可用则提示配置缺失。
+   * target 为登录后要落地的站内路径（受保护路由拦截时的 from），拼进回调 query，
+   * 由后端回调透传到落地页 /sso/landing?target=，实现"免登直达"。
+   * silent=true 用于深链自动触发：IAM 未启用/配置缺失时静默返回，保留本地登录表单。 */
+  const startIamLogin = async (target?: string, silent = false) => {
     setRedirecting(true);
-    const callback = `${window.location.origin}/api/auth/sso/callback`;
+    const callback = target
+      ? `${window.location.origin}/api/auth/sso/callback?target=${encodeURIComponent(target)}`
+      : `${window.location.origin}/api/auth/sso/callback`;
     const buildRedirect = (authorizeUrl: string, clientId: string) =>
       `${authorizeUrl}?client_id=${encodeURIComponent(clientId)}` +
       `&response_type=code&redirect_uri=${encodeURIComponent(callback)}`;
@@ -104,7 +109,7 @@ export function LoginPage() {
         // 后端统一包装 {code, message, data}；兼容未包装旧格式
         const cfg = raw.data ?? raw;
         if (cfg.enabled === 'false') {
-          message.warning('IAM 登录未启用（后端 sso.enabled=false）');
+          if (!silent) message.warning('IAM 登录未启用（后端 sso.enabled=false）');
           setRedirecting(false);
           return;
         }
@@ -122,9 +127,24 @@ export function LoginPage() {
       window.location.href = buildRedirect(authorizeUrl, clientId);
       return;
     }
-    message.error('IAM 登录配置缺失：后端 /api/auth/sso/config 不可达，且未配置 VITE_IAM_* 变量');
+    if (!silent) {
+      message.error('IAM 登录配置缺失：后端 /api/auth/sso/config 不可达，且未配置 VITE_IAM_* 变量');
+    }
     setRedirecting(false);
   };
+
+  const fromTarget = (location.state as { from?: string } | null)?.from;
+
+  /* 免登直达：卡片等深链被受保护路由拦截时会带 location.state.from，
+   * 此时自动发起 IAM 静默授权（晶彩容器内免登），不再先展示登录页。仅自动触发一次。 */
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (fromTarget && !autoStarted.current) {
+      autoStarted.current = true;
+      void startIamLogin(fromTarget, true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="login-page">
@@ -208,7 +228,7 @@ export function LoginPage() {
             <button
               type="button"
               className="footnote-link"
-              onClick={startIamLogin}
+              onClick={() => startIamLogin(fromTarget)}
               disabled={redirecting}
             >
               {redirecting ? '跳转中…' : 'IAM 账号登录'}

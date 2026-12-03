@@ -47,6 +47,21 @@ public class JingcaiProperties {
     /** 资讯每日精选卡片"分析中心"按钮链接（IAM SSO 授权地址，target=/analysis） */
     private String analysisCardLink;
 
+    /** 卡片形态：ACTION_CARD（工作通知 action_card，默认）/ INTERACTIVE_CARD（互动卡片，需卡片平台模板） */
+    private String cardMode = "ACTION_CARD";
+
+    /** 是否渲染封面图（每日精选/日报卡片顶部整幅图） */
+    private boolean bannerEnabled = true;
+
+    /** 封面图交付方式：URL（公网接口实时渲染，默认）/ MEDIA_ID（上传钉钉媒体文件） */
+    private String bannerDelivery = "URL";
+
+    /** 前端站点基址（拼资讯条目详情链接与封面图 URL，如 http://10.21.13.77） */
+    private String frontBaseUrl;
+
+    /** 路线 B 互动卡片模板 ID（钉钉卡片平台创建并发布后提供） */
+    private String cardTemplateId;
+
     /** 调用钉钉接口超时秒数 */
     private int timeoutSeconds = 10;
 
@@ -91,6 +106,21 @@ public class JingcaiProperties {
 
     public String getAnalysisCardLink() { return analysisCardLink; }
     public void setAnalysisCardLink(String analysisCardLink) { this.analysisCardLink = analysisCardLink; }
+
+    public String getCardMode() { return cardMode; }
+    public void setCardMode(String cardMode) { this.cardMode = cardMode; }
+
+    public boolean isBannerEnabled() { return bannerEnabled; }
+    public void setBannerEnabled(boolean bannerEnabled) { this.bannerEnabled = bannerEnabled; }
+
+    public String getBannerDelivery() { return bannerDelivery; }
+    public void setBannerDelivery(String bannerDelivery) { this.bannerDelivery = bannerDelivery; }
+
+    public String getFrontBaseUrl() { return frontBaseUrl; }
+    public void setFrontBaseUrl(String frontBaseUrl) { this.frontBaseUrl = frontBaseUrl; }
+
+    public String getCardTemplateId() { return cardTemplateId; }
+    public void setCardTemplateId(String cardTemplateId) { this.cardTemplateId = cardTemplateId; }
 
     public int getTimeoutSeconds() { return timeoutSeconds; }
     public void setTimeoutSeconds(int timeoutSeconds) { this.timeoutSeconds = timeoutSeconds; }

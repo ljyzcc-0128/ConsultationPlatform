@@ -524,7 +524,7 @@
   margin: 0;
   font-size: 15px;
   font-weight: 600;
-  color: #1c2733;
+  color: var(--ink);
 }
 
 .nb-icon {
@@ -535,27 +535,27 @@
 }
 
 .nb-icon-blue {
-  color: #2f6bff;
+  color: var(--brand);
 }
 
-/* 摘要卡：白底 */
+/* 摘要卡：卡片底 */
 .nb-summary {
-  background: #fff;
-  border: 1px solid #e3e8f2;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
 }
 
-/* AI 分析卡：薄荷绿底 + 绿色 sparkle */
+/* AI 分析卡：品牌浅底 + 绿色 sparkle */
 .nb-ai {
-  background: #effaf3;
-  border: 1px solid #d3eedd;
+  background: var(--brand-soft);
+  border: 1px solid var(--line);
 }
 
 .nb-ai .news-block-head h4 {
-  color: #16a34a;
+  color: var(--success);
 }
 
 .nb-spark {
-  color: #16a34a;
+  color: var(--success);
   font-size: 15px;
   line-height: 1;
 }
@@ -571,7 +571,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #22b573;
+  background: var(--success);
   margin-top: 8px;
 }
 
@@ -579,22 +579,22 @@
   flex: 1;
   font-size: 13px;
   line-height: 1.7;
-  color: #2a3547;
+  color: var(--ink);
 }
 
 .nb-label {
   font-weight: 600;
-  color: #1c2733;
+  color: var(--ink);
 }
 
 .nb-text {
-  color: #2a3547;
+  color: var(--ink);
 }
 
-/* 原文链接卡：淡蓝紫底 */
+/* 原文链接卡：弱色底 */
 .nb-link {
-  background: #eef2fd;
-  border: 1px solid #d9e2f8;
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
 }
 
 a.nb-link {
@@ -602,7 +602,7 @@ a.nb-link {
   align-items: center;
   gap: 6px;
   margin-top: 4px;
-  color: #2f6bff;
+  color: var(--brand);
   font-size: 13px;
   text-decoration: none;
   word-break: break-all;

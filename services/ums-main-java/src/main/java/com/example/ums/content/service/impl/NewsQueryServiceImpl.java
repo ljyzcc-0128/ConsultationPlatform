@@ -137,7 +137,9 @@ public class NewsQueryServiceImpl implements NewsQueryService {
         NewsDetailDto.AnalysisDto analysisDto = analysis != null
                 ? new NewsDetailDto.AnalysisDto(analysis.getRegion(), analysis.getDimension(),
                         parseCategory(analysis.getCoreViews()), analysis.getImpact(),
-                        analysis.getOpportunity(), analysis.getImportanceScore())
+                        analysis.getOpportunity(), analysis.getImportanceScore(),
+                        analysis.getPolicyPoints(), analysis.getIndustryImpact(),
+                        analysis.getCompanySuggestions())
                 : null;
         return new NewsDetailDto(base.articleId(), base.sourceId(), base.sourceName(),
                 base.title(), base.originalUrl(), base.publishDate(), base.publishTime(),

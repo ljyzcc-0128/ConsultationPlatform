@@ -391,6 +391,15 @@ function NewsDetailView({
   showBody?: boolean;
 }) {
   if (!view) return null;
+  // AI 分析三段取数：优先新字段，旧数据回退映射
+  // （policyPoints→政策要点，空则回退 coreViews；industryImpact→行业影响，空则回退 impact；
+  //   companySuggestions→企业建议，空则回退 opportunity）
+  const policyPoints = view.analysis?.policyPoints || null;
+  const policyFallback = view.analysis?.coreViews?.length ? view.analysis.coreViews : null;
+  const industryImpact = view.analysis?.industryImpact || view.analysis?.impact || null;
+  const companySuggestions =
+    view.analysis?.companySuggestions || view.analysis?.opportunity || null;
+  const hasPolicySection = !!policyPoints || !!policyFallback;
   return (
     <>
       <div className="news-detail-head">
@@ -398,6 +407,8 @@ function NewsDetailView({
           <HighlightText text={view.title} keyword={keyword} />
         </h2>
         <div className="news-detail-tags">
+          <span className="meta-tag">储能资讯平台</span>
+          <span className="meta-tag dim">行业资讯</span>
           {view.dimension && (
             <span className="meta-tag dim">{view.dimension}</span>
           )}
@@ -448,42 +459,44 @@ function NewsDetailView({
           </div>
           {view.analysis ? (
             <>
-              {view.analysis.coreViews?.length ? (
+              {hasPolicySection && (
                 <div className="nb-item">
                   <span className="nb-dot" />
                   <div className="nb-item-body">
-                    <span className="nb-label">核心要点：</span>
-                    {view.analysis.coreViews.map((v) => (
-                      <div className="nb-text" key={v}>
-                        {v}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-              {view.analysis.impact && (
-                <div className="nb-item">
-                  <span className="nb-dot" />
-                  <div className="nb-item-body">
-                    <span className="nb-label">影响评估：</span>
-                    <span className="nb-text">{view.analysis.impact}</span>
+                    <span className="nb-label">政策要点：</span>
+                    {policyPoints ? (
+                      <span className="nb-text">{policyPoints}</span>
+                    ) : (
+                      policyFallback?.map((v) => (
+                        <div className="nb-text" key={v}>
+                          {v}
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
               )}
-              {view.analysis.opportunity && (
+              {industryImpact && (
                 <div className="nb-item">
                   <span className="nb-dot" />
                   <div className="nb-item-body">
-                    <span className="nb-label">相关机会：</span>
-                    <span className="nb-text">{view.analysis.opportunity}</span>
+                    <span className="nb-label">行业影响：</span>
+                    <span className="nb-text">{industryImpact}</span>
                   </div>
                 </div>
               )}
-              {!view.analysis.coreViews?.length &&
-                !view.analysis.impact &&
-                !view.analysis.opportunity && (
-                  <p className="nb-text">AI 分析内容生成中，敬请期待。</p>
-                )}
+              {companySuggestions && (
+                <div className="nb-item">
+                  <span className="nb-dot" />
+                  <div className="nb-item-body">
+                    <span className="nb-label">企业建议：</span>
+                    <span className="nb-text">{companySuggestions}</span>
+                  </div>
+                </div>
+              )}
+              {!hasPolicySection && !industryImpact && !companySuggestions && (
+                <p className="nb-text">AI 分析内容生成中，敬请期待。</p>
+              )}
             </>
           ) : (
             <p className="nb-text">该资讯尚未完成 AI 分析，稍后刷新即可查看。</p>

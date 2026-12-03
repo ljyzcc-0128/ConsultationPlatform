@@ -7,6 +7,12 @@ export interface NewsAnalysis {
   coreViews: string[] | null;
   impact: string | null;
   opportunity: string | null;
+  /** 政策要点（AI v3）：一句话概括政策/事件核心要点 */
+  policyPoints: string | null;
+  /** 行业影响（AI v3）：对行业格局的影响 */
+  industryImpact: string | null;
+  /** 企业建议（AI v3）：企业可采取的行动建议 */
+  companySuggestions: string | null;
   importanceScore: number | null;
 }
 

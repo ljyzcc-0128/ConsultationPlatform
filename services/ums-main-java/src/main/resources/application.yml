@@ -35,6 +35,11 @@ ums:
       # 环境变量 UMS_SECURITY_JWT_SECRET 注入独立密钥（prod 下使用默认值将拒绝启动）
       secret: ${UMS_SECURITY_JWT_SECRET:dev-only-secret-change-me-in-production-32bytes}
     default-provider: LOCAL
+    # CORS 允许的前端来源（逗号分隔，支持 * 通配）。浏览器对 POST/PUT 会携带 Origin 头，
+    # 经反向代理（https 终止）后 Spring 按容器内 http:8080 判定为跨域，
+    # 若未放行业务域名会被 CORS 过滤器直接 403（"Invalid CORS request"）。生产按部署域名配置。
+    cors:
+      allowed-origin-patterns: ${UMS_CORS_ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*,https://*.jinkoess.com}
     iam:
       enabled: false
       auth-mode: API_KEY
@@ -65,6 +70,13 @@ ums:
   jingcai:
     enabled: false
     timeout-seconds: 10
+    # 卡片形态：ACTION_CARD（工作通知 action_card，默认）/ INTERACTIVE_CARD（互动卡片，需卡片平台模板）
+    card-mode: ACTION_CARD
+    # 卡片顶部整幅封面图：开关 + 交付方式（URL=公网接口实时渲染，默认 / MEDIA_ID=上传钉钉媒体文件）
+    banner-enabled: true
+    banner-delivery: URL
+    # 前端站点基址（拼资讯条目详情链接与封面图 URL，在 profile 中配置，如 http://10.21.13.77）
+    front-base-url: ""
     # 接收人自动订阅：SSO/IAM 登录过的用户自动纳入日报接收名单（external_id=工号=钉钉userid）
     auto-subscribe: true
     # 日报头部 AI 综述（依赖 ums.llm 配置，未配置或调用失败自动降级纯数据版）
@@ -90,6 +102,8 @@ ums:
       max-news-per-dimension: 20
       # 单维度 prompt 用户输入截断（字符）
       max-input-chars: 8000
+      # 事件触发防抖窗口（毫秒）：AI 分析逐篇落库触发的多次刷新在此窗口内合并为一次生成
+      trigger-debounce-ms: ${UMS_ANALYSIS_BRIEF_DEBOUNCE_MS:30000}
 
     competitor-extraction:
       # 竞对事件 AI 自动抽取管道（依赖 ums.llm 配置；按 news_id 幂等，重复触发零 token）

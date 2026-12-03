@@ -27,6 +27,12 @@ public class CpNewsAnalysis {
     private String impact;
     /** 潜在机会 */
     private String opportunity;
+    /** 政策要点（AI v3）：一句话概括政策/事件的核心要点 */
+    private String policyPoints;
+    /** 行业影响（AI v3）：对行业格局的影响 */
+    private String industryImpact;
+    /** 企业建议（AI v3）：企业可采取的行动建议 */
+    private String companySuggestions;
     private String policyStatus;
     private String policyName;
     /** 发布机构（JSON 数组文本，如 ["国家能源局","国家发改委"]），AI 加工后填充 */
@@ -51,6 +57,12 @@ public class CpNewsAnalysis {
     public void setImpact(String impact) { this.impact = impact; }
     public String getOpportunity() { return opportunity; }
     public void setOpportunity(String opportunity) { this.opportunity = opportunity; }
+    public String getPolicyPoints() { return policyPoints; }
+    public void setPolicyPoints(String policyPoints) { this.policyPoints = policyPoints; }
+    public String getIndustryImpact() { return industryImpact; }
+    public void setIndustryImpact(String industryImpact) { this.industryImpact = industryImpact; }
+    public String getCompanySuggestions() { return companySuggestions; }
+    public void setCompanySuggestions(String companySuggestions) { this.companySuggestions = companySuggestions; }
     public String getPolicyStatus() { return policyStatus; }
     public void setPolicyStatus(String policyStatus) { this.policyStatus = policyStatus; }
     public String getPolicyName() { return policyName; }

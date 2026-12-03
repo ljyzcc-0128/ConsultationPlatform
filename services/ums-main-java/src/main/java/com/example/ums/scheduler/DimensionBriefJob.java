@@ -9,7 +9,11 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 分析中心维度每日 AI 综述定时任务。
+ * 分析中心维度每日 AI 综述定时任务（兜底）。
+ *
+ * <p>主路径是「AI 分析落库事件驱动」：见 {@code DimensionBriefTrigger}，对分析逐篇落库的
+ * 触发做 30s 尾触发防抖合并，分析批处理跑完即生成，无需等到本任务。本任务仅作兜底与补跑，
+ * 覆盖事件驱动失效（如直连 DB 导数据不触发）的场景。
  *
  * <p>在 xxl-job 调度中心注册执行器 handler "dimensionBriefJob"
  * （建议 cron `0 30 10 * * ?`，任务超时 ≥5 分钟；可加 15:30 补跑一次——

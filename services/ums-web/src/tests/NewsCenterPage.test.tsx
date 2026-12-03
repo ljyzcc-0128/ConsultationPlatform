@@ -41,6 +41,9 @@ const DETAIL: NewsDetail = {
     coreViews: ['并网准入趋严', '本地化率要求提高'],
     impact: '影响欧洲市场准入节奏。',
     opportunity: '合规咨询与本地产能合作机会。',
+    policyPoints: null,
+    industryImpact: null,
+    companySuggestions: null,
     importanceScore: 92,
   },
 };

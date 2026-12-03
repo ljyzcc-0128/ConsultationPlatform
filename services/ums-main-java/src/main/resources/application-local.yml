@@ -51,6 +51,7 @@ ums:
     agent-id: "5099743148"
     receivers: "971880798"                 # TODO：接收人钉钉 userid，逗号分隔
     card-link: "${UMS_JINGCAI_CARDLINK:http://10.21.13.77/supply-chain}"   # 卡片跳转地址，生产用环境变量覆盖
+    front-base-url: "${UMS_JINGCAI_FRONT_BASE_URL:http://localhost:5173}"  # 条目详情链接/封面图 URL 基址（本地前端端口）
 
 
   xxl-job:

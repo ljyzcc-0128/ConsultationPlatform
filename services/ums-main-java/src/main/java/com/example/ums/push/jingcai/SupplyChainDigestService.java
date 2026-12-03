@@ -38,9 +38,10 @@ public class SupplyChainDigestService {
     private final LlmAdapter llmAdapter;
     private final LlmProperties llmProperties;
     private final JingcaiProperties jingcaiProperties;
+    private final JingcaiBannerRenderer bannerRenderer;
 
-    /** 卡片内容 */
-    public record DigestCard(String title, String markdown) {
+    /** 卡片内容（banner 为顶部封面图 PNG，渲染失败时为 null） */
+    public record DigestCard(String title, String markdown, byte[] banner) {
     }
 
     public DigestCard build() {
@@ -90,7 +91,8 @@ public class SupplyChainDigestService {
 
         String date = LocalDate.now().format(DATE_FMT);
         return new DigestCard("供应链日报 · " + date,
-                "## 供应链日报 · " + date + "\n\n" + md);
+                "## 供应链日报 · " + date + "\n\n" + md,
+                bannerRenderer.renderSupplyDigest());
     }
 
     /**

@@ -65,6 +65,12 @@ ums:
     # 资讯每日精选卡片双按钮（市场部/产品部部门定向推送）
     news-card-link: ${UMS_JINGCAI_NEWSCARDLINK:}
     analysis-card-link: ${UMS_JINGCAI_ANALYSISCARDLINK:}
+    # 卡片形态与封面图（默认 action_card + URL 交付；互动卡片需卡片平台模板）
+    card-mode: ${UMS_JINGCAI_CARD_MODE:ACTION_CARD}
+    banner-enabled: ${UMS_JINGCAI_BANNER_ENABLED:true}
+    banner-delivery: ${UMS_JINGCAI_BANNER_DELIVERY:URL}
+    front-base-url: ${UMS_JINGCAI_FRONT_BASE_URL:}
+    card-template-id: ${UMS_JINGCAI_CARD_TEMPLATE_ID:}
 
   xxl-job:
     enabled: ${UMS_XXL_JOB_ENABLED:false}

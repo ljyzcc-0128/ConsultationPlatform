@@ -19,10 +19,18 @@ public class AnalysisBriefProperties {
     /** 单维度 prompt 用户输入截断（字符） */
     private int maxInputChars = 8000;
 
+    /**
+     * 事件触发防抖窗口（毫秒）。AI 分析逐篇落库会触发 N 次刷新，这里做尾触发合并：
+     * 静默超过该窗口才真正生成一次，避免随 articleId 集合增长而重复重算、打 N 次 LLM。
+     */
+    private long triggerDebounceMs = 30000;
+
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public int getMaxNewsPerDimension() { return maxNewsPerDimension; }
     public void setMaxNewsPerDimension(int maxNewsPerDimension) { this.maxNewsPerDimension = maxNewsPerDimension; }
     public int getMaxInputChars() { return maxInputChars; }
     public void setMaxInputChars(int maxInputChars) { this.maxInputChars = maxInputChars; }
+    public long getTriggerDebounceMs() { return triggerDebounceMs; }
+    public void setTriggerDebounceMs(long triggerDebounceMs) { this.triggerDebounceMs = triggerDebounceMs; }
 }

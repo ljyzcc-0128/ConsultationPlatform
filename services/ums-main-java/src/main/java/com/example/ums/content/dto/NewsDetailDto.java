@@ -35,6 +35,12 @@ public record NewsDetailDto(
             /** 潜在机会 */
             String opportunity,
             /** AI 重要性评分 0-100 */
-            Integer importanceScore) {
+            Integer importanceScore,
+            /** 政策要点（AI v3）：一句话概括政策/事件的核心要点 */
+            String policyPoints,
+            /** 行业影响（AI v3）：对行业格局的影响 */
+            String industryImpact,
+            /** 企业建议（AI v3）：企业可采取的行动建议 */
+            String companySuggestions) {
     }
 }

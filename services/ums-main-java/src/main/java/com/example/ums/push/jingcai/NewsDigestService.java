@@ -24,9 +24,9 @@ import java.util.Map;
  * <p>数据：最新采集日（MAX(publish_date)）资讯按 AI 重要性评分（importance_score 0-100，
  * cp_news_analysis）降序取 Top3；无 AI 分析行时按发布时间降序兜底。
  *
- * <p>卡片形态（对齐模板）：日期标题 + 3 条（加粗标题 + 摘要 + 来源/日期/评分行），
- * 底部"资讯中心 / 分析中心"双按钮（JingcaiCardSender 多按钮模式，链接走
- * ums.jingcai.news-card-link / analysis-card-link 的 IAM SSO 深链）。
+ * <p>卡片形态（对齐模板）：顶部整幅封面图（见 {@link JingcaiBannerRenderer}）+ 3 条
+ * （加粗可点击标题 + 摘要引用行），底部"资讯中心 / 分析中心"双按钮
+ * （JingcaiCardSender 多按钮模式，链接走 ums.jingcai.news-card-link / analysis-card-link 的 IAM SSO 深链）。
  */
 @Component
 @RequiredArgsConstructor
@@ -37,10 +37,17 @@ public class NewsDigestService {
 
     private final NewsMapper newsMapper;
     private final NewsAnalysisMapper newsAnalysisMapper;
+    private final JingcaiProperties props;
+    private final JingcaiBannerRenderer bannerRenderer;
 
     /** 卡片标题：每日精选 · M月d日 */
     public String title() {
         return "每日精选 · " + LocalDate.now().format(CN_DATE);
+    }
+
+    /** 卡片封面图 PNG（顶部整幅图），渲染失败返回 null 由发送方跳过 */
+    public byte[] buildBanner() {
+        return bannerRenderer.renderDailyDigest();
     }
 
     /**
@@ -71,23 +78,37 @@ public class NewsDigestService {
                 .toList();
 
         StringBuilder md = new StringBuilder();
-        md.append("### 每日精选 · ").append(latest.format(CN_DATE)).append("\n\n");
         int idx = 1;
         for (CpNews n : top) {
-            CpNewsAnalysis a = analysisMap.get(n.getArticleId());
-            md.append("**").append(idx++).append(". ").append(sanitize(n.getTitle())).append("**\n\n");
-            String summary = n.getSummary() != null ? n.getSummary() : "";
-            if (!summary.isBlank()) {
+            String itemTitle = sanitize(n.getTitle());
+            String url = detailUrl(n.getArticleId());
+            if (url != null) {
+                md.append("[").append("**").append(idx).append(". ").append(itemTitle)
+                        .append("**").append("](").append(url).append(")\n\n");
+            } else {
+                md.append("**").append(idx).append(". ").append(itemTitle).append("**\n\n");
+            }
+            String summary = n.getSummary();
+            if (summary != null && !summary.isBlank()) {
                 md.append("> ").append(truncate(sanitize(summary), 90)).append("\n\n");
             }
-            md.append("> 来源：").append(firstNonBlank(n.getSourceName(), "综合信源"))
-                    .append(" ｜ 日期：").append(latest)
-                    .append(" ｜ 重要性：").append(a != null && a.getImportanceScore() != null
-                            ? a.getImportanceScore() + "分" : "—")
-                    .append("\n\n");
+            idx++;
         }
         md.append("---\n点击下方按钮查看更多 AI 分析资讯");
         return md.toString();
+    }
+
+    /** 条目详情链接：frontBaseUrl + /news/{articleId}；未配置基址返回 null（退化为纯标题） */
+    private String detailUrl(String articleId) {
+        String base = props.getFrontBaseUrl();
+        if (base == null || base.isBlank() || articleId == null || articleId.isBlank()) {
+            return null;
+        }
+        String s = base.trim();
+        while (s.endsWith("/")) {
+            s = s.substring(0, s.length() - 1);
+        }
+        return s + "/news/" + articleId;
     }
 
     private LocalDate latestPublishDate() {
@@ -129,9 +150,5 @@ public class NewsDigestService {
 
     private String truncate(String text, int max) {
         return text.length() > max ? text.substring(0, max) + "…" : text;
-    }
-
-    private String firstNonBlank(String a, String b) {
-        return a != null && !a.isBlank() ? a : b;
     }
 }

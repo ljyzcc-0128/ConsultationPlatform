@@ -53,8 +53,9 @@ public class JingcaiDepartmentPushService {
         if (supplyChainReceivers != null && !supplyChainReceivers.isEmpty()) {
             SupplyChainDigestService.DigestCard card = supplyChainDigestService.build();
             taskIds.put(JingcaiReceiverResolver.DEPT_SUPPLY_CHAIN,
-                    cardSender.send(card.title(), card.markdown(), supplyChainReceivers,
-                            List.of(new JingcaiCardSender.CardButton("打开供应链看板", props.getCardLink()))));
+                    cardSender.sendDigest(card.title(), card.markdown(), supplyChainReceivers,
+                            List.of(new JingcaiCardSender.CardButton("打开供应链看板", props.getCardLink())),
+                            card.banner(), "supply"));
         } else {
             log.info("供应链分组无接收人，跳过供应链日报推送");
         }
@@ -71,9 +72,10 @@ public class JingcaiDepartmentPushService {
             String markdown = newsDigestService.buildMarkdown();
             if (markdown != null) {
                 taskIds.put(JingcaiReceiverResolver.DEPT_MARKETING + "+" + JingcaiReceiverResolver.DEPT_PRODUCT,
-                        cardSender.send(newsDigestService.title(), markdown, newsReceivers,
+                        cardSender.sendDigest(newsDigestService.title(), markdown, newsReceivers,
                                 List.of(new JingcaiCardSender.CardButton("资讯中心", props.getNewsCardLink()),
-                                        new JingcaiCardSender.CardButton("分析中心", props.getAnalysisCardLink()))));
+                                        new JingcaiCardSender.CardButton("分析中心", props.getAnalysisCardLink())),
+                                newsDigestService.buildBanner(), "news"));
             } else {
                 log.warn("资讯每日精选无当日内容，跳过市场部/产品部推送");
             }
