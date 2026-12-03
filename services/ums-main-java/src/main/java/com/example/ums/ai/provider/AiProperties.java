@@ -17,8 +17,8 @@ public class AiProperties {
     /** OpenAI 兼容端点（公司 AI 网关） */
     private String baseUrl = "https://ai.ctaigw.cn/v1";
 
-    /** 临时用千问（glm-5.3 网关未开通）；开通后改回 glm-5.3，环境变量 UMS_AI_MODEL 可覆盖 */
-    private String model = "qwen4-max";
+    /** 公司 AI 网关当前可用模型；环境变量 UMS_AI_MODEL 可覆盖 */
+    private String model = "deepseek-v4.1-flash";
 
     private int timeoutSeconds = 60;
 

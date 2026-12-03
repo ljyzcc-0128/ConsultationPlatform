@@ -11,7 +11,7 @@ import java.util.concurrent.ThreadPoolExecutor;
  * 进程内异步配置（替代原 RabbitMQ content.parsed 队列的异步削峰职责）。
  *
  * AI 加工走独立线程池，采集入库请求不被 GLM 调用阻塞：
- * - 核心 2 / 上限 4 线程：限制大模型并发防打爆配额（qwen4-max 为推理模型，单条耗时更长）
+ * - 核心 2 / 上限 4 线程：限制大模型并发防打爆配额（deepseek-v4.1-flash 为推理模型，单条耗时更长）
  * - 队列 1000：采集批次瞬时洪峰缓冲；超过后 CallerRuns 兜底（退化为入库请求内同步加工，不丢任务）
  */
 @Configuration

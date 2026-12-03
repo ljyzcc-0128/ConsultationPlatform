@@ -145,12 +145,12 @@ UMS_JWT_SECRET=<32字节以上随机串>
 UMS_AI_ENABLED=true
 UMS_AI_API_KEY=<网关 AppKey>
 UMS_AI_BASE_URL=https://ai.ctaigw.cn/v1
-UMS_AI_MODEL=qwen4-max
+UMS_AI_MODEL=deepseek-v4.1-flash
 # LLM 统一接入层（维度每日综述 / 竞对事件 AI 抽取依赖，与 UMS_AI_* 共用同一把网关 AppKey）
 UMS_LLM_BASE_URL=https://ai.ctaigw.cn/v1
 UMS_LLM_API_KEY=<网关 AppKey>
-UMS_LLM_MODEL=qwen4-max
-# 注：当前临时用千问（glm-5.3 网关未开通）；开通后把上面两个 *_MODEL 改回 glm-5.3 即可，代码零改动
+UMS_LLM_MODEL=deepseek-v4.1-flash
+# 注：当前使用公司 AI 网关模型 deepseek-v4.1-flash；如需切换模型，改上面两个 *_MODEL 即可，代码零改动
 UMS_LLM_TIMEOUT_SECONDS=180
 
 # ==================== 晶彩单点登录（OAuth2.0）====================

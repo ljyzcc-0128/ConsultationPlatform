@@ -15,7 +15,7 @@ ums:
   llm:
     base-url: ${UMS_LLM_BASE_URL:https://ai.ctaigw.cn/v1}
     api-key: ${UMS_LLM_API_KEY:}
-    model: ${UMS_LLM_MODEL:qwen4-max}   # 临时用千问（glm-5.3 网关未开通）；开通后改回 glm-5.3 或 export UMS_LLM_MODEL 覆盖
+    model: ${UMS_LLM_MODEL:deepseek-v4.1-flash}   # 公司 AI 网关当前可用模型；可用 export UMS_LLM_MODEL 覆盖
     # 事件情报为单次大 JSON 输出（A–I 全量模块），放宽到 180s
     timeout-seconds: ${UMS_LLM_TIMEOUT_SECONDS:180}
 

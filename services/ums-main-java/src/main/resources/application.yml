@@ -24,7 +24,7 @@ mybatis-plus:
 ums:
   ai:
     enabled: true
-    model: qwen4-max    # 临时用千问（glm-5.3 网关未开通）；开通后改回 glm-5.3，或直接设环境变量 UMS_AI_MODEL 覆盖
+    model: deepseek-v4.1-flash    # 公司 AI 网关当前可用模型；可用环境变量 UMS_AI_MODEL 覆盖
     timeout-seconds: 60
     base-url: https://ai.ctaigw.cn/v1
 
@@ -90,7 +90,7 @@ ums:
     # 未配置时调用 LlmAdapter 会报明确错误，不影响应用启动
     base-url: ${UMS_LLM_BASE_URL:}      # 如公司 AI 网关: https://ai.ctaigw.cn/v1
     api-key: ${UMS_LLM_API_KEY:}        # 仅环境变量，不进仓库
-    model: ${UMS_LLM_MODEL:}            # 临时 qwen4-max；glm-5.3 开通后环境变量一词切回
+    model: ${UMS_LLM_MODEL:deepseek-v4.1-flash}   # 公司 AI 网关当前可用模型；环境变量 UMS_LLM_MODEL 可覆盖
     timeout-seconds: 60
 
   analysis:

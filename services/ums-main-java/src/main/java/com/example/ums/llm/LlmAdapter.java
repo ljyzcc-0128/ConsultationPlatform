@@ -9,7 +9,7 @@ package com.example.ums.llm;
  * <pre>
  *   base-url: ${UMS_LLM_BASE_URL}   # 如公司 AI 网关 https://ai.ctaigw.cn/v1
  *   api-key:  ${UMS_LLM_API_KEY}    # 仅环境变量，不进仓库
- *   model:    ${UMS_LLM_MODEL}      # 如 qwen4-max
+ *   model:    ${UMS_LLM_MODEL}      # 如 deepseek-v4.1-flash
  * </pre>
  */
 public interface LlmAdapter {

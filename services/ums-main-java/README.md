@@ -8,7 +8,7 @@
 - MyBatis-Plus 3.5.7 + MySQL 8（Flyway V1–V6 自动迁移）
 - Spring Security + JWT（LOCAL / 公司 IAM 双认证模式）
 - RabbitMQ（事件总线，exchange `ums`，含 DLQ）
-- 公司 AI 网关（OpenAI 兼容协议，AI 摘要/分类/翻译，`qwen4-max`）
+- 公司 AI 网关（OpenAI 兼容协议，AI 摘要/分类/翻译，`deepseek-v4.1-flash`）
 
 ## 模块结构
 

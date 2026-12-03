@@ -17,7 +17,7 @@ public class LlmProperties {
     /** API Key（仅环境变量 UMS_LLM_API_KEY） */
     private String apiKey;
 
-    /** 默认模型：临时 qwen4-max（glm-5.3 网关未开通），开通后切回 glm-5.3 */
+    /** 默认模型：公司 AI 网关当前可用模型 deepseek-v4.1-flash，可用环境变量 UMS_LLM_MODEL 覆盖 */
     private String model;
 
     /** HTTP 超时秒数 */
