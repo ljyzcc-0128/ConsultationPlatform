@@ -135,22 +135,25 @@ public class JingcaiCardSender {
                     "接收人列表为空：请检查 UMS_JINGCAI_RECEIVERS 配置，或是否有 IAM 用户已登录（auto-subscribe）");
         }
 
-        // action_card 消息体：markdown 正文 + 单按钮（single）或多按钮（btns 横排）
+        // action_card 消息体：markdown 正文 + 单按钮（整体跳转 single_title/single_url）
+        // 或多按钮（独立跳转 btn_orientation + btn_json_list 横排，元素为 title/action_url）
         String buttonJson;
         if (buttons.size() == 1) {
             CardButton btn = buttons.get(0);
             buttonJson = "\"single_title\":\"" + escape(btn.title())
                     + "\",\"single_url\":\"" + escape(btn.url()) + "\"";
         } else {
-            StringBuilder btns = new StringBuilder();
-            for (CardButton btn : buttons) {
-                if (btns.length() > 0) {
+            StringBuilder btns = new StringBuilder("[");
+            for (int i = 0; i < buttons.size(); i++) {
+                CardButton btn = buttons.get(i);
+                if (i > 0) {
                     btns.append(',');
                 }
-                btns.append("{\"action_url_title\":\"").append(escape(btn.title()))
+                btns.append("{\"title\":\"").append(escape(btn.title()))
                         .append("\",\"action_url\":\"").append(escape(btn.url())).append("\"}");
             }
-            buttonJson = "\"btn_orientation\":\"1\",\"btns\":[" + btns + "]";
+            btns.append(']');
+            buttonJson = "\"btn_orientation\":\"1\",\"btn_json_list\":" + btns;
         }
         String msg = """
                 {"msgtype":"action_card","action_card":{
