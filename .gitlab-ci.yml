@@ -140,6 +140,7 @@ deploy:dev:
         - services/ums-web/**/*
         - services/ums-crawler-py/**/*
         - deploy/**/*            # 仅改部署配置（compose/nginx/mysql-init）也需同步并重建
+        - .gitlab-ci.yml         # 改部署脚本本身也触发一次部署验证
       when: on_success           # 构建打包成功后自动部署；如需人工确认改成 manual
   script:
     # 1) 准备应用配置：优先取服务器已有 configs/app.env，其次取 GitLab 文件型变量 UMS_APP_ENV
@@ -189,7 +190,21 @@ deploy:dev:
         docker logs --tail 80 ums-main-java;
         exit 1;
       fi
-    - docker exec ums-web wget -qO- http://localhost/ > /dev/null && echo "前端首页可访问"
+    # 注意：必须用 127.0.0.1 而非 localhost —— nginx:alpine 为 musl libc，
+    # localhost 优先解析为 IPv6 ::1，而 nginx 仅 listen IPv4，会 Connection refused
+    - |
+      ok=0
+      for i in $(seq 1 15); do
+        if docker exec ums-web wget -qO- http://127.0.0.1/ >/dev/null 2>&1; then
+          ok=1; echo "前端首页可访问"; break;
+        fi
+        sleep 2
+      done
+      if [ "$ok" != "1" ]; then
+        echo "前端首页健康检查失败，请查看 docker logs ums-web";
+        docker logs --tail 60 ums-web;
+        exit 1;
+      fi
 
 # 生产（10.21.13.76）部署 job 暂未接入：需在 76 单独注册 runner（tag 区分）后，
 # 参照 deploy:dev 增加 deploy:prod（main 分支触发）再恢复。
