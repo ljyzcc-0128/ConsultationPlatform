@@ -50,6 +50,8 @@ const RANGES = [
 ];
 /** 容量段"全部"选项 */
 const CAPACITY_ALL = '全部';
+/** 竞对卡动态列表默认展示条数（完整列表在详情页展示） */
+const DEFAULT_LIST_LIMIT = 3;
 /** 长尾汇总行名（份额/出货统计中固定排末位、渲染灰色） */
 const OTHER_LABEL = '其他';
 
@@ -295,46 +297,29 @@ export function CompetitorPage() {
           <button type="button" className="cp-link">管理关注企业</button>
         </div>
         <div className="cp-cards" data-testid="competitor-cards">
-          {events.length === 0 && (
-            <p className="cp-empty-note">
-              当前「{rangeText}」窗口内暂无竞对动态，可切换更长时间范围查看。
-            </p>
-          )}
           {topCompetitors.length === 0 && (
             <p className="cp-empty-note">「{marketTab}」细分暂无覆盖企业，请切换其他细分查看。</p>
           )}
           {topCompetitors.map((c) => {
-            // 最新动态要点：该企业动态按日期倒序取 3 条标题
+            // 最新动态要点：该企业动态按日期倒序（供卡片列表与分类标签使用）
             const latest = events
               .filter((e) => e.companyName === c.name)
               .slice()
               .sort((a, b) => (b.eventDate ?? '').localeCompare(a.eventDate ?? ''));
-            // 该企业动态涉及的 AI 事件类型（去重、按最新动态先后排列），卡片底部多标签展示
+            // 分类标签取自当前企业动态覆盖的 AI 事件类型（去重、按最新动态先后排列）
             const typeTags = [...new Set(latest.map((e) => e.eventType).filter(Boolean))];
             return (
-              <div key={c.id} className="cp-card">
-                <div className="cp-card-top">
-                  <span className="cp-logo" style={{ background: brandColor(c.name) }}>
-                    {c.logoUrl ? <img src={c.logoUrl} alt={c.name} /> : c.name.slice(0, 1)}
-                  </span>
-                  <span className="cp-card-name">{c.name}</span>
-                  <span className="cp-key-tag"><StarFilled /> 重点对标</span>
-                </div>
-                <div className="cp-card-stats">
-                  <span className="cp-stat"><b>{c.trackCount}条</b><small>本期跟踪</small></span>
-                  <span className="cp-stat"><b>{c.keyEventCount}项</b><small>重要动态</small></span>
-                  <img className="cp-card-img" src={THUMB_IMG} alt="" />
-                </div>
-                <ul className="cp-card-bullets">
-                  {latest.slice(0, 3).map((e) => <li key={e.id}>{e.title}</li>)}
-                </ul>
-                {/* AI 事件类型标签（多标签展示，位于原细分标签位置） */}
-                {typeTags.length > 0 && (
-                  <div className="cp-card-tags">
-                    {typeTags.map((t) => <span key={t} className="cp-type-tag">{t}</span>)}
-                  </div>
-                )}
-              </div>
+              <CompetitorCard
+                key={c.id}
+                name={c.name}
+                logoUrl={c.logoUrl}
+                color={brandColor(c.name)}
+                trackCount={c.trackCount}
+                importantCount={c.keyEventCount}
+                tags={typeTags}
+                items={latest.map((e) => e.title)}
+                emptyText={`${rangeText}暂无跟踪动态`}
+              />
             );
           })}
         </div>
@@ -396,6 +381,99 @@ export function CompetitorPage() {
             </div>
           ))}
         </section>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 核心竞对情报卡（组件化）：从上到下固定结构——
+ * 1. 头部行：Logo + 企业名 + 【重点对标】（可点击隐藏的开关）
+ * 2. KPI 行：本期跟踪 / 重要动态（大号加粗深绿数字）
+ * 3. 分类标签行：动态胶囊标签，自动换行
+ * 4. 动态列表区：默认最多展示 3 条（完整列表后续在「查看详情」页展示）；无数据进入空状态
+ * 5. 卡片右下角：文字按钮「查看详情」，无数据时置灰
+ */
+function CompetitorCard({
+  name,
+  logoUrl,
+  color,
+  trackCount,
+  importantCount,
+  tags,
+  items,
+  emptyText,
+}: {
+  name: string;
+  logoUrl: string | null;
+  color: string;
+  trackCount: number;
+  importantCount: number;
+  tags: string[];
+  items: string[];
+  emptyText: string;
+}) {
+  /** 重点对标标签开关（显示 / 隐藏） */
+  const [focusOn, setFocusOn] = useState(true);
+  const empty = items.length === 0;
+  /** 列表默认最多展示 DEFAULT_LIST_LIMIT 条，完整列表后续在「查看详情」页展示 */
+  const shown = items.slice(0, DEFAULT_LIST_LIMIT);
+
+  return (
+    <div className={`cp-card${empty ? ' is-empty' : ''}`}>
+      {/* 1. 头部行 */}
+      <div className="cp-card-top">
+        <span className="cp-logo" style={{ background: color }}>
+          {logoUrl ? <img src={logoUrl} alt={name} /> : name.slice(0, 1)}
+        </span>
+        <span className="cp-card-name">{name}</span>
+        {focusOn && (
+          <button
+            type="button"
+            className="cp-key-tag"
+            title="点击隐藏该标签"
+            onClick={() => setFocusOn(false)}
+          >
+            <StarFilled /> 重点对标
+          </button>
+        )}
+      </div>
+
+      {/* 2. KPI 数据行 */}
+      <div className="cp-card-stats">
+        <span className="cp-stat"><b>{trackCount}<i>条</i></b><small>本期跟踪</small></span>
+        <span className="cp-stat"><b>{importantCount}<i>项</i></b><small>重要动态</small></span>
+      </div>
+
+      {/* 3. 分类标签行 */}
+      {tags.length > 0 && (
+        <div className="cp-card-tags">
+          {tags.map((t) => <span key={t} className="cp-type-tag">{t}</span>)}
+        </div>
+      )}
+
+      {/* 4. 动态列表区 / 空状态 */}
+      {empty ? (
+        <div className="cp-card-empty">
+          <svg width="30" height="30" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+            <rect x="4" y="7" width="26" height="20" rx="3" stroke="#b8c6bd" strokeWidth="1.6" />
+            <path d="M4 13h26" stroke="#b8c6bd" strokeWidth="1.6" />
+            <path d="M10 20h6" stroke="#b8c6bd" strokeWidth="1.6" strokeLinecap="round" />
+            <path d="M10 24h11" stroke="#cfd9d2" strokeWidth="1.6" strokeLinecap="round" />
+          </svg>
+          <p>{emptyText}</p>
+        </div>
+      ) : (
+        <ul className="cp-card-bullets">
+          {shown.map((t) => <li key={t}>{t}</li>)}
+        </ul>
+      )}
+
+      {/* 5. 卡片右下角 */}
+      <div className="cp-card-foot">
+        <button type="button" className="cp-card-detail" disabled={empty}>
+          查看详情 →
+        </button>
       </div>
     </div>
   );

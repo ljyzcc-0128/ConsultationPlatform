@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   DatabaseOutlined,
@@ -8,6 +9,8 @@ import {
   FileSearchOutlined,
   InboxOutlined,
   ArrowLeftOutlined,
+  LeftOutlined,
+  RightOutlined,
 } from '@ant-design/icons';
 
 const MENU_ITEMS = [
@@ -21,20 +24,26 @@ const MENU_ITEMS = [
 ];
 
 /**
- * 管理后台布局（与整体双主题风格统一）。
- * 自定义玻璃态侧栏 + 内容区，替代 Ant Design Sider/Menu；
- * 背景继承 AppLayout 的极光/星空装饰层，视觉由全局 theme.css 控制。
+ * 管理后台布局：深色炭墨绿极简商务科技风侧栏（始终深色，独立于前台主题）。
+ * 顶部 logo + 产品名；线性图标 + 文字菜单；选中为深祖母绿圆角高亮块；
+ * 右侧纤细箭头可折叠为图标栏。视觉由 theme.css 的 .admin-* 控制。
  */
 export function AdminLayout() {
   const { pathname } = useLocation();
   const selected = pathname.split('/')[2] ?? 'sources';
+  const [collapsed, setCollapsed] = useState(false);
 
   return (
-    <div className="admin-shell">
+    <div className={`admin-shell${collapsed ? ' is-collapsed' : ''}`}>
       <aside className="admin-sider">
         <div className="admin-brand">
-          <span className="admin-brand-mark" />
-          <span>管理后台</span>
+          <span className="admin-brand-mark">
+            <img src="/brand-mark.png" alt="储能智讯" />
+          </span>
+          <span className="admin-brand-text">
+            <strong>储能智讯</strong>
+            <em>ESS DYNAMIS</em>
+          </span>
         </div>
 
         <nav className="admin-nav">
@@ -43,17 +52,27 @@ export function AdminLayout() {
               key={item.key}
               to={`/admin/${item.key}`}
               className={selected === item.key ? 'active' : ''}
+              title={item.label}
             >
               <span className="admin-nav-icon">{item.icon}</span>
-              {item.label}
+              <span className="admin-nav-label">{item.label}</span>
             </NavLink>
           ))}
         </nav>
 
-        <Link to="/feed" className="admin-back">
+        <Link to="/feed" className="admin-back" title="返回前台">
           <ArrowLeftOutlined />
-          返回前台
+          <span className="admin-nav-label">返回前台</span>
         </Link>
+
+        <button
+          type="button"
+          className="admin-collapse"
+          onClick={() => setCollapsed((v) => !v)}
+          aria-label={collapsed ? '展开菜单' : '收起菜单'}
+        >
+          {collapsed ? <RightOutlined /> : <LeftOutlined />}
+        </button>
       </aside>
 
       <div className="admin-content">

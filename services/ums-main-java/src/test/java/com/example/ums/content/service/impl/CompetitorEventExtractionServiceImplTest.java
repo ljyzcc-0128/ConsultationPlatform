@@ -119,6 +119,21 @@ class CompetitorEventExtractionServiceImplTest {
     }
 
     @Test
+    void normalizeScenario_enumAndVariants() {
+        for (String s : List.of("独立储能", "光伏配储", "风电配储", "微电网", "备电", "AIDC", "其他")) {
+            assertEquals(s, CompetitorEventExtractionServiceImpl.normalizeScenario(s));
+        }
+        assertEquals("AIDC", CompetitorEventExtractionServiceImpl.normalizeScenario("数据中心备电"));
+        assertEquals("光伏配储", CompetitorEventExtractionServiceImpl.normalizeScenario("光伏侧配套储能"));
+        assertEquals("风电配储", CompetitorEventExtractionServiceImpl.normalizeScenario("风力配储"));
+        assertEquals("微电网", CompetitorEventExtractionServiceImpl.normalizeScenario("微网项目"));
+        assertEquals("独立储能", CompetitorEventExtractionServiceImpl.normalizeScenario("电网侧独立项目"));
+        assertEquals("其他", CompetitorEventExtractionServiceImpl.normalizeScenario("未知场景"));
+        assertNull(CompetitorEventExtractionServiceImpl.normalizeScenario(null));
+        assertNull(CompetitorEventExtractionServiceImpl.normalizeScenario("  "));
+    }
+
+    @Test
     void resolveCompany_exactThenContains() {
         List<Map<String, Object>> watchlist = List.of(
                 Map.of("id", 1L, "name", "宁德时代"),
@@ -194,19 +209,19 @@ class CompetitorEventExtractionServiceImplTest {
                 .thenReturn(new ExtractionResult(List.of(
                         // ① 正常发布：高置信 + 6.25MWh → 大储 + 市场拓展（新品映射）
                         new ExtractedEvent("a-1", "宁德时代", "新品", "EnerC+ 6.25MWh 系统海外批量交付",
-                                "完成海外首批批量交付。", 6.25, null, "欧洲", null, "P1", 0.9),
+                                "完成海外首批批量交付。", 6.25, null, "欧洲", null, "独立储能", "P1", 0.9),
                         // ② 低置信 → PENDING 待人工确认
                         new ExtractedEvent("a-1", "宁德时代", "签约", "与欧洲能源集团签署供货协议",
-                                "签署 4GWh 供货协议。", null, null, "欧洲", "大储", "P2", 0.4),
+                                "签署 4GWh 供货协议。", null, null, "欧洲", "大储", "AIDC", "P2", 0.4),
                         // ③ 名单外公司 → 丢弃
                         new ExtractedEvent("a-1", "华为数字能源", "订单", "获得储能订单", "获得订单。",
-                                null, null, "国内", null, "P3", 0.8),
+                                null, null, "国内", null, null, "P3", 0.8),
                         // ④ 标题与已有演示事件重复 → 去重
                         new ExtractedEvent("a-1", "阳光电源", "中标", "阳光电源中标沙特 7.8GWh 独立储能项目",
-                                "中标沙特项目。", null, null, "中东", null, "P1", 0.9),
+                                "中标沙特项目。", null, null, "中东", null, null, "P1", 0.9),
                         // ⑤ 六类之外的非法类型 → 丢弃
                         new ExtractedEvent("a-1", "宁德时代", "融资", "完成融资", "完成融资。",
-                                null, null, null, null, "P3", 0.8)),
+                                null, null, null, null, null, "P3", 0.8)),
                         List.of()));
 
         ExtractionReport r = service.extractForLatest(false);
@@ -227,6 +242,7 @@ class CompetitorEventExtractionServiceImplTest {
         assertEquals("新品发布", published.getEventType()); // 六类 → 页面五类映射
         assertEquals("新品", published.getEventCategory());
         assertEquals("大储", published.getSegment()); // 6.25MWh 阈值规则
+        assertEquals("独立储能", published.getScenario()); // 应用场景归一化
         assertEquals("P1", published.getImportance());
         assertEquals(Integer.valueOf(0), published.getIsDemo());
         assertEquals("a-1", published.getNewsId());
@@ -236,6 +252,7 @@ class CompetitorEventExtractionServiceImplTest {
                 .filter(x -> "PENDING".equals(x.getReviewStatus())).findFirst().orElseThrow();
         assertEquals("市场拓展", pendingRow.getEventType());
         assertEquals("大储", pendingRow.getSegment()); // LLM 上下文判断（无容量）
+        assertEquals("AIDC", pendingRow.getScenario());
 
         verify(aiLogMapper).insert(any(com.example.ums.ai.model.AiProcessingLog.class));
     }
@@ -309,6 +326,7 @@ class CompetitorEventExtractionServiceImplTest {
         private Double capacityKwh;
         private String region;
         private String segment;
+        private String scenario;
         private String importance;
         private Double confidence;
 
@@ -323,7 +341,7 @@ class CompetitorEventExtractionServiceImplTest {
 
         ExtractedEvent build() {
             return new ExtractedEvent(newsId, companyName, eventType, title, summary,
-                    capacityMwh, capacityKwh, region, segment, importance, confidence);
+                    capacityMwh, capacityKwh, region, segment, scenario, importance, confidence);
         }
     }
 

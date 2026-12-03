@@ -30,6 +30,11 @@ vi.mock('../api/supplyChain', () => ({
   fetchMaterials: vi.fn(),
 }));
 
+// 市场规模与趋势页（market 维度内嵌）接口 mock
+vi.mock('../api/market', () => ({
+  fetchMarketOverview: vi.fn(),
+}));
+
 import { AnalysisPage } from '../pages/analysis/AnalysisPage';
 import { ThemeProvider } from '../theme/ThemeProvider';
 import { fetchLatestDataDate } from '../api/news';
@@ -37,9 +42,11 @@ import { fetchDimensionBrief, fetchInsights } from '../api/insight';
 import { fetchCompetitorOverview } from '../api/competitor';
 import { fetchAnalysisHomeOverview } from '../api/analysisHome';
 import { fetchMaterials } from '../api/supplyChain';
+import { fetchMarketOverview } from '../api/market';
 import type { DimensionBrief, InsightListItem, InsightPage } from '../api/insight';
 import type { CompetitorOverview } from '../api/competitor';
 import type { HomeOverview } from '../api/analysisHome';
+import type { MarketOverview } from '../api/market';
 
 /** 可发布情报（模拟真实数据形态：分类对齐四维度映射） */
 const INSIGHTS: InsightListItem[] = [
@@ -237,6 +244,74 @@ const COMPETITOR_OVERVIEW: CompetitorOverview = {
   ],
 };
 
+/** 市场规模与趋势页聚合数据（真实口径：cp_competitor_event 签约/中标容量聚合） */
+const MARKET_OVERVIEW: MarketOverview = {
+  isDemo: false,
+  range: { code: '90d', label: '近90天', dateFrom: '2026-09-02', dateTo: '2026-12-01' },
+  kpis: [
+    { key: 'capacity', label: '本期签约/中标容量', value: '9.73', unit: 'GWh', sub: '签约 7.70 + 中标 2.03' },
+    { key: 'mom', label: '环比', value: '—', unit: '', sub: '无上一周期基准' },
+    { key: 'region', label: '重点区域', value: '沙特阿拉伯', unit: '', sub: '9.50 GWh' },
+    { key: 'segment', label: '主力细分', value: '大储', unit: '', sub: '17.97 GWh' },
+  ],
+  categories: [
+    { category: '签约', mwh: 7700.02, cnt: 3, sharePct: 42.8 },
+    { category: '扩产', mwh: 7000, cnt: 1, sharePct: 38.9 },
+    { category: '中标', mwh: 2031, cnt: 3, sharePct: 11.3 },
+    { category: '出货', mwh: 1243, cnt: 2, sharePct: 6.9 },
+  ],
+  regions: [
+    { region: '沙特阿拉伯', mwh: 9500, cnt: 3, sharePct: 52.9 },
+    { region: '澳大利亚', mwh: 4000.02, cnt: 1, sharePct: 22.3 },
+    { region: '泰国', mwh: 2000, cnt: 1, sharePct: 11.1 },
+    { region: '英国', mwh: 1243, cnt: 1, sharePct: 6.9 },
+    { region: '智利', mwh: 1200, cnt: 1, sharePct: 6.7 },
+    { region: '中国', mwh: 31, cnt: 1, sharePct: 0.2 },
+  ],
+  segments: [
+    { segment: '大储', mwh: 17974, cnt: 8, sharePct: 99.9 },
+    { segment: '工商储', mwh: 0.02, cnt: 1, sharePct: 0.1 },
+  ],
+  structures: [
+    { category: '签约', segment: '大储', mwh: 7700.02 },
+    { category: '扩产', segment: '大储', mwh: 7000 },
+    { category: '中标', segment: '大储', mwh: 2031 },
+    { category: '出货', segment: '大储', mwh: 1243 },
+  ],
+  products: [
+    {
+      companyName: '宁德时代',
+      productName: 'EnerC+',
+      productType: '集装箱系统',
+      segment: '大储',
+      capacityValue: 6.25,
+      capacityUnit: 'MWh',
+    },
+  ],
+  trend: [{ month: '2026-11', mwh: 17974.02, cnt: 9 }],
+  insights: ['近90天**签约/中标容量 9.73 GWh**，其中签约占比最高。'],
+  observations: [
+    {
+      source: 'daily',
+      dimension: '市场规模与趋势',
+      title: '今日市场规模与趋势分析',
+      summary: '签约与中标容量合计 9.73 GWh。',
+      judgment: '机会扩大',
+      date: '2026-12-01',
+      importance: null,
+    },
+    {
+      source: 'insight',
+      dimension: '市场规模与需求',
+      title: '全球大储需求保持高增',
+      summary: '中东非装机增速领先。',
+      judgment: null,
+      date: '2026-11-28',
+      importance: 'P1',
+    },
+  ],
+};
+
 function renderAt(path: string) {
   return render(
     <ThemeProvider>
@@ -261,6 +336,8 @@ beforeEach(() => {
   vi.mocked(fetchAnalysisHomeOverview).mockResolvedValue(HOME_OVERVIEW);
   // 原材料市场接口默认失败 → 首页供应链动态回退总览锂价序列
   vi.mocked(fetchMaterials).mockRejectedValue(new Error('跳过'));
+  // 市场规模与趋势页接口默认返回真实口径聚合数据
+  vi.mocked(fetchMarketOverview).mockResolvedValue(MARKET_OVERVIEW);
 });
 
 describe('分析中心首页（全球储能产业态势总览）', () => {
@@ -372,11 +449,33 @@ describe('维度子页（每日综述 + 事件情报）', () => {
     expect(screen.queryByText(/事件情报 · /)).not.toBeInTheDocument();
   });
 
-  it('维度无事件时展示空态说明', async () => {
-    vi.mocked(fetchDimensionBrief).mockRejectedValue(new Error('404'));
-    vi.mocked(fetchInsights).mockResolvedValue(INSIGHT_PAGE);
+  it('market 维度渲染市场规模页：KPI/市场规模概览/区域/市场结构/产品/趋势/观察', async () => {
     renderAt('/analysis/market');
 
-    expect(await screen.findByText(/暂无事件情报/)).toBeInTheDocument();
+    // 页头与数据口径标注（真实数据）
+    expect(await screen.findByTestId('market-page')).toBeInTheDocument();
+    expect(screen.getByText('分析中心 / 市场规模与趋势')).toBeInTheDocument();
+    expect(screen.getByText('真实数据')).toBeInTheDocument();
+    // KPI（签约/中标容量 GWh 口径 + 重点区域）
+    expect(screen.getByTestId('market-kpis').textContent).toContain('9.73');
+    expect(screen.getByTestId('market-kpis').textContent).toContain('沙特阿拉伯');
+    // 各区块挂载
+    expect(screen.getByTestId('market-map')).toBeInTheDocument();
+    expect(screen.getByTestId('market-structure')).toBeInTheDocument();
+    expect(screen.getByTestId('market-regions')).toBeInTheDocument();
+    expect(screen.getByTestId('market-products')).toBeInTheDocument();
+    expect(screen.getByTestId('market-trend')).toBeInTheDocument();
+    expect(screen.getByTestId('market-observations')).toBeInTheDocument();
+    // 区域排行（归一后国家名 + 占比）
+    expect(screen.getByTestId('market-regions').textContent).toContain('沙特阿拉伯');
+    expect(screen.getByTestId('market-regions').textContent).toContain('52.9%');
+    // 市场结构（事件类型 × 细分 100% 堆叠）与产品容量段表格
+    expect(screen.getByTestId('market-structure').textContent).toContain('扩产');
+    expect(screen.getByTestId('market-products').textContent).toContain('EnerC+');
+    // 市场观察卡片
+    expect(screen.getByTestId('market-observations').textContent).toContain('全球大储需求保持高增');
+    // market 维度由市场规模页独占：不再渲染每日分析/事件情报区块
+    expect(screen.queryByTestId('dimension-brief-market')).not.toBeInTheDocument();
+    expect(screen.queryByText(/事件情报 · /)).not.toBeInTheDocument();
   });
 });

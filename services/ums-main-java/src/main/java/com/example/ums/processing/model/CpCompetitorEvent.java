@@ -38,6 +38,9 @@ public class CpCompetitorEvent {
     /** 细分市场：大储/工商储/户储（AI 容量阈值归类，演示数据为 null） */
     private String segment;
 
+    /** 应用场景：独立储能/光伏配储/风电配储/微电网/备电/AIDC/其他（AI 抽取，未识别为 null） */
+    private String scenario;
+
     /** 事件所在区域（AI 抽取） */
     private String region;
 
@@ -80,6 +83,8 @@ public class CpCompetitorEvent {
     public void setEventCategory(String eventCategory) { this.eventCategory = eventCategory; }
     public String getSegment() { return segment; }
     public void setSegment(String segment) { this.segment = segment; }
+    public String getScenario() { return scenario; }
+    public void setScenario(String scenario) { this.scenario = scenario; }
     public String getRegion() { return region; }
     public void setRegion(String region) { this.region = region; }
     public BigDecimal getCapacityMwh() { return capacityMwh; }

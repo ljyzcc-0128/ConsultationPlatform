@@ -1,18 +1,27 @@
-/* ============ 新版应用壳：深藏青侧边栏 + 白顶栏（设计稿 v2） ============ */
+/* ============ 新版应用壳：深炭墨绿渐变侧边栏 + 白顶栏（对齐设计稿） ============ */
 
 .app-shell {
   min-height: 100vh;
   background: #f3f7f4;
 }
 
-/* ---- 侧边栏 ---- */
+/* ---- 侧边栏：深炭墨绿竖向柔和渐变，哑光磨砂、低反光、无噪点 ---- */
 .shell-sidebar {
   position: fixed;
   top: 0;
   left: 0;
   bottom: 0;
-  width: 220px;
-  background: #0e3a2d;
+  width: 224px;
+  background: linear-gradient(
+    180deg,
+    #0b1f1e 0%,
+    #0b211e 12%,
+    #0e2825 34%,
+    #123a31 56%,
+    #174438 70%,
+    #1a4f41 84%,
+    #1e6650 100%
+  );
   color: #fff;
   display: flex;
   flex-direction: column;
@@ -73,31 +82,33 @@
 .shell-nav-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   padding: 11px 14px;
-  border: none;
-  border-radius: 9px;
+  border: 1px solid transparent;
+  border-radius: 10px;
   background: transparent;
-  color: rgba(255, 255, 255, 0.78);
+  color: rgba(255, 255, 255, 0.72);
   font-size: 14px;
   font-family: inherit;
   text-align: left;
   text-decoration: none;
   cursor: pointer;
   width: 100%;
-  transition: background 0.15s, color 0.15s;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 
 .shell-nav-item:hover {
   color: #fff;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.06);
 }
 
-/* 无子菜单一级项激活：绿色胶囊 */
+/* 无子菜单一级项激活：偏深祖母绿圆角高亮块（柔和内阴影 + 浅描边，不刺眼） */
 .shell-nav-item.active {
-  background: #1d7a46;
+  background: linear-gradient(180deg, #1f5c45, #1a503c);
+  border-color: rgba(120, 226, 178, 0.32);
   color: #fff;
   font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 10px rgba(0, 0, 0, 0.22);
 }
 
 .shell-nav-icon {
@@ -108,9 +119,9 @@
   flex: none;
 }
 
-/* 分组标题行：展开时浅色带（设计稿"分析中心"底色） */
+/* 分组标题行：展开时浅色带（设计稿"分析中心"底色，半透明白叠加） */
 .shell-nav-parent.is-open {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.07);
   color: #fff;
   font-weight: 600;
 }
@@ -144,22 +155,26 @@
   align-items: center;
   gap: 9px;
   padding: 9px 12px;
-  border-radius: 8px;
+  border: 1px solid transparent;
+  border-radius: 9px;
   font-size: 13px;
   color: rgba(255, 255, 255, 0.66);
   text-decoration: none;
-  transition: background 0.15s, color 0.15s;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 
 .shell-nav-child:hover {
   color: #fff;
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.06);
 }
 
+/* 子项当前页：偏深祖母绿圆角高亮块 + 浅描边（与一级项高亮一致） */
 .shell-nav-child.active {
-  background: #1d7a46;
+  background: linear-gradient(180deg, #1f5c45, #1a503c);
+  border-color: rgba(120, 226, 178, 0.32);
   color: #fff;
   font-weight: 500;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 10px rgba(0, 0, 0, 0.22);
 }
 
 .shell-sidebar-foot {
@@ -171,7 +186,7 @@
 
 /* ---- 主区域 ---- */
 .shell-main {
-  margin-left: 220px;
+  margin-left: 224px;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -1243,17 +1258,29 @@ a.nb-link:hover {
 .cp-cards {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
+  gap: 18px;
+  align-items: stretch;
 }
 
 .cp-card {
   border: 1px solid var(--cp-line);
-  border-radius: 12px;
-  padding: 14px 16px;
+  border-radius: 8px;
+  padding: 20px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  background: linear-gradient(180deg, #fbfefc, #fff);
+  gap: 14px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(20, 45, 32, 0.04), 0 6px 18px rgba(20, 45, 32, 0.05);
+  transition: box-shadow 0.18s, transform 0.18s;
+}
+
+.cp-card:hover {
+  box-shadow: 0 2px 6px rgba(20, 45, 32, 0.07), 0 14px 30px rgba(20, 45, 32, 0.08);
+  transform: translateY(-2px);
+}
+
+.cp-card.is-empty {
+  background: #fcfdfc;
 }
 
 .cp-card-top {
@@ -1290,18 +1317,29 @@ a.nb-link:hover {
 
 .cp-key-tag {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: inherit;
   font-size: 11px;
   color: #d97706;
   background: #fff4e5;
+  border: none;
   border-radius: 10px;
-  padding: 2px 8px;
+  padding: 3px 8px;
   white-space: nowrap;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+.cp-key-tag:hover {
+  opacity: 0.75;
 }
 
 .cp-card-stats {
   display: flex;
   align-items: flex-end;
-  gap: 16px;
+  gap: 22px;
 }
 
 .cp-stat {
@@ -1310,16 +1348,26 @@ a.nb-link:hover {
 }
 
 .cp-stat b {
-  font-size: 20px;
+  font-size: 26px;
   font-weight: 800;
   color: var(--cp-green-deep);
-  line-height: 1.1;
+  line-height: 1.05;
+}
+
+.cp-stat b i {
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--cp-green-deep);
+  opacity: 0.65;
+  margin-left: 2px;
 }
 
 .cp-stat small {
   font-size: 11px;
   color: #94a3b8;
   white-space: nowrap;
+  margin-top: 2px;
 }
 
 .cp-type-tag {
@@ -1329,26 +1377,13 @@ a.nb-link:hover {
   border-radius: 10px;
   padding: 2px 8px;
   white-space: nowrap;
-  margin-bottom: 3px;
 }
 
-.cp-card-img {
-  width: 64px;
-  height: 46px;
-  border-radius: 8px;
-  object-fit: cover;
-  margin-left: auto;
-  border: 1px solid var(--cp-line);
-}
-
-/* 竞对卡底部 AI 事件类型标签行（多标签展示） */
+/* 竞对卡分类标签行（动态标签，自动换行） */
 .cp-card-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 9px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--cp-line);
+  gap: 6px;
 }
 
 .cp-seg-tag {
@@ -1364,9 +1399,10 @@ a.nb-link:hover {
   list-style: none;
   margin: 0;
   padding: 0;
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 8px;
 }
 
 .cp-card-bullets li {
@@ -1376,7 +1412,7 @@ a.nb-link:hover {
   line-height: 1.55;
   color: #4a5772;
   display: -webkit-box;
-  -webkit-line-clamp: 1;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -1390,6 +1426,53 @@ a.nb-link:hover {
   height: 5px;
   border-radius: 50%;
   background: var(--cp-green);
+}
+
+/* 竞对卡空状态（居中浅灰图标 + 文案） */
+.cp-card-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 96px;
+  text-align: center;
+}
+
+.cp-card-empty p {
+  margin: 0;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+/* 竞对卡底部「查看详情」（右下角，无数据置灰） */
+.cp-card-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--cp-line);
+}
+
+.cp-card-detail {
+  border: none;
+  background: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--cp-green);
+  cursor: pointer;
+}
+
+.cp-card-detail:hover:not(:disabled) {
+  color: #0f5533;
+}
+
+.cp-card-detail:disabled {
+  color: #c2ccc6;
+  cursor: not-allowed;
 }
 
 /* ---- 竞争格局概览：绿色胶囊 Tab ---- */

@@ -64,6 +64,9 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
             "扩产", "产能布局");
     /** 细分市场合法值 */
     public static final Set<String> SEGMENTS = Set.of("大储", "工商储", "户储");
+    /** 应用场景合法值（市场规模与趋势·市场结构口径，与前端筛选项一致；无法判断为空） */
+    public static final Set<String> SCENARIOS =
+            Set.of("独立储能", "光伏配储", "风电配储", "微电网", "备电", "AIDC", "其他");
     /** 重要度合法值 */
     private static final Set<String> IMPORTANCES = Set.of("P1", "P2", "P3");
     /** ai_processing_log.error_summary 截断 */
@@ -265,6 +268,7 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
         row.setNewsId(ev.newsId());
         row.setIsDemo(0);
         row.setSegment(classifySegment(ev));
+        row.setScenario(normalizeScenario(ev.scenario()));
         row.setRegion(truncate(blank(ev.region()).trim(), 64));
         row.setConfidence(BigDecimal.valueOf(confidence).setScale(3, RoundingMode.HALF_UP));
         row.setReviewStatus(confidence < props.getMinConfidence() ? "PENDING" : "PUBLISHED");
@@ -342,6 +346,38 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
         }
         String llm = ev.segment();
         return llm != null && SEGMENTS.contains(llm.trim()) ? llm.trim() : null;
+    }
+
+    /**
+     * 应用场景归一化：合法枚举值采信，容忍常见变体（储能/配储/AIDC/数据中心等）映射回七类，无法识别返回 null。
+     */
+    static String normalizeScenario(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String s = raw.trim();
+        if (SCENARIOS.contains(s)) {
+            return s;
+        }
+        if (s.contains("AIDC") || s.contains("aidc") || s.contains("数据中心") || s.contains("算力")) {
+            return "AIDC";
+        }
+        if (s.contains("光伏")) {
+            return "光伏配储";
+        }
+        if (s.contains("风电") || s.contains("风力")) {
+            return "风电配储";
+        }
+        if (s.contains("微电网") || s.contains("微网")) {
+            return "微电网";
+        }
+        if (s.contains("备电") || s.contains("备用")) {
+            return "备电";
+        }
+        if (s.contains("独立") || s.contains("电网侧") || s.contains("表前")) {
+            return "独立储能";
+        }
+        return "其他";
     }
 
     /** 六类原类目归一化（容忍 LLM 输出「新品发布」「扩产规划」等变体，关键词映射回六类） */
@@ -442,6 +478,7 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
             Double capacityKwh,
             String region,
             String segment,
+            String scenario,
             String importance,
             Double confidence) {
     }
@@ -488,6 +525,7 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
                 - title 用不超过 40 字概括事件本身；summary 60-150 字基于原文事实撰写，禁止编造
                 - capacityMwh/capacityKwh：原文明确提到项目/产品/产能容量数值时换算填入（MWh 用大写兆瓦时口径，kWh 用千瓦时口径），未提到填 null；两个单位只填其一
                 - segment：无容量数字时按上下文判断细分（大储=电网侧/表前大型储能，工商储=工商业表后储能，户储=家庭储能），无法判断填 null
+                - scenario：该事件的应用场景（独立储能|光伏配储|风电配储|微电网|备电|AIDC|其他），无法判断填 null
                 - importance：P1=重大战略级动态（大额订单/重大发布/重大扩产），P2=较重要，P3=一般动态
                 - confidence：判断该条确实是名单公司动态的置信度（0-1）
 
@@ -511,6 +549,7 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
                   "capacityKwh": null,
                   "region": "事件所在区域，未知填 null",
                   "segment": "大储|工商储|户储|null",
+                  "scenario": "独立储能|光伏配储|风电配储|微电网|备电|AIDC|其他|null",
                   "importance": "P1|P2|P3",
                   "confidence": 0.9
                 }],

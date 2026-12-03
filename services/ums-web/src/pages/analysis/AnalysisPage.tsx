@@ -5,6 +5,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { DIMENSION_KEY_TO_LABEL } from '../../constants/analysis';
 import { fetchLatestDataDate } from '../../api/news';
 import { CompetitorPage } from './CompetitorPage';
+import { MarketSizePage } from './MarketSizePage';
 import { AnalysisHomePage } from './AnalysisHomePage';
 import {
   fetchDimensionBrief,
@@ -179,8 +180,8 @@ function DimensionTab({ dimKey }: { dimKey: string }) {
     let cancelled = false;
     setBrief(null);
     setBriefError(false);
-    // industry 维度由竞品页独占，不请求每日分析
-    if (dimKey === 'industry') return () => { cancelled = true; };
+    // industry / market 维度由专属页独占，不请求每日分析
+    if (dimKey === 'industry' || dimKey === 'market') return () => { cancelled = true; };
     if (date === undefined) {
       // 统一日期解析中：不请求，保持"分析加载中"占位
       return () => {
@@ -195,9 +196,11 @@ function DimensionTab({ dimKey }: { dimKey: string }) {
 
   return (
     <>
-      {/* 竞品页（行业与竞品维度专属：自带页头/筛选，独占该维度页，不渲染默认标题与日期筛选） */}
+      {/* 专属页（自带页头/筛选，独占该维度页，不渲染默认标题与日期筛选） */}
       {dimKey === 'industry' ? (
         <CompetitorPage />
+      ) : dimKey === 'market' ? (
+        <MarketSizePage />
       ) : (
         <>
           <div className="dim-head">
