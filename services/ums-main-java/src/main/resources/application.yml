@@ -70,8 +70,11 @@ ums:
   jingcai:
     enabled: false
     timeout-seconds: 10
-    # 卡片形态：ACTION_CARD（工作通知 action_card，默认）/ INTERACTIVE_CARD（互动卡片，需卡片平台模板）
-    card-mode: ACTION_CARD
+    # 卡片形态（环境变量 UMS_JINGCAI_CARD_MODE 覆盖）：
+    # ROBOT_CARD（默认：机器人单聊 markdown，会话内直接内联完整详情，全客户端支持、免模板）
+    # / ACTION_CARD（工作通知 action_card）/ INTERACTIVE_CARD（互动卡片，需卡片平台模板）/ AI_CARD
+    # 注意：TUWEN_CARD 已废弃（内置 TuWenCard01 丢正文与按钮），命中时按 ROBOT_CARD 处理
+    card-mode: ${UMS_JINGCAI_CARD_MODE:ROBOT_CARD}
     # 卡片顶部整幅封面图：开关 + 交付方式（URL=公网接口实时渲染，默认 / MEDIA_ID=上传钉钉媒体文件）
     banner-enabled: true
     banner-delivery: URL

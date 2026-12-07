@@ -99,22 +99,13 @@ public class JingcaiDepartmentPushService {
                 int delivered = cardSender.sendInteractiveCard(newsDigestService.buildCardParamMap(items),
                         mediaMap, newsReceivers, "jingcai-news-" + LocalDate.now().format(YMD) + "-");
                 taskIds.put(groupKey, (long) delivered);
-            } else if ("TUWEN_CARD".equalsIgnoreCase(props.getCardMode())) {
-                // 轻量级互动卡片（官方内置图文模板 TuWenCard01）：会话内直接内联渲染富卡片
-                // （封面图 + 标题 + 序号资讯条目 + 底部双按钮），逐接收人投放到 IM 机器人单聊
-                List<JingcaiCardSender.AiCardItem> tuwenItems = items.stream()
-                        .map(it -> new JingcaiCardSender.AiCardItem(it.title(), it.desc(), it.url()))
-                        .toList();
-                int delivered = cardSender.sendTuWenCard(newsDigestService.title(), tuwenItems,
-                        newsDigestService.buildBanner(),
-                        List.of(new JingcaiCardSender.CardButton("📰 资讯中心", props.getNewsCardLink()),
-                                new JingcaiCardSender.CardButton("📊 分析中心", props.getAnalysisCardLink())),
-                        newsReceivers, "jingcai-news-tuwen-" + LocalDate.now().format(YMD) + "-");
-                taskIds.put(groupKey, (long) delivered);
-            } else if ("ROBOT_CARD".equalsIgnoreCase(props.getCardMode())) {
+            } else if ("ROBOT_CARD".equalsIgnoreCase(props.getCardMode())
+                    || "TUWEN_CARD".equalsIgnoreCase(props.getCardMode())) {
                 // 机器人单聊 markdown 卡片：会话气泡内直接内联渲染完整详情
                 // （封面图 + 标题 + 序号资讯条目 + 底部双链接），全客户端版本支持、无需卡片模板，
-                // 省去"预览卡片/查看详情"二次点击
+                // 省去"预览卡片/查看详情"二次点击。
+                // 注：TUWEN_CARD 为历史取值，已废弃（钉钉内置 TuWenCard01 只渲染 header+封面、
+                // 丢弃正文与按钮），命中时统一走本实现，避免旧配置继续产出残缺卡片
                 List<JingcaiCardSender.AiCardItem> robotItems = items.stream()
                         .map(it -> new JingcaiCardSender.AiCardItem(it.title(), it.desc(), it.url()))
                         .toList();
