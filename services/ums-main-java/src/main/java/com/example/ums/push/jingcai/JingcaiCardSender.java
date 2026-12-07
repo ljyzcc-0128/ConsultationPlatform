@@ -181,7 +181,12 @@ public class JingcaiCardSender {
                     .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
                     .build();
 
-            JsonNode resp = executeForJson(request, "互动卡片投放");
+            JsonNode resp = executeForJsonIdempotent(request, "互动卡片投放");
+            if (resp == null) {
+                // 同一 outTrackId 当天已创建（param.idempotencyConflict）：视为已投放，跳过重复创建
+                delivered++;
+                continue;
+            }
             // 成功返回 {"processQueryKey":"..."}；失败返回 {"code":..,"message":..}
             if (resp.hasNonNull("code")) {
                 String code = resp.path("code").asText();
@@ -277,7 +282,12 @@ public class JingcaiCardSender {
                     .POST(HttpRequest.BodyPublishers.ofString(toJson(body), StandardCharsets.UTF_8))
                     .build();
 
-            JsonNode resp = executeForJson(request, "AI卡片投放");
+            JsonNode resp = executeForJsonIdempotent(request, "AI卡片投放");
+            if (resp == null) {
+                // 同一 outTrackId 当天已创建（param.idempotencyConflict）：视为已投放，跳过重复创建
+                delivered++;
+                continue;
+            }
             if (!resp.path("success").asBoolean(false)) {
                 String code = resp.path("code").asText("unknown");
                 String message = resp.path("message").asText("unknown");
@@ -626,6 +636,25 @@ public class JingcaiCardSender {
             cachedToken = null;
             log.error("钉钉 {} 调用异常", endpointName, e);
             throw new BadCredentialsException("钉钉 " + endpointName + " 调用异常: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 执行投放请求；当返回 HTTP 400 且 code=param.idempotencyConflict（同一 outTrackId
+     * 当天已创建过）时返回 null，表示“已投放、跳过重复创建”。晶彩卡片 outTrackId 前缀含
+     * 当天日期、同日固定，定时任务重试或重复触发再调 createAndDeliver 必冲突；不特殊处理
+     * 会把整个任务判失败，进而触发 xxl-job 反复重试形成“一直报错”。
+     */
+    private JsonNode executeForJsonIdempotent(HttpRequest request, String endpointName) {
+        try {
+            return executeForJson(request, endpointName);
+        } catch (BadCredentialsException e) {
+            String msg = e.getMessage();
+            if (msg != null && msg.contains("param.idempotencyConflict")) {
+                log.warn("钉钉 {} 幂等冲突（outTrackId 当天已创建），视为已投放并跳过", endpointName);
+                return null;
+            }
+            throw e;
         }
     }
 
