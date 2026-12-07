@@ -111,6 +111,19 @@ public class JingcaiDepartmentPushService {
                                 new JingcaiCardSender.CardButton("📊 分析中心", props.getAnalysisCardLink())),
                         newsReceivers, "jingcai-news-tuwen-" + LocalDate.now().format(YMD) + "-");
                 taskIds.put(groupKey, (long) delivered);
+            } else if ("ROBOT_CARD".equalsIgnoreCase(props.getCardMode())) {
+                // 机器人单聊 markdown 卡片：会话气泡内直接内联渲染完整详情
+                // （封面图 + 标题 + 序号资讯条目 + 底部双链接），全客户端版本支持、无需卡片模板，
+                // 省去"预览卡片/查看详情"二次点击
+                List<JingcaiCardSender.AiCardItem> robotItems = items.stream()
+                        .map(it -> new JingcaiCardSender.AiCardItem(it.title(), it.desc(), it.url()))
+                        .toList();
+                int delivered = cardSender.sendMarkdownCard(newsDigestService.title(), robotItems,
+                        cardSender.bannerUrl("news"),
+                        List.of(new JingcaiCardSender.CardButton("📰 资讯中心", props.getNewsCardLink()),
+                                new JingcaiCardSender.CardButton("📊 分析中心", props.getAnalysisCardLink())),
+                        newsReceivers);
+                taskIds.put(groupKey, (long) delivered);
             } else {
                 String markdown = newsDigestService.buildMarkdown();
                 taskIds.put(groupKey, cardSender.sendDigest(newsDigestService.title(), markdown, newsReceivers,

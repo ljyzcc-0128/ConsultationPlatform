@@ -57,6 +57,12 @@ public class JingcaiCardSender {
     private static final String TUWEN_CARD_SEND_URL = "https://api.dingtalk.com/v1.0/im/interactiveCards/templates/send";
     /** 轻量级互动卡片内置图文模板 ID（内容 + 底部可跳转 URL 的按钮） */
     private static final String TUWEN_CARD_TEMPLATE_ID = "TuWenCard01";
+    /** 钉钉企业内部应用机器人「人与机器人单聊」批量发送消息端点（会话内直接内联渲染，全客户端版本支持） */
+    private static final String ROBOT_OTO_SEND_URL = "https://api.dingtalk.com/v1.0/robot/oToMessages/batchSend";
+    /** 机器人单聊 markdown 消息模板 key（标题 + markdown 正文，支持图片/链接） */
+    private static final String ROBOT_MD_MSG_KEY = "sampleMarkdown";
+    /** 单次 batchSend 最多接收人数（钉钉限制 20） */
+    private static final int ROBOT_BATCH_MAX = 20;
     /** A2UI 公共组件目录（catalog）地址 */
     private static final String A2UI_CATALOG = "https://dingtalk.com/card/a2ui/catalogs/public/catalog.json";
     /** A2UI surface 标识（同一次投放内唯一即可；卡片内容一致故各接收人复用） */
@@ -287,6 +293,106 @@ public class JingcaiCardSender {
         }
         log.info("轻量级互动卡片投放成功: template={} receivers={}", TUWEN_CARD_TEMPLATE_ID, delivered);
         return delivered;
+    }
+
+    /**
+     * 机器人单聊 markdown 卡片：走企业内部应用机器人「人与机器人单聊」批量发送接口
+     * （robots/oToMessages/batchSend，msgKey=sampleMarkdown），标题 + markdown 正文
+     * （封面图 + 序号资讯条目 + 底部双链接）在会话气泡内直接内联渲染。
+     *
+     * <p>相比 AI 卡片（旧客户端会降级为"预览卡片/查看详情"）与轻量互动卡（部分内容类型被丢弃），
+     * 本接口是钉钉最基础的机器人消息能力，全客户端版本内联渲染、无需卡片模板，
+     * 可直接看到完整详情、省去二次点击。
+     *
+     * <p>注意：正文图片走 http(s) URL（由客户端直接拉取），底部双入口以 markdown 链接承载（点击直接打开 URL）。
+     *
+     * @param title     消息标题（会话列表与卡片头部显示）
+     * @param items     资讯条目（顺序即序号 1..n）
+     * @param bannerUrl 封面图公网 URL（为 null 时不显示封面）
+     * @param buttons   底部入口（以 markdown 链接承载）
+     * @param receivers 接收人钉钉 userid 列表
+     * @return 成功送达的接收人数量
+     */
+    public int sendMarkdownCard(String title, List<AiCardItem> items, String bannerUrl,
+            List<CardButton> buttons, List<String> receivers) {
+        if (!props.isEnabled()) {
+            throw new BadCredentialsException("晶彩推送未启用（ums.jingcai.enabled=false）");
+        }
+        requireConfigured(props.getAppKey(), "ums.jingcai.app-key / UMS_JINGCAI_APP_KEY");
+        requireConfigured(props.getAppSecret(), "ums.jingcai.app-secret / UMS_JINGCAI_APP_SECRET");
+        if (receivers == null || receivers.isEmpty()) {
+            throw new BadCredentialsException("机器人单聊消息接收人列表为空");
+        }
+        if (items == null || items.isEmpty()) {
+            throw new BadCredentialsException("机器人单聊消息条目为空");
+        }
+        String robotCode = resolveRobotCode();
+        String token = accessToken();
+        String msgParam = toJson(map(
+                "title", title == null ? "" : title,
+                "text", buildMarkdownText(items, bannerUrl, buttons)));
+
+        int delivered = 0;
+        // batchSend 单次最多 20 人，按批次发放（同一消息内容各批复用）
+        for (int from = 0; from < receivers.size(); from += ROBOT_BATCH_MAX) {
+            List<String> chunk = receivers.subList(from, Math.min(from + ROBOT_BATCH_MAX, receivers.size()));
+            Map<String, Object> body = map(
+                    "robotCode", robotCode,
+                    "userIds", chunk,
+                    "msgKey", ROBOT_MD_MSG_KEY,
+                    "msgParam", msgParam);
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(ROBOT_OTO_SEND_URL))
+                    .timeout(Duration.ofSeconds(props.getTimeoutSeconds()))
+                    .header("Content-Type", "application/json")
+                    .header("x-acs-dingtalk-access-token", token)
+                    .POST(HttpRequest.BodyPublishers.ofString(toJson(body), StandardCharsets.UTF_8))
+                    .build();
+
+            // 成功返回 {"processQueryKey":"..."}；失败返回 {"code":..,"message":..}
+            JsonNode resp = executeForJson(request, "机器人单聊消息");
+            if (resp.hasNonNull("code")) {
+                String code = resp.path("code").asText();
+                String message = resp.path("message").asText("unknown");
+                log.error("机器人单聊消息发送失败 code={} message={}", code, message);
+                throw new BadCredentialsException("机器人单聊消息发送失败：" + message + "（code=" + code + "）");
+            }
+            delivered += chunk.size();
+        }
+        log.info("机器人单聊 markdown 卡片发送成功: title={} items={} receivers={}", title, items.size(), delivered);
+        return delivered;
+    }
+
+    /** 拼装机器人单聊 markdown 正文：封面图 + 序号资讯条目（粗体可点标题 + 摘要引用）+ 底部双链接 */
+    private String buildMarkdownText(List<AiCardItem> items, String bannerUrl, List<CardButton> buttons) {
+        StringBuilder md = new StringBuilder();
+        if (bannerUrl != null && !bannerUrl.isBlank()) {
+            md.append("![](").append(bannerUrl.trim()).append(")\n\n");
+        }
+        int idx = 1;
+        for (AiCardItem it : items) {
+            md.append("**").append(idx).append(". ").append(escapeMd(it.title())).append("**");
+            if (it.url() != null && !it.url().isBlank()) {
+                md.append("　[打开详情](").append(it.url().trim()).append(")");
+            }
+            md.append("\n\n");
+            if (it.desc() != null && !it.desc().isBlank()) {
+                md.append("> ").append(it.desc()).append("\n\n");
+            }
+            idx++;
+        }
+        List<String> links = new ArrayList<>();
+        if (buttons != null) {
+            for (CardButton btn : buttons) {
+                if (btn.url() != null && !btn.url().isBlank()) {
+                    links.add("[**" + escapeMd(btn.title()) + "**](" + btn.url().trim() + ")");
+                }
+            }
+        }
+        if (!links.isEmpty()) {
+            md.append("---\n").append(String.join("　　", links));
+        }
+        return md.toString();
     }
 
     /** 拼装 TuWenCard 的 cardData：header + contents（封面 IMAGE + 序号资讯条目）+ 底部 URL 按钮 */
