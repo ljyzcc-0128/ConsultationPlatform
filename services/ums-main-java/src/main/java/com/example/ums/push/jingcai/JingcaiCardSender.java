@@ -133,7 +133,7 @@ public class JingcaiCardSender {
      * @param cardParamMap        卡片文本变量（键为模板变量名，值为字符串）
      * @param cardMediaIdParamMap 卡片图片变量（键为模板图片变量名，值为 mediaId；无图传空 Map）
      * @param receivers           接收人钉钉 userid 列表
-     * @param outTrackIdPrefix    卡片外部唯一标识前缀（实际 outTrackId = 前缀 + userId）
+     * @param outTrackIdPrefix    卡片外部唯一标识前缀（实际 outTrackId = 前缀 + 运行时间戳 + userId）
      * @return 成功投放的接收人数量（任一接收人失败即抛错，不做部分静默）
      */
     public int sendInteractiveCard(Map<String, String> cardParamMap,
@@ -150,6 +150,8 @@ public class JingcaiCardSender {
         }
         String robotCode = resolveRobotCode();
         String token = accessToken();
+        // 每次推送唯一运行标记：outTrackId 追加它，避免同日重复触发命中已存在卡片（param.idempotencyConflict）
+        String runTag = Long.toString(System.currentTimeMillis(), 36);
 
         int delivered = 0;
         for (String userId : receivers) {
@@ -162,7 +164,7 @@ public class JingcaiCardSender {
             }
             Map<String, Object> body = new java.util.LinkedHashMap<>();
             body.put("cardTemplateId", props.getCardTemplateId());
-            body.put("outTrackId", truncate(outTrackIdPrefix + userId, 64));
+            body.put("outTrackId", truncate(outTrackIdPrefix + runTag + "-" + userId, 64));
             body.put("openSpaceId", "dtv1.card//IM_ROBOT." + userId);
             body.put("imRobotOpenDeliverModel", Map.of("spaceType", "IM_ROBOT", "robotCode", robotCode));
             body.put("cardData", cardData);
@@ -240,6 +242,8 @@ public class JingcaiCardSender {
         }
         String robotCode = resolveRobotCode();
         String token = accessToken();
+        // 每次推送唯一运行标记：outTrackId 追加它，避免同日重复触发命中已存在卡片（param.idempotencyConflict）
+        String runTag = Long.toString(System.currentTimeMillis(), 36);
 
         // 卡片内容与接收人无关，A2UI 消息只构建一次
         List<Object> components = new ArrayList<>();
@@ -260,7 +264,7 @@ public class JingcaiCardSender {
         int delivered = 0;
         for (String userId : receivers) {
             Map<String, Object> body = map(
-                    "outTrackId", truncate(outTrackIdPrefix + userId, 64),
+                    "outTrackId", truncate(outTrackIdPrefix + runTag + "-" + userId, 64),
                     "openSpaceId", "dtv1.card//im_robot." + userId,
                     "protocolVersion", "1.0",
                     // 创建投放使用 PROCESSING（官方 send API 的初始状态）；FINISH 仅用于
