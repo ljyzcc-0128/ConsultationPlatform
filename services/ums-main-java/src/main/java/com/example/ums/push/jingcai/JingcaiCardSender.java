@@ -343,24 +343,30 @@ public class JingcaiCardSender {
             idx++;
         }
 
-        // 底部操作按钮：非末位为次要按钮，末位为主按钮（点击经 openUrl 直接打开 URL）
+        // 底部导航：以 Markdown 链接承载（点击直接打开 URL）。
+        // 说明：AI 卡片免模板投放接口不接受 Button 的 action.functionCall（openUrl/copyText 等
+        // 均被服务端以 param.invalid 拒绝），改用 Markdown 链接——既保证投放 200，又能点击跳转，
+        // 与上方条目标题一致。
         if (buttons != null && !buttons.isEmpty()) {
-            List<String> btnChildren = new ArrayList<>();
-            int bi = 1;
-            for (CardButton btn : buttons) {
-                String labelId = "btnLabel" + bi;
-                String btnId = "btn" + bi;
-                components.add(map("id", labelId, "component", "Text", "text", btn.title()));
-                components.add(map("id", btnId, "component", "Button", "child", labelId,
-                        "variant", bi < buttons.size() ? "default" : "primary", "weight", 1,
-                        "action", map("functionCall",
-                                map("call", "openUrl", "args", map("url", btn.url().trim())))));
-                btnChildren.add(btnId);
-                bi++;
+            if (buttons.size() == 1) {
+                CardButton btn = buttons.get(0);
+                components.add(map("id", "footLink", "component", "Markdown",
+                        "content", "[**" + escapeMd(btn.title()) + "**](" + btn.url().trim() + ") ›"));
+                rootChildren.add("footLink");
+            } else {
+                List<String> footChildren = new ArrayList<>();
+                int bi = 1;
+                for (CardButton btn : buttons) {
+                    String linkId = "footLink" + bi;
+                    components.add(map("id", linkId, "component", "Markdown",
+                            "content", "[**" + escapeMd(btn.title()) + "**](" + btn.url().trim() + ") ›"));
+                    footChildren.add(linkId);
+                    bi++;
+                }
+                components.add(map("id", "footRow", "component", "Row", "justify", "spaceBetween",
+                        "children", footChildren, "gap", 12));
+                rootChildren.add("footRow");
             }
-            components.add(map("id", "footRow", "component", "Row", "justify", "spaceBetween",
-                    "children", btnChildren, "gap", 12));
-            rootChildren.add("footRow");
         }
 
         // 根容器置于数组首位（作为组件树入口）
