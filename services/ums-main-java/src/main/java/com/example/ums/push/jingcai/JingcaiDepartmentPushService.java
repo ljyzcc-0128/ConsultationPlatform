@@ -99,6 +99,18 @@ public class JingcaiDepartmentPushService {
                 int delivered = cardSender.sendInteractiveCard(newsDigestService.buildCardParamMap(items),
                         mediaMap, newsReceivers, "jingcai-news-" + LocalDate.now().format(YMD) + "-");
                 taskIds.put(groupKey, (long) delivered);
+            } else if ("TUWEN_CARD".equalsIgnoreCase(props.getCardMode())) {
+                // 轻量级互动卡片（官方内置图文模板 TuWenCard01）：会话内直接内联渲染富卡片
+                // （封面图 + 标题 + 序号资讯条目 + 底部双按钮），逐接收人投放到 IM 机器人单聊
+                List<JingcaiCardSender.AiCardItem> tuwenItems = items.stream()
+                        .map(it -> new JingcaiCardSender.AiCardItem(it.title(), it.desc(), it.url()))
+                        .toList();
+                int delivered = cardSender.sendTuWenCard(newsDigestService.title(), tuwenItems,
+                        newsDigestService.buildBanner(),
+                        List.of(new JingcaiCardSender.CardButton("📰 资讯中心", props.getNewsCardLink()),
+                                new JingcaiCardSender.CardButton("📊 分析中心", props.getAnalysisCardLink())),
+                        newsReceivers, "jingcai-news-tuwen-" + LocalDate.now().format(YMD) + "-");
+                taskIds.put(groupKey, (long) delivered);
             } else {
                 String markdown = newsDigestService.buildMarkdown();
                 taskIds.put(groupKey, cardSender.sendDigest(newsDigestService.title(), markdown, newsReceivers,
