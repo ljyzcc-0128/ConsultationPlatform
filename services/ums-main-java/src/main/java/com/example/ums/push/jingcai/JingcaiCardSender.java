@@ -243,7 +243,7 @@ public class JingcaiCardSender {
         String token = accessToken();
         String msgParam = toJson(map(
                 "title", title == null ? "" : title,
-                "text", buildMarkdownText(items, bannerUrl, buttons)));
+                "text", buildMarkdownText(title, items, bannerUrl, buttons)));
 
         int delivered = 0;
         // batchSend 单次最多 20 人，按批次发放（同一消息内容各批复用）
@@ -276,9 +276,13 @@ public class JingcaiCardSender {
         return delivered;
     }
 
-    /** 拼装机器人单聊 markdown 正文：封面图 + 序号资讯条目（粗体可点标题 + 摘要引用）+ 底部双链接 */
-    private String buildMarkdownText(List<AiCardItem> items, String bannerUrl, List<CardButton> buttons) {
+    /** 拼装机器人单聊 markdown 正文：标题 + 封面图 + 序号资讯条目（粗体可点标题 + 摘要引用）+ 底部双链接 */
+    private String buildMarkdownText(String title, List<AiCardItem> items, String bannerUrl, List<CardButton> buttons) {
         StringBuilder md = new StringBuilder();
+        // 机器人 markdown 的 title 字段只作为会话列表标题，不显示在气泡内；正文顶部再补一行标题
+        if (title != null && !title.isBlank()) {
+            md.append("**").append(escapeMd(title)).append("**\n\n");
+        }
         if (bannerUrl != null && !bannerUrl.isBlank()) {
             md.append("![](").append(bannerUrl.trim()).append(")\n\n");
         }
