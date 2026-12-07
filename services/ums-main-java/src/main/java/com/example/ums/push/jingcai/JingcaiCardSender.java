@@ -57,8 +57,8 @@ public class JingcaiCardSender {
     private static final String A2UI_CATALOG = "https://dingtalk.com/card/a2ui/catalogs/public/catalog.json";
     /** A2UI surface 标识（同一次投放内唯一即可；卡片内容一致故各接收人复用） */
     private static final String A2UI_SURFACE_ID = "jingcai-news";
-    /** 条目序号徽标配色（Tag theme 循环取用） */
-    private static final String[] BADGE_THEMES = {"red", "orange", "blue"};
+    /** 条目序号徽标配色（Tag theme 循环取用，对齐设计稿：橙 / 蓝 / 绿） */
+    private static final String[] BADGE_THEMES = {"orange", "blue", "green"};
 
     private final JingcaiProperties props;
     private final JingcaiReceiverResolver receiverResolver;
@@ -240,7 +240,7 @@ public class JingcaiCardSender {
         List<Object> components = new ArrayList<>();
         List<String> rootChildren = new ArrayList<>();
         List<Map<String, Object>> annotations = new ArrayList<>();
-        buildAiCardComponents(title, items, bannerUrl, buttons, components, rootChildren, annotations);
+        buildAiCardComponents(items, bannerUrl, buttons, components, rootChildren, annotations);
         List<String> a2uiMessages = List.of(
                 toJson(map("version", "v1.0", "createSurface",
                         map("surfaceId", A2UI_SURFACE_ID, "catalogId", A2UI_CATALOG))),
@@ -294,17 +294,15 @@ public class JingcaiCardSender {
     }
 
     /** 构建 AI 卡片 A2UI 组件树（收集到 components / rootChildren / annotations 三个容器） */
-    private void buildAiCardComponents(String title, List<AiCardItem> items, String bannerUrl,
+    private void buildAiCardComponents(List<AiCardItem> items, String bannerUrl,
             List<CardButton> buttons, List<Object> components, List<String> rootChildren,
             List<Map<String, Object>> annotations) {
         if (bannerUrl != null && !bannerUrl.isBlank()) {
-            components.add(map("id", "banner", "component", "Image", "url", bannerUrl, "fit", "cover"));
+            // 全宽封面：使用 header 变体（整行宽 × 200），封面按 1.6:1 出图避免被裁剪
+            components.add(map("id", "banner", "component", "Image", "url", bannerUrl,
+                    "fit", "cover", "variant", "header"));
             rootChildren.add("banner");
         }
-
-        components.add(map("id", "title", "component", "Text", "text", title, "bold", true));
-        rootChildren.add("title");
-        annotations.add(map("surfaceId", A2UI_SURFACE_ID, "componentId", "title", "type", "artifact"));
 
         int idx = 1;
         for (AiCardItem item : items) {
@@ -339,22 +337,23 @@ public class JingcaiCardSender {
             idx++;
         }
 
-        // 底部双链接（Markdown 链接点击直接打开 URL）
+        // 底部操作按钮：非末位为次要按钮，末位为主按钮（点击经 openUrl 直接打开 URL）
         if (buttons != null && !buttons.isEmpty()) {
-            components.add(map("id", "footerDivider", "component", "Divider", "axis", "horizontal"));
-            rootChildren.add("footerDivider");
-
             List<String> btnChildren = new ArrayList<>();
             int bi = 1;
             for (CardButton btn : buttons) {
+                String labelId = "btnLabel" + bi;
                 String btnId = "btn" + bi;
-                components.add(map("id", btnId, "component", "Markdown",
-                        "content", "[" + escapeMd(btn.title()) + "](" + btn.url().trim() + ")"));
+                components.add(map("id", labelId, "component", "Text", "text", btn.title()));
+                components.add(map("id", btnId, "component", "Button", "child", labelId,
+                        "variant", bi < buttons.size() ? "default" : "primary", "weight", 1,
+                        "action", map("functionCall",
+                                map("call", "openUrl", "args", map("url", btn.url().trim())))));
                 btnChildren.add(btnId);
                 bi++;
             }
-            components.add(map("id", "footRow", "component", "Row", "align", "center",
-                    "children", btnChildren, "gap", 16));
+            components.add(map("id", "footRow", "component", "Row", "justify", "spaceBetween",
+                    "children", btnChildren, "gap", 12));
             rootChildren.add("footRow");
         }
 

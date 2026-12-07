@@ -18,15 +18,15 @@ class JingcaiBannerRendererTest {
     private final JingcaiBannerRenderer renderer = new JingcaiBannerRenderer();
 
     @Test
-    @DisplayName("每日精选封面：产出非空合法 PNG，尺寸 720x220")
+    @DisplayName("每日精选封面：产出非空合法 PNG，尺寸 640x400")
     void renderDailyDigest() throws Exception {
         byte[] png = renderer.renderDailyDigest();
         assertThat(png).isNotNull().isNotEmpty();
 
         BufferedImage image = ImageIO.read(new ByteArrayInputStream(png));
         assertThat(image).isNotNull();
-        assertThat(image.getWidth()).isEqualTo(720);
-        assertThat(image.getHeight()).isEqualTo(220);
+        assertThat(image.getWidth()).isEqualTo(640);
+        assertThat(image.getHeight()).isEqualTo(400);
     }
 
     @Test
