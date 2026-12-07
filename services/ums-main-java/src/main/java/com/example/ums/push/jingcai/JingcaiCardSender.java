@@ -258,7 +258,9 @@ public class JingcaiCardSender {
                     "outTrackId", truncate(outTrackIdPrefix + userId, 64),
                     "openSpaceId", "dtv1.card//im_robot." + userId,
                     "protocolVersion", "1.0",
-                    "flowStatus", "FINISH",
+                    // 创建投放使用 PROCESSING（官方 send API 的初始状态）；FINISH 仅用于
+                    // 后续 update 更新卡片，创建时传 FINISH 会被服务端拒绝（HTTP 400 param.invalid）
+                    "flowStatus", "PROCESSING",
                     "a2uiMessages", a2uiMessages,
                     "a2uiAnnotations", annotations,
                     "imRobotOpenSpaceModel", map(
