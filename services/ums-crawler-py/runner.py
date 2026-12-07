@@ -55,7 +55,8 @@ def _iso(dt: datetime | None) -> str | None:
 
 def _item_dict(draft) -> dict:
     """RawItemDraft → 推送 payload 的 item 元素（对齐 Java 侧 RawItemFetchedMessage.Item）：
-    publish_time 缺失为 null；时间为 UTC ISO 8601；original_url 已归一化"""
+    publish_time 缺失为 null；时间为 UTC ISO 8601；original_url 已归一化；
+    tables/attachments 为 §8.3.2 契约扩展的结构化独立字段（无则 null，避免空数组落库）"""
     return {
         'source_code': draft.source_code,
         'title': draft.title,
@@ -64,6 +65,8 @@ def _item_dict(draft) -> dict:
         'publish_time': _iso(draft.publish_time),
         'original_url': draft.original_url,
         'language': draft.language,
+        'tables': draft.tables or None,
+        'attachments': draft.attachments or None,
     }
 
 

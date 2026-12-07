@@ -1,4 +1,8 @@
 import { api } from './client';
+// AI 分析与预测结构与市场页一致（同源后端 record），复用类型定义避免重复维护
+import type { AnalysisInsight, Annotation } from './market';
+// 再导出，供页面直接从本模块引用
+export type { AnalysisInsight, Annotation };
 
 /**
  * 竞品页（分析中心·行业与竞品维度）API。
@@ -95,6 +99,10 @@ export interface CompetitorOverview {
   products: ProductItem[];
   /** 竞对动态（仅供核心竞对情报卡的最新动态要点使用，页面无独立动态列表） */
   events: CompetitorEventItem[];
+  /** AI 竞争格局研判（未生成时为 null，页面回退静态格局说明） */
+  landscape: AnalysisInsight | null;
+  /** 竞对卡/图表口径标注（可能为空数组） */
+  cardAnnotations: Annotation[];
 }
 
 /**

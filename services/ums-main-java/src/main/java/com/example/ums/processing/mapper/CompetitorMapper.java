@@ -78,7 +78,11 @@ public interface CompetitorMapper {
     List<Map<String, Object>> selectShipmentStats(@Param("year") int year,
                                                   @Param("segment") String segment);
 
-    /** 竞品页「竞争格局概览」：按企业 × 细分 × 区域汇总窗口内真实事件容量（信源抽取，is_demo=0） */
+    /**
+     * 竞品页「竞争格局概览」：按企业 × 细分 × 区域汇总窗口 [dateFrom, dateTo) 内真实事件容量
+     * （信源抽取，is_demo=0）。dateTo 为 null 表示截至当前（当期窗口）；同比窗口传入
+     * 「去年同期」区间（dateFrom-1 年 ~ 当前-1 年）即可在同一方法内取历史口径。
+     */
     @Select("""
             SELECT c.name AS companyName, e.segment AS segment, e.region AS region,
                    SUM(e.capacity_mwh) AS mwh, COUNT(*) AS cnt
@@ -89,10 +93,12 @@ public interface CompetitorMapper {
               AND e.event_category IN ('签约','订单','中标','出货')
               AND e.segment IS NOT NULL
               AND e.event_date >= #{dateFrom}
+              AND (#{dateTo} IS NULL OR e.event_date < #{dateTo})
             GROUP BY c.id, c.name, e.segment, e.region
             ORDER BY mwh DESC
             """)
-    List<Map<String, Object>> selectEventCapacityBySegment(@Param("dateFrom") LocalDate dateFrom);
+    List<Map<String, Object>> selectEventCapacityWindow(@Param("dateFrom") LocalDate dateFrom,
+                                                        @Param("dateTo") LocalDate dateTo);
 
     /** 产品对标明细（join 企业名称，按细分与容量倒序；product_type 为产品形态分类） */
     @Select("""

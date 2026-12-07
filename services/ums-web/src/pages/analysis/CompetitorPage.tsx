@@ -5,13 +5,16 @@ import {
   BarChartOutlined,
   DashboardOutlined,
   ExperimentOutlined,
+  RobotOutlined,
   StarFilled,
   TeamOutlined,
 } from '@ant-design/icons';
+import dayjs from 'dayjs';
 import { LazyChart } from '../../components/LazyChart';
 import { getErrorMessage } from '../../api/client';
 import {
   fetchCompetitorOverview,
+  type AnalysisInsight,
   type CompetitorOverview,
   type ProductItem,
   type ShareItem,
@@ -54,6 +57,9 @@ const CAPACITY_ALL = '全部';
 const DEFAULT_LIST_LIMIT = 3;
 /** 长尾汇总行名（份额/出货统计中固定排末位、渲染灰色） */
 const OTHER_LABEL = '其他';
+/** AI 竞争格局研判缺失时的静态说明（回退文案，不展示 AI 卡） */
+const LANDSCAPE_FALLBACK =
+  '当前窗口内竞争格局数据积累中，暂无法生成 AI 研判。可在更长时间范围或切换细分市场后，查看头部企业签约/订单容量分布与技术对标。';
 
 /** 产品缩略图（储能集装箱实拍风格，演示数据统一占位图） */
 const THUMB_IMG =
@@ -177,6 +183,11 @@ export function CompetitorPage() {
       </div>
     );
   }
+
+  /** AI 竞争格局研判（未生成时为 null，回退静态说明） */
+  const landscape: AnalysisInsight | null = data.landscape;
+  /** 竞对卡/图表口径标注（可能为空数组） */
+  const cardAnnotations = data.cardAnnotations ?? [];
 
   const brandColor = (name: string) => {
     // 按全量竞对名单取索引（与卡片/表格 logo 颜色一致；查无时兜底首色）
@@ -352,6 +363,51 @@ export function CompetitorPage() {
               「{marketTab}」在{rangeText}窗口内暂无签约/订单容量数据，可切换更长时间范围。
             </p>
           )}
+          {/* 竞对卡/图表口径标注（cardAnnotations 为空时不渲染） */}
+          {cardAnnotations.length > 0 && (
+            <ul className="cp-ann-list" data-testid="competitor-card-annotations">
+              {cardAnnotations.map((a, i) => (
+                <li key={i}><b>{a.key}</b>{a.text}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* AI 竞争格局研判（landscape 非空时展示；为空回退静态格局说明） */}
+        <section className="cp-section" data-testid="competitor-ai-landscape">
+          <div className="cp-section-head">
+            <span className="cp-section-icon"><RobotOutlined /></span>
+            <h3>AI 竞争格局研判</h3>
+            {landscape && <p className="cp-sub">AI 生成 · 竞争格局方向性结论</p>}
+            <span className="cp-flex" />
+            {landscape && (landscape.aiModel || landscape.generatedAt) && (
+              <span className="cp-ai-source">
+                {landscape.aiModel}
+                {landscape.generatedAt ? ` · ${dayjs(landscape.generatedAt).format('YYYY-MM-DD HH:mm')}` : ''}
+              </span>
+            )}
+          </div>
+          {landscape ? (
+            <div className="cp-ai">
+              <h4 className="cp-ai-headline">{landscape.headline}</h4>
+              <p className="cp-ai-judgment">{landscape.judgment}</p>
+              <p className="cp-ai-body">{landscape.analysis}</p>
+              <div className="cp-ai-cols">
+                <AiCol title="驱动因素" items={landscape.drivers} />
+                <AiCol title="风险提示" tone="risk" items={landscape.risks} />
+                <AiCol title="建议动作" tone="action" items={landscape.actions} />
+              </div>
+              {landscape.annotations.length > 0 && (
+                <div className="cp-ai-foot">
+                  {landscape.annotations.map((a, i) => (
+                    <span className="cp-ai-ann" key={i}>{a.text}</span>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="cp-empty-note">{LANDSCAPE_FALLBACK}</p>
+          )}
         </section>
 
         <section className="cp-section" data-testid="competitor-products">
@@ -475,6 +531,22 @@ function CompetitorCard({
           查看详情 →
         </button>
       </div>
+    </div>
+  );
+}
+
+/** AI 研判要点分组（驱动因素/风险提示/建议动作；空数组兜底） */
+function AiCol({ title, items, tone }: { title: string; items: string[]; tone?: 'risk' | 'action' }) {
+  return (
+    <div className="cp-ai-col">
+      <p className={`cp-ai-col-title${tone ? ` is-${tone}` : ''}`}>{title}</p>
+      {items.length > 0 ? (
+        <ul className="cp-ai-list">
+          {items.map((t, i) => <li key={i}>{t}</li>)}
+        </ul>
+      ) : (
+        <p className="cp-empty-note">暂无</p>
+      )}
     </div>
   );
 }

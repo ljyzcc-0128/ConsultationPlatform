@@ -1,11 +1,13 @@
 package com.example.ums.content.service.impl;
 
+import com.example.ums.content.dto.AnalysisInsightDto;
 import com.example.ums.content.dto.CompetitorOverviewDto;
 import com.example.ums.content.dto.CompetitorOverviewDto.CompetitorCard;
 import com.example.ums.content.dto.CompetitorOverviewDto.EventItem;
 import com.example.ums.content.dto.CompetitorOverviewDto.ProductItem;
 import com.example.ums.content.dto.CompetitorOverviewDto.ShareItem;
 import com.example.ums.content.dto.CompetitorOverviewDto.ShipmentItem;
+import com.example.ums.content.service.AnalysisInsightReader;
 import com.example.ums.content.service.CompetitorQueryService;
 import com.example.ums.processing.mapper.CompetitorMapper;
 import org.springframework.stereotype.Service;
@@ -44,19 +46,28 @@ public class CompetitorQueryServiceImpl implements CompetitorQueryService {
     private static final List<String> SEGMENTS = List.of("大储", "工商储", "户储");
 
     private final CompetitorMapper competitorMapper;
+    /** 卡片级 AI 分析读侧（只读最近一次成功记录，零 LLM 调用；未生成返回 null） */
+    private final AnalysisInsightReader analysisInsightReader;
 
     @Override
     public CompetitorOverviewDto overview(String region, String range) {
         // 时间窗口：信源抓取止步于前一天，基准日取昨天（1 天=前一天；7/30/90 天为截至昨天的近 N 天）
         LocalDate dateFrom = LocalDate.now().minusDays(resolveWindowDays(range));
+        // 同比窗口（去年同期、与当期等长）：[dateFrom-1年, 当前-1年)，由历史事件容量聚合提供同比基准
+        LocalDate yoyFrom = dateFrom.minusYears(1);
+        LocalDate yoyTo = LocalDate.now().minusYears(1);
 
         Integer latestYear = competitorMapper.selectLatestYear();
         int year = latestYear != null ? latestYear : DEFAULT_YEAR;
 
+        // 事件容量行一次性取全量（当期窗口 + 去年同期窗口），细分/区域筛选在服务层处理
+        List<Map<String, Object>> currentRows = competitorMapper.selectEventCapacityWindow(dateFrom, null);
+        List<Map<String, Object>> priorRows = competitorMapper.selectEventCapacityWindow(yoyFrom, yoyTo);
+
         // 分细门口径（大储/工商储/户储；无事件容量行时跳过，前端显示"整理中"）
         List<CompetitorOverviewDto.SegmentMarket> markets = new ArrayList<>();
         for (String segment : SEGMENTS) {
-            MarketStats stats = buildStats(segment, region, dateFrom);
+            MarketStats stats = buildStats(segment, region, currentRows, priorRows);
             if (!stats.shares().isEmpty()) {
                 markets.add(new CompetitorOverviewDto.SegmentMarket(segment,
                         stats.totalInstallGwh(), stats.shares(), stats.shipments()));
@@ -112,50 +123,38 @@ public class CompetitorQueryServiceImpl implements CompetitorQueryService {
                     toBool(row.get("isDemo"))));
         }
 
-        return new CompetitorOverviewDto(year, cards, markets, products, events);
+        // 卡片级 AI 分析（读侧零 LLM；未生成时 landscape 为 null，前端回退静态文案）
+        AnalysisInsightDto landscape = analysisInsightReader.getLatest("competitor_landscape");
+        AnalysisInsightDto annotationCard = analysisInsightReader.getLatest("competitor_card_annotation");
+        List<AnalysisInsightDto.Annotation> cardAnnotations =
+                annotationCard != null ? annotationCard.annotations() : List.of();
+
+        return new CompetitorOverviewDto(year, cards, markets, products, events, landscape, cardAnnotations);
     }
 
     /**
      * 单细分的份额/出货统计：由信源事件容量（签约/订单/中标/出货类，is_demo=0）
      * 按企业聚合得出——share = 企业容量 / 该细分总容量；shipment = 容量折算 GWh。
      *
+     * <p>同比 yoyPct：当期窗口容量对比「去年同期等长窗口」容量（priorRows），
+     * 无同期基准（去年同期该企业无容量数据）返回 null，前端展示「—」。
+     *
      * <p>区域下沉：region 非空且该细分下存在该区域的事件容量行时只用这些行，
-     * 否则回退该细分全部行（全球口径）。
+     * 否则回退该细分全部行（全球口径）；当期与去年同期采用同一区域下沉口径。
      */
-    private MarketStats buildStats(String segment, String region, LocalDate dateFrom) {
-        List<Map<String, Object>> segmentRows = new ArrayList<>();
-        for (Map<String, Object> row : competitorMapper.selectEventCapacityBySegment(dateFrom)) {
-            if (segment.equals(row.get("segment"))) {
-                segmentRows.add(row);
-            }
-        }
+    private MarketStats buildStats(String segment, String region,
+                                   List<Map<String, Object>> currentRows,
+                                   List<Map<String, Object>> priorRows) {
+        List<Map<String, Object>> segmentRows = filterBySegment(currentRows, segment);
         if (segmentRows.isEmpty()) {
             return new MarketStats(0.0, List.of(), List.of());
         }
-        List<Map<String, Object>> scoped = segmentRows;
-        if (region != null && !region.isBlank()) {
-            List<Map<String, Object>> regionRows = new ArrayList<>();
-            for (Map<String, Object> row : segmentRows) {
-                if (region.equals(row.get("region"))) {
-                    regionRows.add(row);
-                }
-            }
-            if (!regionRows.isEmpty()) {
-                scoped = regionRows;
-            }
-        }
+        List<Map<String, Object>> scopedCurrent = applyRegionScope(segmentRows, region);
+        List<Map<String, Object>> scopedPrior = applyRegionScope(filterBySegment(priorRows, segment), region);
 
-        // 按企业汇总事件容量（MWh）
-        Map<String, Double> mwhByCompany = new LinkedHashMap<>();
-        for (Map<String, Object> row : scoped) {
-            String name = (String) row.get("companyName");
-            Double mwh = toDouble(row.get("mwh"));
-            if (name == null || mwh == null) {
-                continue;
-            }
-            mwhByCompany.merge(name, mwh, Double::sum);
-        }
+        Map<String, Double> mwhByCompany = sumByCompany(scopedCurrent);
         double totalMwh = mwhByCompany.values().stream().mapToDouble(Double::doubleValue).sum();
+        Map<String, Double> priorByCompany = sumByCompany(scopedPrior);
 
         List<ShareItem> shares = new ArrayList<>();
         List<ShipmentItem> shipments = new ArrayList<>();
@@ -164,10 +163,61 @@ public class CompetitorQueryServiceImpl implements CompetitorQueryService {
                 shares.add(new ShareItem(name, round2(mwh / totalMwh * 100.0), false));
                 // 容量折算 GWh 保留 6 位小数：工商储/户储等亚 GWh 量级（如 0.5MWh=0.0005GWh）
                 // 若按 2 位舍入会在前端显示为 0.00，丢失真实信息
-                shipments.add(new ShipmentItem(name, round6(mwh / 1000.0), null, false));
+                shipments.add(new ShipmentItem(name, round6(mwh / 1000.0),
+                        yoyPct(mwh, priorByCompany.get(name)), false));
             });
         }
         return new MarketStats(round6(totalMwh / 1000.0), shares, shipments);
+    }
+
+    /** 按细分筛选事件容量行 */
+    private static List<Map<String, Object>> filterBySegment(List<Map<String, Object>> rows, String segment) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            if (segment.equals(row.get("segment"))) {
+                result.add(row);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * 区域下沉：region 非空且存在该区域的事件容量行时只用这些行，
+     * 否则回退全部行（全球口径）。
+     */
+    private static List<Map<String, Object>> applyRegionScope(List<Map<String, Object>> rows, String region) {
+        if (region == null || region.isBlank()) {
+            return rows;
+        }
+        List<Map<String, Object>> regionRows = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            if (region.equals(row.get("region"))) {
+                regionRows.add(row);
+            }
+        }
+        return regionRows.isEmpty() ? rows : regionRows;
+    }
+
+    /** 按企业汇总事件容量（MWh） */
+    private Map<String, Double> sumByCompany(List<Map<String, Object>> rows) {
+        Map<String, Double> mwhByCompany = new LinkedHashMap<>();
+        for (Map<String, Object> row : rows) {
+            String name = (String) row.get("companyName");
+            Double mwh = toDouble(row.get("mwh"));
+            if (name == null || mwh == null) {
+                continue;
+            }
+            mwhByCompany.merge(name, mwh, Double::sum);
+        }
+        return mwhByCompany;
+    }
+
+    /** 同比：对比去年同期等长窗口容量（无同期基准返回 null，前端展示「—」） */
+    private static Double yoyPct(double current, Double prior) {
+        if (prior == null || prior <= 0) {
+            return null;
+        }
+        return round2((current - prior) / prior * 100.0);
     }
 
     /** 保留 2 位小数（份额百分比展示口径） */

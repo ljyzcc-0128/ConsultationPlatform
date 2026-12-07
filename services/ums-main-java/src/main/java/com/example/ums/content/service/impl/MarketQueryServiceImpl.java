@@ -1,5 +1,6 @@
 package com.example.ums.content.service.impl;
 
+import com.example.ums.content.dto.AnalysisInsightDto;
 import com.example.ums.content.dto.MarketOverviewDto;
 import com.example.ums.content.dto.MarketOverviewDto.CategoryItem;
 import com.example.ums.content.dto.MarketOverviewDto.Kpi;
@@ -9,6 +10,7 @@ import com.example.ums.content.dto.MarketOverviewDto.RegionItem;
 import com.example.ums.content.dto.MarketOverviewDto.SegmentItem;
 import com.example.ums.content.dto.MarketOverviewDto.StructureItem;
 import com.example.ums.content.dto.MarketOverviewDto.TrendItem;
+import com.example.ums.content.service.AnalysisInsightReader;
 import com.example.ums.content.service.MarketQueryService;
 import com.example.ums.processing.mapper.MarketMapper;
 import org.springframework.stereotype.Service;
@@ -83,6 +85,8 @@ public class MarketQueryServiceImpl implements MarketQueryService {
     private static final DateTimeFormatter MONTH_FMT = DateTimeFormatter.ofPattern("yyyy-MM");
 
     private final MarketMapper marketMapper;
+    /** 卡片级 AI 分析读侧（只读最近一次成功记录，零 LLM 调用；未生成返回 null） */
+    private final AnalysisInsightReader analysisInsightReader;
 
     @Override
     public MarketOverviewDto overview(String region, String segment, String range) {
@@ -116,10 +120,19 @@ public class MarketQueryServiceImpl implements MarketQueryService {
                     (String) row.get("capacityUnit")));
         }
 
+        // 卡片级 AI 分析（读侧零 LLM；未生成时 analysis 为 null，前端回退静态洞察）
+        AnalysisInsightDto analysis = analysisInsightReader.getLatest("market_trend");
+        AnalysisInsightDto forecastCard = analysisInsightReader.getLatest("market_forecast");
+        AnalysisInsightDto annotationCard = analysisInsightReader.getLatest("market_kpi_annotation");
+        AnalysisInsightDto.Forecast forecast = forecastCard != null ? forecastCard.forecast() : null;
+        List<AnalysisInsightDto.Annotation> kpiAnnotations =
+                annotationCard != null ? annotationCard.annotations() : List.of();
+
         return new MarketOverviewDto(false,
                 new MarketOverviewDto.RangeInfo(win.code(), win.label(),
                         win.from() != null ? win.from().toString() : null, win.to().toString()),
-                kpis, categories, regions, segments, structures, products, trend, insights, observations);
+                kpis, categories, regions, segments, structures, products, trend, insights, observations,
+                analysis, forecast, kpiAnnotations);
     }
 
     /* ---------------- 聚合 ---------------- */

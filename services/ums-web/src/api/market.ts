@@ -83,6 +83,72 @@ export interface MarketObservation {
   importance: string | null;
 }
 
+/** 预测条目（AI 分析产出的单项预测） */
+export interface ForecastItem {
+  /** 预测指标名 */
+  metric: string;
+  /** 方向：上行/下行/持平 */
+  direction: string;
+  /** 预测点值（未给出时为 null） */
+  point: number | null;
+  /** 量纲（如 GWh） */
+  unit: string;
+  /** 预测区间 [下限, 上限]；未给出时为 null */
+  range: number[] | null;
+  /** 0-1 置信度；未给出时为 null */
+  confidence: number | null;
+  /** 预测依据 */
+  basis: string;
+}
+
+/** 预测情景（乐观/中性/悲观等） */
+export interface Scenario {
+  name: string;
+  desc: string;
+  /** 触发条件 */
+  trigger: string;
+}
+
+/** 预测（预测视野 + 条目 + 情景） */
+export interface Forecast {
+  /** 预测视野，如「未来 3 个月」 */
+  horizon: string;
+  items: ForecastItem[];
+  scenarios: Scenario[];
+}
+
+/** 口径标注（key=KPI/图表字段键，text=口径说明） */
+export interface Annotation {
+  key: string;
+  text: string;
+}
+
+/** AI 分析与预测（服务端生成；未生成时整体为 null，页面回退静态洞察） */
+export interface AnalysisInsight {
+  /** 卡片键 */
+  cardKey: string;
+  /** 卡片标题（一句话结论） */
+  headline: string;
+  /** 核心研判（一句话方向性结论） */
+  judgment: string;
+  /** 分析正文（120-300 字） */
+  analysis: string;
+  /** 同名预测结构（可能为 null） */
+  forecast: Forecast | null;
+  /** 驱动因素 */
+  drivers: string[];
+  /** 风险提示 */
+  risks: string[];
+  /** 建议动作 */
+  actions: string[];
+  /** 口径标注 */
+  annotations: Annotation[];
+  /** 生成模型（溯源） */
+  aiModel: string;
+  /** 生成时间（ISO 字符串）；未生成时为 null */
+  generatedAt: string | null;
+}
+
 /** 市场规模与趋势聚合数据 */
 export interface MarketOverview {
   isDemo: boolean;
@@ -96,6 +162,12 @@ export interface MarketOverview {
   trend: MarketTrend[];
   insights: string[];
   observations: MarketObservation[];
+  /** AI 市场趋势研判（未生成时为 null，页面回退静态洞察） */
+  analysis: AnalysisInsight | null;
+  /** 市场规模预测（取自 analysis.forecast；未生成时为 null） */
+  forecast: Forecast | null;
+  /** KPI 口径标注（可能为空数组） */
+  kpiAnnotations: Annotation[];
 }
 
 /**

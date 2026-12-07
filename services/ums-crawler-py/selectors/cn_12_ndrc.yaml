@@ -1,0 +1,49 @@
+# CN-12 国家发展改革委（政策发布·通知/规划文本）
+# 勘察结论（2026-12-07）：www.ndrc.gov.cn 直连 SSR（curl/httpx 均 200），无 WAF、无 SPA。
+#   列表：ul.u-list > li（必须用 > 限定直接子级：列表项内 div.popbox 的"相关解读"含嵌套
+#     <ul><li>，若用 ul.u-list li 会误匹配到嵌套条目）；收尾 <span> 为发布日期（"2026/12/01"）。
+#   详情：meta[name=ArticleTitle] 标题、meta[name=PubDate] 发布时间（"2026-12-01 15:24:47"）、
+#     div.TRS_Editor 正文；正文底部 div.attachment 挂附件（.pdf/.ofd），follow_attachments 跟采
+#     PDF 正文（.ofd 版式文件本期不解析，自动跳过）。
+#   价值：能源/电力政策原文（如《虚拟电厂参与电力市场交易工作指引》发改办能源〔2026〕814号），
+#     直接支撑「市场规模与趋势」主口径与政策预测基准（装机目标/配储比例多在附件 PDF 内）。
+#   合规：仅采公开页面，不绕墙、不做反爬对抗。
+source_code: CN-12
+source_name: 国家发展改革委政策发布
+fetch_method: WEB
+entry_url: https://www.ndrc.gov.cn/xxgk/zcfb/tz/
+entry_urls:
+  - https://www.ndrc.gov.cn/xxgk/zcfb/tz/    # 通知
+  - https://www.ndrc.gov.cn/xxgk/zcfb/ghwb/  # 规划文本
+language: zh-CN
+# 页址由 createPageHTML 生成（静态 HTML 无 next 锚点），按 index_1.html/index_2.html 推页，
+# 供 extractRange 历史回填翻页；日常单页 max_pages=1
+pagination: true
+next_page_url_template: 'index_{page}.html'
+max_pages: 1
+max_items: 60
+request_interval_sec: 3
+request_timeout_sec: 30
+follow_attachments: true
+max_attachments: 2
+attachment_extensions:
+  - '.pdf'
+
+list_item_selector: 'ul.u-list > li'
+detail_link_selector: 'a::attr(href)'
+title_selector: 'a::text'
+list_date_selector: 'span::text'
+exclude_link_patterns:
+  - 'javascript'
+
+title_selectors:
+  - 'meta[name="ArticleTitle"]::attr(content)'
+body_selectors:
+  - 'div.TRS_Editor ::text'
+date_selectors:
+  - 'meta[name="PubDate"]::attr(content)'
+author_selectors: []
+
+headers:
+  User-Agent: 'Mozilla/5.0 (compatible; UMSBot/1.0; +internal-crawler)'
+  Accept-Language: 'zh-CN,zh;q=0.9'

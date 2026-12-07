@@ -1,0 +1,47 @@
+# P-18 PV Tech Market Research（Solar Media 光伏/储能研究报告，信源清单 P#18）
+# 勘察联调结论（2026-12-07）：
+# 1) 入口 /reports/（marketresearch.solarmedia.co.uk 与 research.pv-tech.org 均 200，
+#    同一内容）为纯 SSR 静态 HTML（Next.js 输出），无 WAF/Cloudflare、无 SPA 空壳，
+#    httpx + parsel 可直接解析。
+# 2) 列表 12 张报告卡片：整卡为 a[class*=ColumnVariant1_wrapper__] 锚点，卡内含
+#    h3[class*=ColumnVariant1_title__] 标题与 ColumnVariant1_text 摘要；类名带 CSS-module
+#    哈希，故统一用 [class*="..."] 前缀匹配抗站点改版。
+# 3) 列表无发布日期（详情页 JSON payload 内仅有 contentPublishedDate，无干净可见日期元素），
+#    故 list_date_selector 置空；runner 层无列表日期时不提前停止翻页（既有约定）。
+# 4) 详情页 SSR：h1 标题 + div[class*="informa-text-content-module"] 正文实测命中。
+#    报告实体为付费研究，但列表/详情落地页公开——只采公开可访问部分，非对抗不绕付费。
+# 5) 黄金样本：tests/fixtures/P-18_list.html、P-18_detail.html（2026-12-07 curl 快照），
+#    回归测试见 test_connectors.py。
+source_code: P-18
+source_name: PV Tech Market Research
+fetch_method: WEB
+entry_url: https://marketresearch.solarmedia.co.uk/reports/
+language: en
+pagination: false
+max_pages: 1
+max_items: 30
+request_interval_sec: 5
+
+list_item_selector: 'a[class*="ColumnVariant1_wrapper__"]'
+detail_link_selector: '::attr(href)'
+title_selector: '[class*="ColumnVariant1_title__"] ::text'
+exclude_link_patterns:
+  - '/reports/#'
+  - '/contact'
+
+title_selectors:
+  - 'h1 ::text'
+  - 'h1::text'
+  - 'meta[property="og:title"]::attr(content)'
+  - 'title::text'
+body_selectors:
+  - 'div[class*="informa-text-content-module"] ::text'
+  - 'main ::text'
+date_selectors:
+  - 'meta[property="article:published_time"]::attr(content)'
+  - 'time::attr(datetime)'
+author_selectors:
+  - 'meta[name="author"]::attr(content)'
+
+headers:
+  User-Agent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'

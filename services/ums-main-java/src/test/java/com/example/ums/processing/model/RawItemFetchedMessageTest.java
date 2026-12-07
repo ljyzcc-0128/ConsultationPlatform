@@ -3,6 +3,8 @@ package com.example.ums.processing.model;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -95,5 +97,46 @@ class RawItemFetchedMessageTest {
                 """;
         RawItemFetchedMessage message = objectMapper.readValue(payload, RawItemFetchedMessage.class);
         assertEquals("CN-02", message.item().source_code());
+        // 老爬虫不传结构化字段 → null（契约扩展向前兼容）
+        assertNull(message.item().tables());
+        assertNull(message.item().attachments());
+    }
+
+    @Test
+    void 解析结构化表格与附件字段() throws Exception {
+        String payload = """
+                {
+                  "schema_version": "1.0",
+                  "event": "raw.item.fetched",
+                  "task_id": "t-3",
+                  "fetched_at": "2026-12-07T06:00:00Z",
+                  "item": {
+                    "source_code": "CN-11",
+                    "title": "某储能项目中标公告",
+                    "body": "正文……",
+                    "author": null,
+                    "publish_time": "2026-12-07T02:30:00Z",
+                    "original_url": "http://www.ccgp.gov.cn/cggg/zygg/zbgg/202612/t20261207_1.htm",
+                    "language": "zh-CN",
+                    "tables": [
+                      {"headers": ["序号", "名称", "金额"], "rows": [["1", "储能系统", "47.5万元"]]}
+                    ],
+                    "attachments": [
+                      {"name": "P020.pdf", "url": "https://www.ndrc.gov.cn/x/P020.pdf",
+                       "ext": "pdf", "text": "附件正文"}
+                    ]
+                  }
+                }
+                """;
+        RawItemFetchedMessage message = objectMapper.readValue(payload, RawItemFetchedMessage.class);
+
+        assertEquals(1, message.item().tables().size());
+        assertEquals(List.of("序号", "名称", "金额"), message.item().tables().get(0).headers());
+        assertEquals(List.of("1", "储能系统", "47.5万元"), message.item().tables().get(0).rows().get(0));
+
+        assertEquals(1, message.item().attachments().size());
+        assertEquals("P020.pdf", message.item().attachments().get(0).name());
+        assertEquals("pdf", message.item().attachments().get(0).ext());
+        assertEquals("附件正文", message.item().attachments().get(0).text());
     }
 }

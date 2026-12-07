@@ -9,6 +9,8 @@ import com.example.ums.processing.model.SourceBrief;
 import com.example.ums.processing.service.NewsIngestService;
 import com.example.ums.common.util.UrlHashCalculator;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cache.annotation.CacheEvict;
@@ -41,6 +43,7 @@ public class NewsIngestServiceImpl implements NewsIngestService {
     private final NewsMapper newsMapper;
     private final NewsContentMapper newsContentMapper;
     private final MeterRegistry meterRegistry;
+    private final ObjectMapper objectMapper;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -84,9 +87,24 @@ public class NewsIngestServiceImpl implements NewsIngestService {
         news.setTaskId(message.task_id());
 
         String articleId = upsert(news);
-        newsContentMapper.upsert(articleId, item.body());
+        // 正文 + 结构化独立字段（tables/attachments）同表落库（§8.3.2 契约扩展）
+        newsContentMapper.upsert(articleId, item.body(),
+                toJson(item.tables()), toJson(item.attachments()));
         log.info("入库完成 articleId={} source={} urlHash={}", articleId, item.source_code(), news.getUrlHash());
         return articleId;
+    }
+
+    /** 结构化字段 → JSON 字符串（null/空集合落 NULL，避免无数据时写空数组占位） */
+    private String toJson(java.util.List<?> value) {
+        if (value == null || value.isEmpty()) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (JsonProcessingException e) {
+            log.warn("结构化字段序列化失败，按 null 入库: {}", e.getMessage());
+            return null;
+        }
     }
 
     /**

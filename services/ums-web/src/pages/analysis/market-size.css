@@ -490,3 +490,258 @@
     display: none;
   }
 }
+
+/* ---------- KPI 口径标注 ---------- */
+.mkt-kpi-ann-mark {
+  margin-left: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--mk-accent);
+  background: var(--mk-soft);
+  border-radius: 4px;
+  padding: 1px 5px;
+  cursor: help;
+}
+.mkt-kpi-anns {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--mk-muted);
+}
+.mkt-kpi-anns li b {
+  color: #5b6675;
+  margin-right: 6px;
+  font-weight: 700;
+}
+
+/* ---------- AI 市场趋势研判卡 ---------- */
+.mkt-ai {
+  border: 1px solid #d9efe1;
+  border-radius: 10px;
+  padding: 14px 16px;
+  background: linear-gradient(180deg, #f4faf6, #fbfefc);
+}
+.mkt-ai-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mkt-ai-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(135deg, #16a34a, #15803d);
+  border-radius: 6px;
+  padding: 3px 9px;
+}
+.mkt-ai-headline {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--mk-ink);
+}
+.mkt-ai-judgment {
+  margin: 10px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f5533;
+  background: #eaf5ee;
+  border-left: 3px solid var(--mk-accent);
+  border-radius: 0 6px 6px 0;
+  padding: 8px 12px;
+  line-height: 1.6;
+}
+.mkt-ai-body {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.85;
+  color: #3f4a57;
+}
+.mkt-ai-forecast {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mkt-ai-forecast-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mk-ink);
+}
+.mkt-ai-chips {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mkt-ai-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: #475569;
+  background: #fff;
+  border: 1px solid #dbe7df;
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+.mkt-ai-chip b {
+  font-weight: 700;
+}
+.mkt-ai-cols {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+.mkt-ai-col-title {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mk-accent);
+}
+.mkt-ai-col-title.is-risk {
+  color: #dc2626;
+}
+.mkt-ai-col-title.is-action {
+  color: #2563eb;
+}
+.mkt-ai-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mkt-ai-list li {
+  position: relative;
+  padding-left: 13px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #46525f;
+}
+.mkt-ai-list li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #a7cbb6;
+}
+.mkt-ai-foot {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed #dbe7df;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mkt-ai-ann {
+  font-size: 11px;
+  color: var(--mk-muted);
+  background: #f3f6f4;
+  border-radius: 5px;
+  padding: 2px 8px;
+}
+.mkt-ai-source {
+  margin-left: auto;
+  font-size: 11px;
+  color: #9aa4b0;
+  white-space: nowrap;
+}
+
+/* ---------- 市场规模预测卡 ---------- */
+.mkt-pred-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12.5px;
+}
+.mkt-pred-table th {
+  padding: 6px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mk-muted);
+  text-align: left;
+  border-bottom: 1px solid var(--mk-line);
+  white-space: nowrap;
+}
+.mkt-pred-table th.num,
+.mkt-pred-table td.num {
+  text-align: right;
+}
+.mkt-pred-table td {
+  padding: 7px 8px;
+  color: #33414f;
+  vertical-align: top;
+  border-bottom: 1px solid #f2f5f3;
+}
+.mkt-pred-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.mkt-pred-metric {
+  font-weight: 700;
+  color: var(--mk-ink);
+  white-space: nowrap;
+}
+.mkt-pred-dir {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.mkt-pred-basis {
+  color: var(--mk-muted);
+  line-height: 1.6;
+}
+.mkt-scenarios {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.mkt-scenario {
+  border: 1px solid #e8eef0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #fafcfb;
+}
+.mkt-scenario-name {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--mk-ink);
+}
+.mkt-scenario-desc {
+  margin: 5px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #46525f;
+}
+.mkt-scenario-trigger {
+  margin: 5px 0 0;
+  font-size: 11.5px;
+  color: var(--mk-muted);
+}
+.mkt-pred-note {
+  margin: 12px 0 0;
+  font-size: 11.5px;
+  color: var(--mk-muted);
+}
+
+@media (max-width: 960px) {
+  .mkt-ai-cols,
+  .mkt-scenarios {
+    grid-template-columns: 1fr;
+  }
+}

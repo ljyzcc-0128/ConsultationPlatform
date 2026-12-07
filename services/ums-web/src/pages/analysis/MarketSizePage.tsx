@@ -7,11 +7,15 @@ import {
   LineChartOutlined,
   PieChartOutlined,
   RiseOutlined,
+  RobotOutlined,
 } from '@ant-design/icons';
+import dayjs from 'dayjs';
 import { LazyChart } from '../../components/LazyChart';
 import { getErrorMessage } from '../../api/client';
 import {
   fetchMarketOverview,
+  type AnalysisInsight,
+  type Forecast,
   type MarketObservation,
   type MarketOverview,
   type MarketProduct,
@@ -92,6 +96,156 @@ function Inline({ text }: { text: string }) {
   );
 }
 
+/** 预测方向 → 配色与箭头（上行红、下行绿、持平灰） */
+function directionMeta(direction: string): { color: string; arrow: string } {
+  if (direction.includes('上行')) return { color: '#dc2626', arrow: '▲' };
+  if (direction.includes('下行')) return { color: '#15803d', arrow: '▼' };
+  return { color: '#64748b', arrow: '—' };
+}
+
+/** 预测点值文本（值 + 单位；缺失兜底为「—」） */
+function fmtPoint(point: number | null, unit: string): string {
+  if (point == null) return '—';
+  return `${point}${unit ? ` ${unit}` : ''}`;
+}
+
+/** 预测区间文本（[下限, 上限] + 单位；range 为 null 或长度不足兜底为「—」） */
+function fmtRange(range: number[] | null, unit: string): string {
+  if (!range || range.length < 2) return '—';
+  return `${range[0]}–${range[1]}${unit ? ` ${unit}` : ''}`;
+}
+
+/** 置信度文本（0-1 → 百分比；缺失兜底为「—」） */
+function fmtConfidence(confidence: number | null): string {
+  if (confidence == null) return '—';
+  return `${Math.round(confidence * 100)}%`;
+}
+
+/** AI 要点列表（驱动因素/风险提示/建议动作；空数组兜底） */
+function AiBulletList({ items }: { items: string[] }) {
+  if (!items || items.length === 0) return <p className="mkt-empty">暂无</p>;
+  return <ul className="mkt-ai-list">{items.map((t, i) => <li key={i}>{t}</li>)}</ul>;
+}
+
+/** AI 市场趋势研判卡（analysis 非空时展示；含预测概览与生成溯源） */
+function AiInsightCard({ insight }: { insight: AnalysisInsight }) {
+  const forecast = insight.forecast;
+  const generatedAt = insight.generatedAt
+    ? dayjs(insight.generatedAt).format('YYYY-MM-DD HH:mm')
+    : null;
+  return (
+    <div className="mkt-ai" data-testid="market-ai-insight">
+      <div className="mkt-ai-head">
+        <span className="mkt-ai-badge"><RobotOutlined /> AI 研判</span>
+        <h4 className="mkt-ai-headline">{insight.headline}</h4>
+      </div>
+      <p className="mkt-ai-judgment">{insight.judgment}</p>
+      <p className="mkt-ai-body">{insight.analysis}</p>
+      {forecast && (
+        <div className="mkt-ai-forecast">
+          <span className="mkt-ai-forecast-label">预测视野：{forecast.horizon}</span>
+          {forecast.items.length > 0 && (
+            <span className="mkt-ai-chips">
+              {forecast.items.map((it, i) => (
+                <span className="mkt-ai-chip" key={i}>
+                  {it.metric}
+                  <b style={{ color: directionMeta(it.direction).color }}>
+                    {directionMeta(it.direction).arrow} {it.direction}
+                  </b>
+                </span>
+              ))}
+            </span>
+          )}
+        </div>
+      )}
+      <div className="mkt-ai-cols">
+        <div className="mkt-ai-col">
+          <p className="mkt-ai-col-title">驱动因素</p>
+          <AiBulletList items={insight.drivers} />
+        </div>
+        <div className="mkt-ai-col">
+          <p className="mkt-ai-col-title is-risk">风险提示</p>
+          <AiBulletList items={insight.risks} />
+        </div>
+        <div className="mkt-ai-col">
+          <p className="mkt-ai-col-title is-action">建议动作</p>
+          <AiBulletList items={insight.actions} />
+        </div>
+      </div>
+      {(insight.annotations.length > 0 || insight.aiModel || generatedAt) && (
+        <div className="mkt-ai-foot">
+          {insight.annotations.map((a, i) => (
+            <span className="mkt-ai-ann" key={i}>{a.text}</span>
+          ))}
+          <span className="mkt-ai-source">
+            {insight.aiModel}
+            {generatedAt ? ` · ${generatedAt}` : ''}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 市场规模预测卡（顶层 forecast 非空时展示；含口径说明与情景） */
+function ForecastCard({ forecast }: { forecast: Forecast }) {
+  return (
+    <section className="mkt-section" data-testid="market-forecast">
+      <div className="mkt-sec-head">
+        <span className="mkt-sec-icon"><LineChartOutlined /></span>
+        <h3 className="mkt-sec-title">市场规模预测</h3>
+        <p className="mkt-sec-sub">AI 预测视野：{forecast.horizon}</p>
+        <span className="mkt-sec-note">{forecast.items.length} 项指标</span>
+      </div>
+      {forecast.items.length > 0 ? (
+        <table className="mkt-pred-table">
+          <thead>
+            <tr>
+              <th>预测指标</th>
+              <th>方向</th>
+              <th className="num">预测点值</th>
+              <th className="num">预测区间</th>
+              <th className="num">置信度</th>
+              <th>预测依据</th>
+            </tr>
+          </thead>
+          <tbody>
+            {forecast.items.map((it, i) => (
+              <tr key={i}>
+                <td className="mkt-pred-metric">{it.metric}</td>
+                <td>
+                  <span className="mkt-pred-dir" style={{ color: directionMeta(it.direction).color }}>
+                    {directionMeta(it.direction).arrow} {it.direction}
+                  </span>
+                </td>
+                <td className="num">{fmtPoint(it.point, it.unit)}</td>
+                <td className="num">{fmtRange(it.range, it.unit)}</td>
+                <td className="num">{fmtConfidence(it.confidence)}</td>
+                <td className="mkt-pred-basis">{it.basis}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="mkt-empty">暂无预测条目。</p>
+      )}
+      {forecast.scenarios.length > 0 && (
+        <div className="mkt-scenarios">
+          {forecast.scenarios.map((s, i) => (
+            <div className="mkt-scenario" key={i}>
+              <p className="mkt-scenario-name">{s.name}</p>
+              <p className="mkt-scenario-desc">{s.desc}</p>
+              {s.trigger && <p className="mkt-scenario-trigger">触发：{s.trigger}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+      {/* 市场页口径：预测基于信源披露容量，非真实出货/装机 */}
+      <p className="mkt-pred-note">口径说明：信源披露容量口径，非真实出货/装机。</p>
+    </section>
+  );
+}
+
 export function MarketSizePage() {
   const [data, setData] = useState<MarketOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +288,19 @@ export function MarketSizePage() {
   const trend = data?.trend ?? [];
   const insights = data?.insights ?? [];
   const observations = data?.observations ?? [];
+  /** AI 市场趋势研判（未生成时为 null，回退静态洞察） */
+  const analysis = data?.analysis ?? null;
+  /** 市场规模预测（未生成时为 null，不展示预测卡） */
+  const forecast = data?.forecast ?? null;
+  /** KPI 口径标注 */
+  const kpiAnnotations = data?.kpiAnnotations ?? [];
+  /** 命中 KPI key 的口径标注：挂到对应 KPI 卡 */
+  const kpiAnnMap = useMemo(
+    () => new Map(kpiAnnotations.map((a) => [a.key, a])),
+    [kpiAnnotations],
+  );
+  /** 未命中任何 KPI 的口径标注：统一在 KPI 区下方列出 */
+  const unmatchedAnns = kpiAnnotations.filter((a) => !kpis.some((k) => k.key === a.key));
 
   const regionTotal = useMemo(() => regions.reduce((s, r) => s + r.mwh, 0), [regions]);
 
@@ -446,13 +613,17 @@ export function MarketSizePage() {
           <div className="mkt-kpis" data-testid="market-kpis">
             {kpis.map((k) => {
               const down = k.key === 'mom' && k.value.startsWith('-');
+              const ann = kpiAnnMap.get(k.key);
               return (
                 <div className="mkt-kpi" key={k.key}>
                   <span className="mkt-kpi-icon">
                     {k.key === 'capacity' ? <FundOutlined /> : k.key === 'mom' ? <LineChartOutlined /> : k.key === 'region' ? <GlobalOutlined /> : <PieChartOutlined />}
                   </span>
                   <div className="mkt-kpi-body">
-                    <p className="mkt-kpi-label">{k.label}</p>
+                    <p className="mkt-kpi-label">
+                      {k.label}
+                      {ann && <span className="mkt-kpi-ann-mark" title={ann.text}>口径</span>}
+                    </p>
                     <div className="mkt-kpi-valrow">
                       <span className="mkt-kpi-value">
                         {k.value}
@@ -465,6 +636,14 @@ export function MarketSizePage() {
               );
             })}
           </div>
+          {/* 未命中 KPI key 的口径标注：统一在 KPI 区下方列出（kpiAnnotations 为空时不渲染） */}
+          {unmatchedAnns.length > 0 && (
+            <ul className="mkt-kpi-anns" data-testid="market-kpi-annotations">
+              {unmatchedAnns.map((a, i) => (
+                <li key={i}><b>{a.key}</b>{a.text}</li>
+              ))}
+            </ul>
+          )}
 
           {/* 行A：世界地图 + 各区域市场规模对比 */}
           <div className="mkt-row1">
@@ -647,7 +826,10 @@ export function MarketSizePage() {
               <p className="mkt-sec-sub">基于{rangeText}信源事件的每日分析与洞察</p>
               <span className="mkt-sec-note">{empty ? '' : `${observations.length} 条`}</span>
             </div>
-            {insights.length > 0 || observations.length > 0 ? (
+            {/* AI 研判非空时以 AI 卡为主；为空回退既有静态洞察，不展示 AI 卡 */}
+            {analysis ? (
+              <AiInsightCard insight={analysis} />
+            ) : insights.length > 0 || observations.length > 0 ? (
               <ul className="mkt-bullets">
                 {insights.map((text, i) => (
                   <li key={`ins-${i}`}><Inline text={text} /></li>
@@ -665,6 +847,9 @@ export function MarketSizePage() {
               <p className="mkt-empty">暂无市场观察，每日情报批次后自动更新。</p>
             )}
           </section>
+
+          {/* 市场规模预测（顶层 forecast 非空时展示） */}
+          {forecast && <ForecastCard forecast={forecast} />}
         </>
       )}
     </div>

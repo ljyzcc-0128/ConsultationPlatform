@@ -242,6 +242,8 @@ const COMPETITOR_OVERVIEW: CompetitorOverview = {
       newsId: null,
     },
   ],
+  landscape: null,
+  cardAnnotations: [],
 };
 
 /** 市场规模与趋势页聚合数据（真实口径：cp_competitor_event 签约/中标容量聚合） */
@@ -310,6 +312,9 @@ const MARKET_OVERVIEW: MarketOverview = {
       importance: 'P1',
     },
   ],
+  analysis: null,
+  forecast: null,
+  kpiAnnotations: [],
 };
 
 function renderAt(path: string) {

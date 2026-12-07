@@ -16,9 +16,21 @@ public class CpNewsContent {
 
     private String body;
 
+    /** 详情页表格结构化 JSON：[{headers: [...], rows: [[...]]}]；无则 NULL */
+    private String tables;
+
+    /** 详情页附件结构化 JSON：[{name, url, ext, text}]；无则 NULL */
+    private String attachments;
+
     public String getNewsId() { return newsId; }
     public void setNewsId(String newsId) { this.newsId = newsId; }
 
     public String getBody() { return body; }
     public void setBody(String body) { this.body = body; }
+
+    public String getTables() { return tables; }
+    public void setTables(String tables) { this.tables = tables; }
+
+    public String getAttachments() { return attachments; }
+    public void setAttachments(String attachments) { this.attachments = attachments; }
 }

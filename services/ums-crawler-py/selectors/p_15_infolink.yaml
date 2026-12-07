@@ -1,0 +1,43 @@
+# P-15 InfoLink（InfoLink Consulting，光伏/储能市场报告，信源清单 P#15）
+# 勘察结论（2026-12-07）：
+# 1) /market-report/solar 与 /market-report/energy-storage 均 200 SSR，分别列出 8 / 4 条产品报告
+#    （Global PV Customs Data Analysis Report、Price Forecast Report、Supply and Demand Database 等）；
+#    但每条链接均指向 https://www.infolink-group.com/contact/（销售咨询页），
+#    **无报告详情 URL、无发布日期**；页面含 member/Sign in。
+# 2) 结论：销售/订阅制产品目录，非带日期的新闻/洞察列表，公开部分无采集价值——
+#    占位 yaml + crawl_enabled=0；若后续开设公开资讯/报告列表，按真实结构修订启用。
+source_code: P-15
+source_name: InfoLink
+fetch_method: WEB
+entry_url: https://www.infolink-group.com/market-report/
+language: en
+pagination: false
+max_pages: 1
+max_items: 30
+request_interval_sec: 5
+
+# 预置占位选择器（产品目录，链接全落 /contact/，无日期，未启用）
+list_item_selector: 'div.item.bd-b01'
+detail_link_selector: 'div.item a::attr(href)'
+title_selector: 'div.item-inner.ii1 ::text'
+exclude_link_patterns:
+  - '/contact'
+  - '/member'
+
+title_selectors:
+  - 'h1 ::text'
+  - 'h1::text'
+  - 'meta[property="og:title"]::attr(content)'
+  - 'title::text'
+body_selectors:
+  - 'div.report-content ::text'
+  - 'article ::text'
+  - 'main ::text'
+date_selectors:
+  - 'meta[property="article:published_time"]::attr(content)'
+  - 'time::attr(datetime)'
+author_selectors:
+  - 'meta[name="author"]::attr(content)'
+
+headers:
+  User-Agent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'

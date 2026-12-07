@@ -1,0 +1,43 @@
+# P-16 Rystad Energy（独立能源研究，信源清单 P#16）
+# 勘察结论（2026-12-07）：
+# 1) https://www.rystadenergy.com/insights?s= 返回 200，Next.js（__NEXT_DATA__）；
+#    但 SSR 初始 HTML 仅含 1 个静态锚点（/insights/house-view-report-fourth-edition），
+#    洞察列表为水合后经 API 异步拉取（"Load more insights" 的 link 为 "#"）。
+# 2) 结论：JS SPA 列表，SSR 无公开条目——占位 yaml + crawl_enabled=0；
+#    若实采需 Playwright 渲染或逆向其 GraphQL/REST 端点（SSR 未暴露），届时按真实结构修订。
+source_code: P-16
+source_name: Rystad Energy
+fetch_method: WEB
+entry_url: https://www.rystadenergy.com/insights?s=
+language: en
+pagination: false
+max_pages: 1
+max_items: 30
+request_interval_sec: 8
+
+# 预置占位选择器（SSR 无列表条目，JS 注入未联调）
+list_item_selector: 'a[href^="/insights/"]'
+detail_link_selector: '::attr(href)'
+title_selector: '::text'
+exclude_link_patterns:
+  - '/insights/$'
+  - 'privacy'
+  - 'terms'
+
+title_selectors:
+  - 'h1 ::text'
+  - 'h1::text'
+  - 'meta[property="og:title"]::attr(content)'
+  - 'title::text'
+body_selectors:
+  - 'div.article-body ::text'
+  - 'article ::text'
+  - 'main ::text'
+date_selectors:
+  - 'meta[property="article:published_time"]::attr(content)'
+  - 'time::attr(datetime)'
+author_selectors:
+  - 'meta[name="author"]::attr(content)'
+
+headers:
+  User-Agent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'

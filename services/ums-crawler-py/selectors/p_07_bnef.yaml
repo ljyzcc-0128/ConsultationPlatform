@@ -1,0 +1,44 @@
+# P-07 BNEF（BloombergNEF，清洁能源研究，信源清单 P#07）
+# 勘察结论（2026-12-07）：
+# 1) 入口 NEO 页与 https://about.bnef.com/insights/ 均 200 SSR text/html，无 WAF/无 SPA 空壳；
+#    但 /insights/ 仅营销落地页，列出精选报告卡片（NEO / EV Outlook / Transition Metals 等），
+#    **无发布日期、无新闻流**；正文需订阅（页面大量 register/subscribe 标识）。
+# 2) 卡片结构：div.bbg-card（整卡锚点 a.bbg-card-link_wrap），标题 div.bbg-card__title，无日期元素。
+# 3) 结论：付费墙 + 无日期列表，公开部分无采集价值——按卡片结构预置占位选择器，
+#    DB 侧 crawl_enabled=0 不参与调度；若后续开放日期/正文或改版为新闻流，按本配置修订启用。
+source_code: P-07
+source_name: BloombergNEF
+fetch_method: WEB
+entry_url: https://about.bnef.com/insights/clean-energy/new-energy-outlook/
+language: en
+pagination: false
+max_pages: 1
+max_items: 30
+request_interval_sec: 5
+
+# 预置占位选择器（公开列表无日期、正文订阅，未启用）
+list_item_selector: 'div.bbg-card'
+detail_link_selector: 'a.bbg-card-link_wrap::attr(href)'
+title_selector: 'div.bbg-card__title ::text'
+exclude_link_patterns:
+  - '/subscribe'
+  - '/register'
+  - 'privacy'
+
+title_selectors:
+  - 'h1 ::text'
+  - 'h1::text'
+  - 'meta[property="og:title"]::attr(content)'
+  - 'title::text'
+body_selectors:
+  - 'div.bbg-rich-text ::text'
+  - 'article ::text'
+  - 'main ::text'
+date_selectors:
+  - 'meta[property="article:published_time"]::attr(content)'
+  - 'time::attr(datetime)'
+author_selectors:
+  - 'meta[name="author"]::attr(content)'
+
+headers:
+  User-Agent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'

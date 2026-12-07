@@ -1677,6 +1677,121 @@ a.nb-link:hover {
   padding: 48px;
 }
 
+/* ---- AI 竞争格局研判（landscape）：白色区块内的绿色信息层 ---- */
+.cp-ai-source {
+  font-size: 11px;
+  color: #9aa4b0;
+  white-space: nowrap;
+}
+.cp-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cp-ai-headline {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--cp-green-deep);
+}
+.cp-ai-judgment {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f5533;
+  background: var(--cp-green-bg);
+  border-left: 3px solid var(--cp-green);
+  border-radius: 0 6px 6px 0;
+  padding: 8px 12px;
+  line-height: 1.6;
+}
+.cp-ai-body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.85;
+  color: #3f4a57;
+}
+.cp-ai-cols {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+.cp-ai-col-title {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--cp-green);
+}
+.cp-ai-col-title.is-risk {
+  color: #dc2626;
+}
+.cp-ai-col-title.is-action {
+  color: #2563eb;
+}
+.cp-ai-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cp-ai-list li {
+  position: relative;
+  padding-left: 13px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #46525f;
+}
+.cp-ai-list li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #a7cbb6;
+}
+.cp-ai-foot {
+  padding-top: 10px;
+  border-top: 1px dashed var(--cp-line);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cp-ai-ann {
+  font-size: 11px;
+  color: #64748b;
+  background: #f1f5f3;
+  border-radius: 5px;
+  padding: 2px 8px;
+}
+/* 竞对卡/图表口径标注（竞争格局概览底部） */
+.cp-ann-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 10px 0 0;
+  border-top: 1px dashed var(--cp-line);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+.cp-ann-list li b {
+  color: #64748b;
+  margin-right: 6px;
+  font-weight: 700;
+}
+
+@media (max-width: 960px) {
+  .cp-ai-cols {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ==================== 分析中心·首页（态势总览，对齐设计稿） ==================== */
 
 /* 数据更新时间小字 */
@@ -2354,7 +2469,31 @@ a.nb-link:hover {
 
 /* ---- 首页紧凑模式：压缩卡片与间距，一屏呈现全部内容 ---- */
 .cp-home {
+  /* 四核心模块（政策/竞品/市场/项目）2×2 居中排布；供应链动态整行置底 */
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
   gap: 10px;
+}
+
+/* 整行区块：页头 / KPI 行 / 态势研判横条 */
+.cp-home > .cp-home-head,
+.cp-home > .cp-kpis,
+.cp-home > .cp-outlook-bar {
+  grid-column: 1 / -1;
+}
+
+/* 解开两栏包裹层，使四个核心模块直接成为网格项、自行 2×2 排布 */
+.cp-home-row4,
+.cp-home-grid,
+.cp-home-col {
+  display: contents;
+}
+
+/* 供应链动态：整行 + 置底（order 大于四核心模块，排到最下方） */
+.cp-home .cp-home-wide {
+  grid-column: 1 / -1;
+  order: 2;
 }
 
 .cp-home .cp-section {
@@ -2563,6 +2702,9 @@ a.nb-link:hover {
 
 /* 首页专属响应式断点（窄窗口才堆叠，≥960px 保持多列一屏布局） */
 @media (max-width: 960px) {
+  .cp-home {
+    grid-template-columns: 1fr;
+  }
   .cp-kpis {
     grid-template-columns: repeat(2, 1fr);
   }

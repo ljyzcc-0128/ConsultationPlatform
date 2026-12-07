@@ -18,7 +18,11 @@ public record CompetitorOverviewDto(
         /** 产品与技术对标 */
         List<ProductItem> products,
         /** 竞对动态（P1 优先、日期倒序；仅竞对卡最新动态要点使用，页面不再有独立列表） */
-        List<EventItem> events) {
+        List<EventItem> events,
+        /** AI 竞争格局研判（competitor_landscape 卡片；未生成时为 null，前端回退静态文案） */
+        AnalysisInsightDto landscape,
+        /** 竞对卡口径标注（competitor_card_annotation 卡片；未生成时为空列表） */
+        List<AnalysisInsightDto.Annotation> cardAnnotations) {
 
     /** 分细分市场统计（竞品页「竞争格局概览」细分 Tab 图表数据） */
     public record SegmentMarket(

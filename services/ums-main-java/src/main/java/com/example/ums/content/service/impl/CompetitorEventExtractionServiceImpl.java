@@ -269,7 +269,10 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
         row.setIsDemo(0);
         row.setSegment(classifySegment(ev));
         row.setScenario(normalizeScenario(ev.scenario()));
-        row.setRegion(truncate(blank(ev.region()).trim(), 64));
+        // 区域归一：自由文本 region 归一为国家/地区（省市→中国、国名变体归一），复用市场规模页口径；空值不落库
+        String rawRegion = blank(ev.region()).trim();
+        row.setRegion(rawRegion.isEmpty() ? null
+                : truncate(MarketQueryServiceImpl.normalizeRegion(rawRegion), 64));
         row.setConfidence(BigDecimal.valueOf(confidence).setScale(3, RoundingMode.HALF_UP));
         row.setReviewStatus(confidence < props.getMinConfidence() ? "PENDING" : "PUBLISHED");
         // 事件容量落库（供竞品页「竞争格局概览」聚合）：优先 MWh，否则 kWh 换算；仅正数落库
@@ -528,6 +531,12 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
                 - scenario：该事件的应用场景（独立储能|光伏配储|风电配储|微电网|备电|AIDC|其他），无法判断填 null
                 - importance：P1=重大战略级动态（大额订单/重大发布/重大扩产），P2=较重要，P3=一般动态
                 - confidence：判断该条确实是名单公司动态的置信度（0-1）
+
+                政府采购 / 招投标中标公告专项规则（如"中国政府采购网""公共资源交易中心""××中标公告/成交公告/竞得公示"）：
+                - 相关性与降噪：只保留储能相关标的（储能系统/电池舱/储能电池/PCS/升压变流/储能 EPC 等）；医疗设备、建筑工程、办公采购等非储能标的直接忽略，返回空数组
+                - 容量取数：优先从"标的信息"表格按「数量 × 单台容量」换算填入 capacityMwh（如 20 套 × 5MWh=100MWh）；或取正文/表格中的项目规模、采购总量、装机容量。仅有"中标金额/成交金额/合同额"而无容量信息时 capacity 填 null（金额不等同于容量）
+                - 区域取数：region 取公告的"地域/所属地区"字段，或采购人（业主/招标人）所在省、市、国家名（如"山东省××局"→"山东"，"沙特电力公司"→"沙特"），无法判断填 null
+                - 业主（采购人/招标人）信息用于辅助判定区域与事件归属，不单独输出字段
 
                 产品/技术对标（products，供「产品与技术对标」表）——仅当新闻明确提及名单公司的具体产品/技术参数时输出，宁缺毋滥：
                 - productName 必填（产品名，用原文写法）；companyName 必填（名单内公司名称原文）；newsId 照抄输入块

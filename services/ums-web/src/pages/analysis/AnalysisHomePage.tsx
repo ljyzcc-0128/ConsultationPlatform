@@ -517,7 +517,7 @@ export function AnalysisHomePage() {
 
       {/* 供应链动态（左大卡） | 右列：政策关键变化 + 核心竞对异动 */}
       <div className="cp-home-row4">
-        <section className="cp-section" data-testid="home-supply-chain">
+        <section className="cp-section cp-home-wide" data-testid="home-supply-chain">
           <div className="cp-section-head">
             <span className="cp-section-icon"><LineChartOutlined /></span>
             <h3>供应链动态 · 碳酸锂价格与机构预测</h3>

@@ -1,0 +1,43 @@
+# P-09 S&P Global（S&P Global Commodity Insights / Market Intelligence 研究，信源清单 P#09）
+# 勘察结论（2026-12-07）：
+# 1) 入口 .../research-insights/market-insights/energy-commodities 实测 **403**，响应头
+#    server: AkamaiGHost，响应体仅 ~2KB 错误页（引用 stagingciq.com）——Akamai Bot Manager
+#    拦截（非 Cloudflare）；Playwright 与 fetch_transport:curl 亦大概率被拒（无公开通道可证实）。
+# 2) 结论：不可达，非对抗原则下本网络无通道——占位 yaml + crawl_enabled=0；
+#    启用条件：海外出口/白名单或 Akamai 放行后，按本配置预置选择器联调（同 INT-05 FERC 情形）。
+source_code: P-09
+source_name: S&P Global
+fetch_method: WEB
+entry_url: https://www.spglobal.com/en/research-insights/market-insights/energy-commodities
+language: en
+pagination: false
+max_pages: 1
+max_items: 30
+request_interval_sec: 8
+
+# 预置占位选择器（未联调，通道恢复后按真实结构修订）
+list_item_selector: 'div.research-insights-card, article'
+detail_link_selector: 'a::attr(href)'
+title_selector: 'h3 ::text, a ::text'
+exclude_link_patterns:
+  - '/subscribe'
+  - 'privacy'
+  - 'terms'
+
+title_selectors:
+  - 'h1 ::text'
+  - 'h1::text'
+  - 'meta[property="og:title"]::attr(content)'
+  - 'title::text'
+body_selectors:
+  - 'div.article-body ::text'
+  - 'article ::text'
+  - 'main ::text'
+date_selectors:
+  - 'meta[property="article:published_time"]::attr(content)'
+  - 'time::attr(datetime)'
+author_selectors:
+  - 'meta[name="author"]::attr(content)'
+
+headers:
+  User-Agent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'

@@ -18,7 +18,12 @@ class ItemRef:
 
 @dataclass
 class RawItemDraft:
-    """详情页解析出的标准化原始条目，对应 raw.item.fetched 消息中的 item"""
+    """详情页解析出的标准化原始条目，对应 raw.item.fetched 消息中的 item。
+
+    tables/attachments 为 §8.3.2 契约扩展的结构化独立字段（不再仅并入 body）：
+    tables 形如 [{"headers": [...], "rows": [[...]]}]；attachments 形如
+    [{"name": ..., "url": ..., "ext": ..., "text": ...}]。
+    """
     source_code: str
     title: str
     body: str | None
@@ -27,6 +32,8 @@ class RawItemDraft:
     original_url: str
     language: str
     task_id: str | None = None
+    tables: list = field(default_factory=list)
+    attachments: list = field(default_factory=list)
     extra: dict = field(default_factory=dict)
 
 

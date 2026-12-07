@@ -152,3 +152,274 @@ def test_int02_detail_publish_time_utc():
         load_fixture('INT-02_detail.html'), 'https://www.energy-storage.news/x/')
     assert result.publish_time is not None and result.publish_time.tzinfo is not None
     assert result.publish_time.utcoffset().total_seconds() == 0, '发布时间应为 UTC'
+
+
+# ---------- 公开 PDF 报告正文抽取（2026-12 决策：公开可下载 PDF 入正文库） ----------
+
+def _build_minimal_pdf(text: str) -> bytes:
+    """构造最小可用 ASCII PDF，供 PDF 正文抽取回归测试使用（不依赖外部二进制样本）"""
+    import io
+    objs = [
+        b'<< /Type /Catalog /Pages 2 0 R >>',
+        b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R '
+        b'/Resources << /Font << /F1 5 0 R >> >> >>',
+    ]
+    body = ('BT /F1 18 Tf 72 720 Td (' + text + ') Tj ET').encode()
+    objs.append(b'<< /Length ' + str(len(body)).encode() + b' >>\nstream\n' + body + b'\nendstream')
+    objs.append(b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
+    out = io.BytesIO()
+    out.write(b'%PDF-1.4\n')
+    offsets = []
+    for i, obj in enumerate(objs, start=1):
+        offsets.append(out.tell())
+        out.write(str(i).encode() + b' 0 obj\n' + obj + b'\nendobj\n')
+    xref_pos = out.tell()
+    out.write(b'xref\n0 ' + str(len(objs) + 1).encode() + b'\n0000000000 65535 f \n')
+    for off in offsets:
+        out.write(('%010d 00000 n \n' % off).encode())
+    out.write(b'trailer\n<< /Size ' + str(len(objs) + 1).encode() + b' /Root 1 0 R >>\n'
+              b'startxref\n' + str(xref_pos).encode() + b'\n%%EOF')
+    return out.getvalue()
+
+
+def test_pdf_detection_and_text_extraction():
+    """PDF 识别（content-type / .pdf 后缀）与 pypdf 正文抽取"""
+    from connectors.web_page import WebPageConnector
+    data = _build_minimal_pdf('BESS Market Outlook 2026 pipeline 120GWh')
+    assert WebPageConnector._is_pdf('application/pdf', 'https://x/y')
+    assert WebPageConnector._is_pdf('text/html', 'https://x/report.pdf')
+    assert not WebPageConnector._is_pdf('text/html', 'https://x/news/1')
+    text = WebPageConnector._pdf_extract_text(data)
+    assert 'BESS Market Outlook' in text and '120GWh' in text
+
+
+def test_finalize_page_splits_pdf_and_html():
+    """_finalize_page：%PDF 魔数走抽取，HTML 走文本解码（curl 无 content-type 场景）"""
+    from connectors.web_page import WebPageConnector
+    conn = WebPageConnector({'source_code': 'T-PDF', 'language': 'en'})
+    pdf_page = conn._finalize_page(_build_minimal_pdf('Storage Report 2026'))
+    assert pdf_page.is_pdf is True and 'Storage Report' in pdf_page.text
+    html_page = conn._finalize_page(b'<html><body>hi</body></html>')
+    assert html_page.is_pdf is False and '<html>' in html_page.text
+
+
+def test_draft_from_pdf_reuses_list_metadata():
+    """PDF 详情成稿：标题/日期沿用列表条目，正文取抽取文本"""
+    from connectors.base import ItemRef
+    conn = WebPageConnector({'source_code': 'T-PDF', 'language': 'en'})
+    ref = ItemRef(source_code='T-PDF', detail_url='https://example.com/r.pdf',
+                  list_title='Q1 2026 Storage Market Report')
+    draft = conn._draft_from_pdf('第 1 段\n\n第 2 段', ref)
+    assert draft.title == 'Q1 2026 Storage Market Report'
+    assert draft.body == '第 1 段\n第 2 段'
+    assert draft.original_url == 'https://example.com/r.pdf'
+
+
+# ---------- 信源批次六（2026-12-07）：P-07/09/10/15/16/18 ----------
+
+BATCH6_SOURCES = ['P-07', 'P-09', 'P-10', 'P-15', 'P-16', 'P-18']
+
+
+@pytest.mark.parametrize('source_code', BATCH6_SOURCES)
+def test_batch6_yaml_loadable(source_code):
+    """6 个新增信源选择器 yaml 均可加载且结构完整（占位源亦须通过，便于后续启用）"""
+    cfg = load_selector_config(source_code)
+    assert cfg['source_code'] == source_code
+    assert cfg['fetch_method'] == 'WEB' and cfg['entry_url']
+    assert cfg.get('title_selectors') and cfg.get('body_selectors')
+    make_connector(source_code)  # 选择器结构可实例化
+
+
+def test_p18_list_golden_sample():
+    """P-18 报告列表：整卡锚点 + h3 标题解析（黄金样本 2026-12-07 curl 快照）"""
+    cfg = load_selector_config('P-18')
+    refs = make_connector('P-18')._parse_list_html(load_fixture('P-18_list.html'), cfg['entry_url'])
+    assert len(refs) >= 10, 'P-18 列表卡片解析不足（选择器可能失效）'
+    assert all(r.list_title and r.detail_url for r in refs[:10])
+    assert refs[0].detail_url.startswith('https://marketresearch.solarmedia.co.uk/reports/')
+
+
+def test_p18_detail_golden_sample():
+    """P-18 报告详情：h1 标题 + informa-text-content-module 正文提取"""
+    result = make_connector('P-18')._parse_detail_html(
+        load_fixture('P-18_detail.html'),
+        'https://marketresearch.solarmedia.co.uk/reports/pv-invertertech-bankability-ratings-report/')
+    assert result.title, 'P-18 详情标题提取为空'
+    assert result.body and len(result.body) > 100, 'P-18 正文提取异常'
+
+
+# ---------- 信源批次七（2026-12-07）：P0 一手源 CN-11 政府采购 / CN-12 发改委政策 ----------
+
+BATCH7_SOURCES = ['CN-11', 'CN-12']
+
+
+@pytest.mark.parametrize('source_code', BATCH7_SOURCES)
+def test_batch7_yaml_loadable(source_code):
+    """P0 新增信源选择器 yaml 均可加载且结构完整"""
+    cfg = load_selector_config(source_code)
+    assert cfg['source_code'] == source_code
+    assert cfg['fetch_method'] == 'WEB' and cfg['entry_url']
+    assert cfg.get('title_selectors') and cfg.get('body_selectors')
+    make_connector(source_code)  # 选择器结构可实例化
+
+
+def test_cn11_list_golden_sample():
+    """CN-11 中标公告列表（2026-12-07 curl 快照）：ul.c_list_bid > li，首个 <em> 为发布时间"""
+    cfg = load_selector_config('CN-11')
+    refs = make_connector('CN-11')._parse_list_html(load_fixture('CN-11_list.html'), cfg['entry_url'])
+    assert len(refs) >= 5, 'CN-11 列表解析条目异常（选择器可能失效）'
+    assert all(r.list_title for r in refs), 'CN-11 标题提取为空'
+    assert all('/cggg/' in r.detail_url for r in refs), 'CN-11 详情链接异常'
+    dated = [r for r in refs if r.list_publish_time]
+    assert dated and dated[0].list_publish_time.year == 2026, 'CN-11 列表日期未解析（em 发布时间）'
+
+
+def test_cn11_detail_golden_sample():
+    """CN-11 中标公告详情：h2 标题 + vF_detail_content 正文 + #pubTime 日期 + 表格结构化"""
+    result = make_connector('CN-11')._parse_detail_html(
+        load_fixture('CN-11_detail.html'),
+        'http://www.ccgp.gov.cn/cggg/zygg/zbgg/202612/t20261207_27825530.htm')
+    assert result.title, 'CN-11 详情标题提取为空（div.vF_detail_header h2）'
+    assert result.body and len(result.body) > 100, 'CN-11 正文（vF_detail_content）提取异常'
+    assert '[表格]' in result.body, 'CN-11 标的信息表格未结构化（table_selectors 未生效）'
+    assert result.publish_time is not None and result.publish_time.year == 2026, \
+        'CN-11 发布时间解析失败（#pubTime）'
+
+
+def test_cn12_list_golden_sample():
+    """CN-12 发改委列表（2026-12-07 curl 快照）：ul.u-list > li，须规避 popbox 嵌套 li"""
+    cfg = load_selector_config('CN-12')
+    refs = make_connector('CN-12')._parse_list_html(load_fixture('CN-12_list.html'), cfg['entry_url'])
+    assert len(refs) >= 5, 'CN-12 列表解析条目异常（选择器可能失效）'
+    assert all(r.list_title for r in refs), 'CN-12 标题提取为空'
+    assert not any('/jd/' in r.detail_url for r in refs), 'CN-12 误匹配到 popbox 内"相关解读"嵌套 li'
+    dated = [r for r in refs if r.list_publish_time]
+    assert dated and dated[0].list_publish_time.year == 2026, 'CN-12 列表日期未解析（收尾 span）'
+
+
+def test_cn12_detail_golden_sample():
+    """CN-12 政策详情：meta 标题/日期 + TRS_Editor 正文 + 附件 PDF 链接识别"""
+    conn = make_connector('CN-12')
+    result = conn._parse_detail_html(
+        load_fixture('CN-12_detail.html'),
+        'https://www.ndrc.gov.cn/xxgk/zcfb/tz/202612/t20261201_1409184.html')
+    assert result.title and '虚拟电厂' in result.title, 'CN-12 标题提取异常（meta ArticleTitle）'
+    assert result.body and len(result.body) > 100, 'CN-12 正文（TRS_Editor）提取异常'
+    assert result.publish_time is not None and result.publish_time.year == 2026, \
+        'CN-12 发布时间解析失败（meta PubDate）'
+    atts = conn._parse_attachment_links(
+        load_fixture('CN-12_detail.html'),
+        'https://www.ndrc.gov.cn/xxgk/zcfb/tz/202612/t20261201_1409184.html')
+    assert atts and all(u.endswith('.pdf') for u in atts), 'CN-12 附件 PDF 链接识别异常'
+    assert any('P020261201566463383756.pdf' in u for u in atts)
+
+
+# ---------- 表格/附件能力（2026-12-07）：纯解析单元断言，不发请求 ----------
+
+def test_tables_to_text_structures_rows():
+    """table_selectors：<table> → '单元格 | 单元格' 行文本（保行列语义）"""
+    from connectors.web_page import WebPageConnector
+    conn = WebPageConnector({'source_code': 'T-TBL', 'table_selectors': ['table']})
+    from parsel import Selector
+    html = ('<table><tr><td>序号</td><td>名称</td><td>金额</td></tr>'
+            '<tr><td>1</td><td>储能系统</td><td>47.5万元</td></tr></table>')
+    out = conn._tables_to_text(Selector(text=html))
+    assert out and out.startswith('[表格]')
+    assert '序号 | 名称 | 金额' in out
+    assert '1 | 储能系统 | 47.5万元' in out
+
+
+def test_parse_attachment_links_filters_by_extension():
+    """follow_attachments：按扩展名过滤附件链接（默认仅 pdf/csv/tsv/txt）"""
+    from connectors.web_page import WebPageConnector
+    conn = WebPageConnector({'source_code': 'T-ATT', 'follow_attachments': True})
+    html = ('<div class="attachment"><a href="./P020.pdf">指引.pdf</a>'
+            '<a href="./P020.ofd">指引.ofd</a>'
+            '<a href="./data.csv">数据.csv</a>'
+            '<a href="/news/123.html">正文</a></div>')
+    urls = conn._parse_attachment_links(html, 'https://www.ndrc.gov.cn/xxgk/zcfb/tz/202612/x.html')
+    assert len(urls) == 2, '默认扩展名过滤异常（应保留 pdf+csv、剔除 ofd/html）'
+    assert urls[0].endswith('P020.pdf') and urls[1].endswith('data.csv')
+
+
+def test_attachment_extensions_respected():
+    """attachment_extensions 自定义时按配置过滤（.ofd 亦不解析为文本）"""
+    from connectors.web_page import WebPageConnector
+    conn = WebPageConnector({'source_code': 'T-ATT2', 'follow_attachments': True,
+                             'attachment_extensions': ['.xlsx'], 'max_attachments': 1})
+    html = '<a href="./a.xlsx">表格.xlsx</a><a href="./b.pdf">文件.pdf</a>'
+    urls = conn._parse_attachment_links(html, 'https://x.gov.cn/l/')
+    assert len(urls) == 1 and urls[0].endswith('a.xlsx')
+
+
+def test_page_url_template_builds_index_pages():
+    """next_page_url_template：按 {page} 占位对 base_entry 归一出 index_N 页址（历史回填）"""
+    from connectors.web_page import WebPageConnector
+    conn = WebPageConnector({'source_code': 'T-PG', 'pagination': True,
+                             'next_page_url_template': 'index_{page}.html'})
+    base = 'https://www.ndrc.gov.cn/xxgk/zcfb/tz/'
+    assert conn._page_url(base, 1, '', '') == base + 'index_1.html'
+    assert conn._page_url(base, 3, '', '') == base + 'index_3.html'
+
+
+@pytest.mark.parametrize('source_code', BATCH7_SOURCES)
+def test_batch7_pagination_enabled(source_code):
+    """P0 新增信源启用模板分页（供 extractRange 历史回填）"""
+    cfg = load_selector_config(source_code)
+    assert cfg.get('pagination') is True and cfg.get('next_page_url_template'), \
+        f'{source_code} 未配置模板分页，历史回填将止步首页'
+
+
+# ---------- §8.3.2 契约扩展：tables/attachments 结构化独立字段 ----------
+
+def test_tables_structured_headers_and_rows():
+    """_tables_structured：<th> 首行 → headers，其余 → rows（供独立字段入库）"""
+    from connectors.web_page import WebPageConnector
+    from parsel import Selector
+    conn = WebPageConnector({'source_code': 'T-TBL', 'table_selectors': ['table']})
+    html = ('<table><tr><th>序号</th><th>名称</th><th>金额</th></tr>'
+            '<tr><td>1</td><td>储能系统</td><td>47.5万元</td></tr></table>')
+    tables = conn._tables_structured(Selector(text=html))
+    assert len(tables) == 1
+    assert tables[0]['headers'] == ['序号', '名称', '金额']
+    assert tables[0]['rows'] == [['1', '储能系统', '47.5万元']]
+
+
+def test_tables_structured_absent_when_no_selector():
+    """未配置 table_selectors 时无结构化表格（保持既有信源零影响）"""
+    from connectors.web_page import WebPageConnector
+    from parsel import Selector
+    conn = WebPageConnector({'source_code': 'T-NoTBL'})
+    assert conn._tables_structured(Selector(text='<table><tr><td>a</td></tr></table>')) == []
+
+
+def test_cn11_detail_structured_tables():
+    """CN-11 详情表格同时产出结构化字段 tables（§8.3.2 独立字段）与正文 [表格] 文本"""
+    result = make_connector('CN-11')._parse_detail_html(
+        load_fixture('CN-11_detail.html'),
+        'http://www.ccgp.gov.cn/cggg/zygg/zbgg/202612/t20261207_27825530.htm')
+    assert result.tables, 'CN-11 详情未产出结构化表格'
+    assert any(t['rows'] or t['headers'] for t in result.tables), 'CN-11 结构化表格为空'
+    assert '[表格]' in result.body, '正文 [表格] 文本回归'
+
+
+def test_item_dict_serializes_tables_and_attachments():
+    """_item_dict：结构化字段随 item 推送；无数据时置 null（避免空数组落库）"""
+    from datetime import datetime, timezone
+    from connectors.base import RawItemDraft
+    from runner import _item_dict
+    draft = RawItemDraft(
+        source_code='CN-11', title='t', body='b', author=None,
+        publish_time=datetime(2026, 12, 7, tzinfo=timezone.utc),
+        original_url='https://x/y', language='zh-CN',
+        tables=[{'headers': ['a'], 'rows': [['1']]}],
+        attachments=[{'name': 'x.pdf', 'url': 'https://x/x.pdf', 'ext': 'pdf', 'text': '正文'}])
+    item = _item_dict(draft)
+    assert item['tables'] == [{'headers': ['a'], 'rows': [['1']]}]
+    assert item['attachments'][0]['name'] == 'x.pdf' and item['attachments'][0]['ext'] == 'pdf'
+
+    plain = _item_dict(RawItemDraft(
+        source_code='CN-01', title='t', body='b', author=None, publish_time=None,
+        original_url='https://x/y', language='zh-CN'))
+    assert plain['tables'] is None and plain['attachments'] is None

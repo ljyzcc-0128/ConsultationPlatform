@@ -35,7 +35,13 @@ public record MarketOverviewDto(
         /** 洞察要点（服务端按当期数据动态生成，前端句首加粗） */
         List<String> insights,
         /** 市场观察（每日分析 + 事件级 insight，P1 优先、日期倒序） */
-        List<Observation> observations) {
+        List<Observation> observations,
+        /** AI 市场趋势研判（market_trend 卡片；未生成时为 null，前端回退静态文案） */
+        AnalysisInsightDto analysis,
+        /** AI 市场规模预测（market_forecast 卡片的预测结构；未生成时为 null） */
+        AnalysisInsightDto.Forecast forecast,
+        /** KPI 口径标注（market_kpi_annotation 卡片；未生成时为空列表） */
+        List<AnalysisInsightDto.Annotation> kpiAnnotations) {
 
     /** 生效时间窗口 */
     public record RangeInfo(String code, String label, String dateFrom, String dateTo) {

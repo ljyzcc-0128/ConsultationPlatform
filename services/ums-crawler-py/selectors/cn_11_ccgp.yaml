@@ -1,0 +1,51 @@
+# CN-11 中国政府采购网（招投标/中标公告）
+# 勘察结论（2026-12-07）：www.ccgp.gov.cn 直连 SSR（curl/httpx 均 200），无 WAF、无 SPA 外壳。
+#   列表：ul.c_list_bid > li（中央/地方中标公告同模板），整条锚点 a[href]（相对
+#     ./YYYYMM/tYYYYMMDD_xxxxxx.htm，normalize_url 按列表页归一）；
+#     发布时间/地域/采购人各为一个 <em>，取首个 <em>（发布时间）为列表日期。
+#   详情：正文 div.vF_detail_content（含 <table> 标的信息，由 table_selectors 结构化），
+#     标题 div.vF_detail_header h2，发布时间 span#pubTime（"2026年12月07日 09:43"）。
+#   站点检索接口 search.ccgp.gov.cn 有频控（返回"您的访问过于频繁"），故走栏目列表、不使用检索；
+#     本号为通用采购站（含医疗/建设等噪音），储能相关性由 Java 侧 AI 抽取按关键词过滤，不在此过筛。
+#   合规：仅采公开列表/详情，不绕频控、不做反爬对抗。
+source_code: CN-11
+source_name: 中国政府采购网（中标公告）
+fetch_method: WEB
+entry_url: http://www.ccgp.gov.cn/cggg/zygg/zbgg/
+# 多栏目：中央中标公告 + 地方中标公告，逐栏目抓取并全局去重
+entry_urls:
+  - http://www.ccgp.gov.cn/cggg/zygg/zbgg/
+  - http://www.ccgp.gov.cn/cggg/dfgg/zbgg/
+language: zh-CN
+# 分页为 JS 生成（静态 HTML 无 next 锚点），按站点规律 index_1.htm/index_2.htm 推页，
+# 供 extractRange 历史回填翻页；日常单页 max_pages=1
+pagination: true
+next_page_url_template: 'index_{page}.htm'
+max_pages: 1
+max_items: 60
+request_interval_sec: 3
+request_timeout_sec: 30
+
+list_item_selector: 'ul.c_list_bid > li'
+detail_link_selector: 'a::attr(href)'
+title_selector: 'a::text'
+list_date_selector: 'em:nth-of-type(1)::text'
+exclude_link_patterns:
+  - 'javascript'
+
+title_selectors:
+  - 'div.vF_detail_header h2::text'
+  - 'title::text'
+body_selectors:
+  - 'div.vF_detail_content ::text'
+table_selectors:
+  - 'div.vF_detail_content table'          # 主要标的信息（序号/名称/金额/数量）
+  - 'div.vF_detail_content_container div.table table'  # 公告概要
+date_selectors:
+  - '#pubTime::text'
+date_fallback_regex: '(20\d{2}-\d{1,2}-\d{1,2})'
+author_selectors: []
+
+headers:
+  User-Agent: 'Mozilla/5.0 (compatible; UMSBot/1.0; +internal-crawler)'
+  Accept-Language: 'zh-CN,zh;q=0.9'

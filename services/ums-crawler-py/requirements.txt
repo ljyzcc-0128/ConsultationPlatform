@@ -6,6 +6,7 @@ tenacity>=9.0
 trafilatura>=2.2
 dateparser>=1.4
 PyYAML>=6.0
+pypdf>=5.0               # 公开 PDF 报告正文抽取（2026-12 决策：公开可下载 PDF 入正文库）
 langdetect>=1.0.9
 playwright==1.40.0      # 锁定版本：Dockerfile 基础镜像内置 1.40.0 浏览器，勿随意外升
 

@@ -1,0 +1,44 @@
+# P-10 Wood Mackenzie（Wood Mac，能源研究，信源清单 P#10）
+# 勘察结论（2026-12-07）：
+# 1) /market-insights/ 与 /market-insights/market-insights-news-listing-page/ 均 200 SSR 外壳，
+#    但新闻卡片容器 div.news-grid__cards-wrapper.js-layout-inner 为空，条目靠 js-layout/AJAX
+#    注入（首页残留 mustache {{title}}/{{link_url}} 模板）；/blogs/ 同为 JS 空壳。
+# 2) 全文需 Sign in（登录/订阅墙）。
+# 3) 结论：客户端渲染列表 + 登录墙——占位 yaml + crawl_enabled=0；
+#    若实采需 Playwright 渲染 + 抓取 AJAX 端点（公开端点未确认），届时按真实结构修订。
+source_code: P-10
+source_name: Wood Mackenzie
+fetch_method: WEB
+entry_url: https://www.woodmac.com/market-insights/
+language: en
+pagination: false
+max_pages: 1
+max_items: 30
+request_interval_sec: 8
+
+# 预置占位选择器（列表 JS 注入未联调，仅供渲染方案修订时起点）
+list_item_selector: 'div.news-grid__cards-wrapper article, div.news-grid__cards-wrapper a'
+detail_link_selector: 'a::attr(href)'
+title_selector: 'h3 ::text, h4 ::text'
+exclude_link_patterns:
+  - '/sign-in'
+  - 'privacy'
+  - 'terms'
+
+title_selectors:
+  - 'h1 ::text'
+  - 'h1::text'
+  - 'meta[property="og:title"]::attr(content)'
+  - 'title::text'
+body_selectors:
+  - 'div.article-content ::text'
+  - 'article ::text'
+  - 'main ::text'
+date_selectors:
+  - 'meta[property="article:published_time"]::attr(content)'
+  - 'time::attr(datetime)'
+author_selectors:
+  - 'meta[name="author"]::attr(content)'
+
+headers:
+  User-Agent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
