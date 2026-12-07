@@ -244,6 +244,10 @@ public class JingcaiCardSender {
         List<String> a2uiMessages = List.of(
                 toJson(map("version", "v1.0", "createSurface",
                         map("surfaceId", A2UI_SURFACE_ID, "catalogId", A2UI_CATALOG))),
+                // new-card 投放要求先初始化数据模型（本卡片全为字面量，空对象即可），
+                // 缺失该消息会被服务端校验拒绝（HTTP 400 data_model_missing）
+                toJson(map("version", "v1.0", "updateDataModel",
+                        map("surfaceId", A2UI_SURFACE_ID, "path", "/", "value", Map.of()))),
                 toJson(map("version", "v1.0", "updateComponents",
                         map("surfaceId", A2UI_SURFACE_ID, "components", components))));
         String summary = title;
@@ -599,10 +603,11 @@ public class JingcaiCardSender {
             HttpResponse<String> response = httpClient.send(request,
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                String body = response.body();
                 log.error("钉钉 {} 调用失败 status={} body={}",
-                        endpointName, response.statusCode(), response.body());
+                        endpointName, response.statusCode(), body);
                 throw new BadCredentialsException("钉钉 " + endpointName + " 调用失败: HTTP "
-                        + response.statusCode());
+                        + response.statusCode() + "，响应: " + truncate(body == null ? "" : body, 500));
             }
             return objectMapper.readTree(response.body());
         } catch (BadCredentialsException e) {
