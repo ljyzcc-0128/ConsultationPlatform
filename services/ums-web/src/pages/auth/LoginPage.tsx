@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Form, message, type FormInstance } from 'antd';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { isAxiosError } from 'axios';
@@ -90,8 +90,8 @@ export function LoginPage() {
    * 后端不可达时降级构建期 VITE_IAM_* 变量；均不可用则提示配置缺失。
    * target 为登录后要落地的站内路径（受保护路由拦截时的 from），拼进回调 query，
    * 由后端回调透传到落地页 /sso/landing?target=，实现"免登直达"。
-   * silent=true 用于深链自动触发：IAM 未启用/配置缺失时静默返回，保留本地登录表单。 */
-  const startIamLogin = async (target?: string, silent = false) => {
+   * 未登录时不再自动发起跳转，一律先展示本地登录页，「IAM 账号登录」按钮手动触发。 */
+  const startIamLogin = async (target?: string) => {
     setRedirecting(true);
     // 回退回调地址（后端未下发 callbackUrl 时）：按当前站点 origin 自动拼接
     const originCallback = `${window.location.origin}/api/auth/sso/callback`;
@@ -114,7 +114,7 @@ export function LoginPage() {
         // 后端统一包装 {code, message, data}；兼容未包装旧格式
         const cfg = raw.data ?? raw;
         if (cfg.enabled === 'false') {
-          if (!silent) message.warning('IAM 登录未启用（后端 sso.enabled=false）');
+          message.warning('IAM 登录未启用（后端 sso.enabled=false）');
           setRedirecting(false);
           return;
         }
@@ -136,24 +136,14 @@ export function LoginPage() {
       window.location.href = buildRedirect(authorizeUrl, clientId, withTarget(originCallback));
       return;
     }
-    if (!silent) {
-      message.error('IAM 登录配置缺失：后端 /api/auth/sso/config 不可达，且未配置 VITE_IAM_* 变量');
-    }
+    message.error('IAM 登录配置缺失：后端 /api/auth/sso/config 不可达，且未配置 VITE_IAM_* 变量');
     setRedirecting(false);
   };
 
+  /* 受保护路由拦截时 location.state.from 携带原路径，仅供「IAM 账号登录」按钮
+   * 透传做登录后落地（/sso/landing?target=）；已取消自动发起 IAM 跳转，
+   * 未登录一律先停留在本地登录页。 */
   const fromTarget = (location.state as { from?: string } | null)?.from;
-
-  /* 免登直达：卡片等深链被受保护路由拦截时会带 location.state.from，
-   * 此时自动发起 IAM 静默授权（晶彩容器内免登），不再先展示登录页。仅自动触发一次。 */
-  const autoStarted = useRef(false);
-  useEffect(() => {
-    if (fromTarget && !autoStarted.current) {
-      autoStarted.current = true;
-      void startIamLogin(fromTarget, true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   return (
     <div className="login-page">
