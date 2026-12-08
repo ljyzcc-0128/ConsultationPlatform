@@ -52,7 +52,10 @@ public class SsoAuthController {
         return java.util.Map.of(
                 "enabled", String.valueOf(ssoProperties.isEnabled()),
                 "authorizeUrl", orEmpty(ssoProperties.getAuthorizeUrl()),
-                "clientId", orEmpty(ssoProperties.getClientId()));
+                "clientId", orEmpty(ssoProperties.getClientId()),
+                // 回调地址（redirect_uri）由后端下发，与 IAM 回调白名单登记值严格一致，
+                // 不随前端访问域名/IP 漂移（否则 IAM 校验白名单会 403）
+                "callbackUrl", orEmpty(ssoProperties.getCallbackUrl()));
     }
 
     private String orEmpty(String value) {

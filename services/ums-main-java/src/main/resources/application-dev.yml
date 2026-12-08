@@ -32,8 +32,7 @@ ums:
     # 凭证来源：JIP 测试租户 APP189；接口以《晶科能源IAM-OAuth2.0单点认证集成文档》为准
     #   getCode（浏览器跳转拿授权码）：登录页"IAM 账号登录"按钮直连，前端常量配置
     #   getToken（后端调用）：下方 token-url；getUserInfo（后端调用，网关 JWT 鉴权）：下方 userinfo-url
-    #   callback-url：77 服务器回调；若 IAM 校验回调白名单，
-    #     需让 IAM 负责人（石正浩）把该地址加进 APP189 的回调登记
+    #   callback-url（回调白名单）：见下方 sso.callback-url 注释，需与 APP189 登记值一致
     sso:
       enabled: true
       # 授权端点（JIP 网关 IAM4_OAuth_getCode）：浏览器整页跳转用，
@@ -48,10 +47,13 @@ ums:
       # /api/auth/sso/logout，由后端 302 到此地址并携带 redirectUrl 回登录页；
       # 正式环境换 https://iam.jinkosolar.com/portal/sso/logout.html
       logout-url: "https://iamtest.jinkosolar.com/portal/sso/logout.html"
+      #   callback-url：回调地址（redirect_uri）；必须与 IAM（APP189）回调白名单
+      #     登记的地址严格一致，前端从 /api/auth/sso/config 读取后原样使用。
+      #     当前白名单登记值 = https://info-test.jinkoess.com/api/auth/sso/callback
       client-id: "APP189"
       client-secret: "ea5a6708-8669-4c1d-860d-449b4068"   # 测试凭证，仅 dev 环境使用
-      callback-url: "http://10.21.13.77/api/auth/sso/callback"
-      frontend-landing-url: "http://10.21.13.77/sso/landing"
+      callback-url: "https://info-test.jinkoess.com/api/auth/sso/callback"
+      frontend-landing-url: "https://info-test.jinkoess.com/sso/landing"
       # JIP 网关鉴权（《晶科能源JIP-接口鉴权说明》第 2 节）：
       #   NONE —— 静态透传 gateway-authorization（KeyAuth-Header 方式，
       #           或 KeyAuth-Params 把 Key 直接拼进上面两个 URL；手工验证 HMAC 也走这里）

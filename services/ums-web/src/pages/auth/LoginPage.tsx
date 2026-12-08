@@ -83,28 +83,33 @@ export function LoginPage() {
     }
   };
 
-  /* IAM 登录入口：整页跳转 JIP 网关 getCode，回调地址按当前站点自动拼接。
-   * 授权地址/租户 ID 运行时从后端 /api/auth/sso/config 动态读取，
+  /* IAM 登录入口：整页跳转 IAM 授权端点（getCode）。回调地址（redirect_uri）
+   * 优先取后端 /api/auth/sso/config 下发的 callbackUrl —— 该值与 IAM 回调白名单
+   * 登记地址严格一致，避免按当前访问域名/IP 拼接导致 403「回调地址不在白名单内」；
+   * 后端未下发时回退按当前站点 origin 拼接。授权地址/租户 ID 同样运行时读取，
    * 后端不可达时降级构建期 VITE_IAM_* 变量；均不可用则提示配置缺失。
    * target 为登录后要落地的站内路径（受保护路由拦截时的 from），拼进回调 query，
    * 由后端回调透传到落地页 /sso/landing?target=，实现"免登直达"。
    * silent=true 用于深链自动触发：IAM 未启用/配置缺失时静默返回，保留本地登录表单。 */
   const startIamLogin = async (target?: string, silent = false) => {
     setRedirecting(true);
-    const callback = target
-      ? `${window.location.origin}/api/auth/sso/callback?target=${encodeURIComponent(target)}`
-      : `${window.location.origin}/api/auth/sso/callback`;
-    const buildRedirect = (authorizeUrl: string, clientId: string) =>
+    // 回退回调地址（后端未下发 callbackUrl 时）：按当前站点 origin 自动拼接
+    const originCallback = `${window.location.origin}/api/auth/sso/callback`;
+    // 目标深链统一追加为 query 参数（兼容 callbackUrl 已带 / 不带 query 的情况）
+    const withTarget = (full: string) =>
+      target ? `${full}${full.includes('?') ? '&' : '?'}target=${encodeURIComponent(target)}` : full;
+    const buildRedirect = (authorizeUrl: string, clientId: string, callback: string) =>
       `${authorizeUrl}?client_id=${encodeURIComponent(clientId)}` +
       `&response_type=code&redirect_uri=${encodeURIComponent(callback)}`;
     try {
       const res = await fetch('/api/auth/sso/config');
       if (res.ok) {
         const raw = (await res.json()) as {
-          data?: { enabled?: string; authorizeUrl?: string; clientId?: string };
+          data?: { enabled?: string; authorizeUrl?: string; clientId?: string; callbackUrl?: string };
           enabled?: string;
           authorizeUrl?: string;
           clientId?: string;
+          callbackUrl?: string;
         };
         // 后端统一包装 {code, message, data}；兼容未包装旧格式
         const cfg = raw.data ?? raw;
@@ -114,7 +119,11 @@ export function LoginPage() {
           return;
         }
         if (cfg.authorizeUrl && cfg.clientId) {
-          window.location.href = buildRedirect(cfg.authorizeUrl, cfg.clientId);
+          window.location.href = buildRedirect(
+            cfg.authorizeUrl,
+            cfg.clientId,
+            withTarget(cfg.callbackUrl || originCallback),
+          );
           return;
         }
       }
@@ -124,7 +133,7 @@ export function LoginPage() {
     const authorizeUrl = import.meta.env.VITE_IAM_AUTHORIZE_URL as string | undefined;
     const clientId = import.meta.env.VITE_IAM_CLIENT_ID as string | undefined;
     if (authorizeUrl && clientId) {
-      window.location.href = buildRedirect(authorizeUrl, clientId);
+      window.location.href = buildRedirect(authorizeUrl, clientId, withTarget(originCallback));
       return;
     }
     if (!silent) {
