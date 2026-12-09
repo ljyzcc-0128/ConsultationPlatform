@@ -17,7 +17,7 @@ public class CpAnalysisInsight {
     @TableId(value = "id", type = IdType.AUTO)
     private Long id;
 
-    /** 卡片标识：market_trend/market_forecast/market_kpi_annotation/competitor_landscape/competitor_card_annotation */
+    /** 卡片标识：market_trend/market_forecast/market_kpi_annotation/competitor_landscape */
     private String cardKey;
     /** 数据基准日（生成时刻的最新 publish_date） */
     private LocalDate statDate;

@@ -11,8 +11,7 @@ import java.util.List;
  *
  * <p>市场规模与趋势页：analysis=市场趋势研判（market_trend）、forecast=市场规模预测
  * （market_forecast）、kpiAnnotations=KPI 口径标注（market_kpi_annotation）；
- * 行业与竞品页：landscape=竞争格局研判（competitor_landscape）、
- * cardAnnotations=竞对卡口径标注（competitor_card_annotation）。
+ * 行业与竞品页：landscape=竞争格局研判（competitor_landscape）。
  *
  * <p>查询侧只读最近一次成功记录（零 LLM 调用）；未生成 / 生成失败时返回 null，
  * 前端回退静态文案（机械洞察 / 口径说明）。
@@ -34,7 +33,7 @@ public record AnalysisInsightDto(
         List<String> risks,
         /** 建议动作 */
         List<String> actions,
-        /** 口径标注（KPI / 竞对卡口径说明；无则空列表） */
+        /** 口径标注（KPI 口径说明；无则空列表） */
         List<Annotation> annotations,
         /** 生成模型（溯源） */
         String aiModel,

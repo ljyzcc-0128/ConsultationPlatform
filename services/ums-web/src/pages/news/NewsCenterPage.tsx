@@ -201,13 +201,25 @@ export function NewsCenterPage() {
   }) | null = detail ?? selectedItem;
 
   // 详情面板内容（master-detail 右栏 / 外部直达整页共用）
+  // 直达模式下资讯不存在（ID 错误 / 已下架）展示 404 兜底页，提供返回资讯列表入口
   const detailNode =
     detailLoading && !detail ? (
       <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>
         <Spin />
       </div>
     ) : !view ? (
-      <Empty description={isDirect ? '未找到该资讯' : '选择左侧资讯查看详情'} />
+      isDirect ? (
+        <div className="news-404">
+          <div className="news-404-code">404</div>
+          <div className="news-404-title">资讯不存在或已下架</div>
+          <div className="news-404-desc">该资讯可能已被移除，或链接标识有误。可返回资讯中心浏览最新内容。</div>
+          <Link to="/news">
+            <Button type="primary">返回资讯中心</Button>
+          </Link>
+        </div>
+      ) : (
+        <Empty description="选择左侧资讯查看详情" />
+      )
     ) : (
       <NewsDetailView view={view} keyword={keyword} showBody={isDirect} />
     );

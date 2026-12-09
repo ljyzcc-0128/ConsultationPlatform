@@ -20,9 +20,7 @@ public record CompetitorOverviewDto(
         /** 竞对动态（P1 优先、日期倒序；仅竞对卡最新动态要点使用，页面不再有独立列表） */
         List<EventItem> events,
         /** AI 竞争格局研判（competitor_landscape 卡片；未生成时为 null，前端回退静态文案） */
-        AnalysisInsightDto landscape,
-        /** 竞对卡口径标注（competitor_card_annotation 卡片；未生成时为空列表） */
-        List<AnalysisInsightDto.Annotation> cardAnnotations) {
+        AnalysisInsightDto landscape) {
 
     /** 分细分市场统计（竞品页「竞争格局概览」细分 Tab 图表数据） */
     public record SegmentMarket(
@@ -78,11 +76,19 @@ public record CompetitorOverviewDto(
             Double capacityValue,
             String capacityUnit,
             Double efficiencyPct,
+            /** 报价单价（元/Wh，仅资讯明确提及单价时抽取，未提及为 null） */
+            Double pricePerWh,
+            /** 价格口径说明（直流侧/交流侧、系统集成/电芯、含税等） */
+            String priceNote,
             String techRoute,
             String safetyPlan,
             String sellingPoint,
             /** 解决痛点（产品对标·深化对标内容） */
             String painPoint,
+            /** 整体解决方案（系统级方案/交付模式/集成范围等，V29 深挖自资讯正文） */
+            String overallSolution,
+            /** 价值定位（目标市场/客户群与差异化价值主张，V29） */
+            String valuePositioning,
             boolean isDemo) {
     }
 

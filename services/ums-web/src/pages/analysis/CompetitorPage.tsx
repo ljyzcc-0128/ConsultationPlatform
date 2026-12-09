@@ -6,6 +6,7 @@ import {
   DashboardOutlined,
   ExperimentOutlined,
   RobotOutlined,
+  RocketOutlined,
   StarFilled,
   TeamOutlined,
 } from '@ant-design/icons';
@@ -78,6 +79,22 @@ const capKwh = (p: ProductItem) => {
   return (p.capacityUnit ?? '').toUpperCase().startsWith('MWH') ? p.capacityValue * 1000 : p.capacityValue;
 };
 
+/** 价值定位/核心卖点主题（关键词聚类，用于卖点挖掘与新品迭代方向） */
+const SELLING_THEMES: { key: string; kw: string[] }[] = [
+  { key: '安全防护', kw: ['安全', '消防', '阻燃', '防爆', '预警', '防护'] },
+  { key: '长循环寿命', kw: ['循环', '寿命', '零衰减', '衰减'] },
+  { key: '高效低损', kw: ['效率', '损耗', '高效', '充放'] },
+  { key: '一体化交付', kw: ['一体化', '交钥匙', '全站', '预装'] },
+  { key: '降本增效', kw: ['成本', '降本', '度电', '经济'] },
+  { key: '智能运维', kw: ['运维', '智能', '云端', '监测', '数字'] },
+  { key: '环境适应', kw: ['低温', '高温', '宽温', '高海拔', '防沙'] },
+];
+
+/** 文本命中的主题标签（默认按卖点主题聚类） */
+const matchThemes = (text: string, themes = SELLING_THEMES): string[] =>
+  themes.filter((t) => t.kw.some((k) => text.includes(k))).map((t) => t.key);
+
+
 export function CompetitorPage() {
   const [data, setData] = useState<CompetitorOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -148,6 +165,23 @@ export function CompetitorPage() {
       .map(([label, groupRows]) => ({ label, rows: groupRows }));
   }, [scopedProducts, capacitySegment]);
 
+  /** 新品/迭代动态：事件类型为「新品发布」或 AI 分类为「新品」，按日期倒序 */
+  const newProducts = useMemo(() =>
+    events
+      .filter((e) => e.eventType === '新品发布' || e.eventCategory === '新品')
+      .slice()
+      .sort((a, b) => (b.eventDate ?? '').localeCompare(a.eventDate ?? '')),
+    [events]);
+
+  /** 新品迭代方向：新品事件标题/摘要命中的主题标签（频次降序） */
+  const newProductDirections = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const e of newProducts) {
+      for (const t of matchThemes(`${e.title}${e.summary ?? ''}`)) map.set(t, (map.get(t) ?? 0) + 1);
+    }
+    return [...map.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t);
+  }, [newProducts]);
+
   /** 是否含演示数据（数据口径标注：演示口径未替换完时提示"含示例数据"） */
   const hasDemoData = useMemo(() =>
     (data?.markets ?? []).some((m) => [...m.shares, ...m.shipments].some((x) => x.isDemo))
@@ -186,8 +220,6 @@ export function CompetitorPage() {
 
   /** AI 竞争格局研判（未生成时为 null，回退静态说明） */
   const landscape: AnalysisInsight | null = data.landscape;
-  /** 竞对卡/图表口径标注（可能为空数组） */
-  const cardAnnotations = data.cardAnnotations ?? [];
 
   const brandColor = (name: string) => {
     // 按全量竞对名单取索引（与卡片/表格 logo 颜色一致；查无时兜底首色）
@@ -222,10 +254,26 @@ export function CompetitorPage() {
       render: (v: string | null) => (v ? <span className="cp-seg-tag">{v}</span> : '-'),
     },
     {
+      title: '容量',
+      key: 'capacity',
+      width: 96,
+      render: (_: unknown, r: ProductItem) =>
+        r.capacityValue != null
+          ? `${r.capacityValue}${r.capacityUnit ?? ''}`
+          : <span className="cp-dash">—</span>,
+    },
+    {
       title: '系统效率',
       dataIndex: 'efficiencyPct',
       width: 80,
       render: (v: number | null) => (v != null ? `${v}%` : '-'),
+    },
+    {
+      title: '价格(元/Wh)',
+      dataIndex: 'pricePerWh',
+      width: 100,
+      render: (v: number | null) =>
+        v != null ? <span className="cp-price-val" title="资讯抽取报价">{v.toFixed(3)}</span> : <span className="cp-dash">—</span>,
     },
     {
       title: '技术路线',
@@ -235,8 +283,10 @@ export function CompetitorPage() {
         ? v.split(/[、,\s]+/).filter(Boolean).map((t) => <span key={t} className="cp-tech-tag">{t}</span>)
         : '-'),
     },
+    { title: '整体方案', dataIndex: 'overallSolution', ellipsis: true, render: (v) => v ?? '-' },
     { title: '安全方案', dataIndex: 'safetyPlan', ellipsis: true, render: (v) => v ?? '-' },
     { title: '核心卖点', dataIndex: 'sellingPoint', ellipsis: true, render: (v) => v ?? '-' },
+    { title: '价值定位', dataIndex: 'valuePositioning', ellipsis: true, render: (v) => v ?? '-' },
     { title: '解决痛点', dataIndex: 'painPoint', ellipsis: true, render: (v) => v ?? '-' },
   ];
 
@@ -363,14 +413,6 @@ export function CompetitorPage() {
               「{marketTab}」在{rangeText}窗口内暂无签约/订单容量数据，可切换更长时间范围。
             </p>
           )}
-          {/* 竞对卡/图表口径标注（cardAnnotations 为空时不渲染） */}
-          {cardAnnotations.length > 0 && (
-            <ul className="cp-ann-list" data-testid="competitor-card-annotations">
-              {cardAnnotations.map((a, i) => (
-                <li key={i}><b>{a.key}</b>{a.text}</li>
-              ))}
-            </ul>
-          )}
         </section>
 
         {/* AI 竞争格局研判（landscape 非空时展示；为空回退静态格局说明） */}
@@ -431,11 +473,49 @@ export function CompetitorPage() {
                 rowKey={(r) => `${r.companyName}-${r.productName}`}
                 dataSource={g.rows}
                 pagination={false}
-                scroll={{ x: 860 }}
+                scroll={{ x: 1360 }}
                 columns={productColumns}
               />
             </div>
           ))}
+        </section>
+
+        {/* 新品发布与技术迭代（重点跟踪新品发布的节奏与方向） */}
+        <section className="cp-section" data-testid="competitor-newproducts">
+          <div className="cp-section-head">
+            <span className="cp-section-icon"><RocketOutlined /></span>
+            <h3>新品发布与技术迭代</h3>
+            <p className="cp-sub">{rangeText} · 头部品牌新品/技术动向</p>
+            <span className="cp-flex" />
+            <span className="cp-table-note">{newProducts.length} 条新品动态</span>
+          </div>
+          {newProducts.length === 0 ? (
+            <p className="cp-empty-note">{rangeText}暂无新品发布/迭代动态，可切换更长时间范围。</p>
+          ) : (
+            <>
+              <ul className="cp-timeline">
+                {newProducts.slice(0, 8).map((e) => (
+                  <li key={e.id}>
+                    <span className="cp-tl-date">{e.eventDate ? dayjs(e.eventDate).format('MM-DD') : '—'}</span>
+                    <span className="cp-tl-dot" />
+                    <div className="cp-tl-body">
+                      <p className="cp-tl-title">
+                        <span className="cp-logo sm" style={{ background: brandColor(e.companyName) }}>{e.companyName.slice(0, 1)}</span>
+                        {e.title}
+                      </p>
+                      {e.summary && <p className="cp-tl-sum">{e.summary}</p>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              {newProductDirections.length > 0 && (
+                <div className="cp-chip-row cp-tl-dirs">
+                  <span className="cp-panel-sub">迭代方向</span>
+                  {newProductDirections.map((d) => <span key={d} className="cp-sell-chip">{d}</span>)}
+                </div>
+              )}
+            </>
+          )}
         </section>
       </div>
     </div>

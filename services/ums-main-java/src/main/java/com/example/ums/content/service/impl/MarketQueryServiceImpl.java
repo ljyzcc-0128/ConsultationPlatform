@@ -49,6 +49,8 @@ public class MarketQueryServiceImpl implements MarketQueryService {
     private static final int INSIGHT_LIMIT = 6;
     /** 细分口径固定三档（与前端筛选一致） */
     private static final List<String> SEGMENTS = List.of("大储", "工商储", "户储");
+    /** 环比最小有效基数（MWh）：上一周期容量低于此值视为无有效基准，不计算环比（避免小基数放大） */
+    private static final double MIN_BASELINE_MWH = 1.0;
 
     /** 省份/城市关键词 → 归入中国（自由文本 region 归一用） */
     private static final List<String> CHINA_HINTS = List.of(
@@ -248,7 +250,7 @@ public class MarketQueryServiceImpl implements MarketQueryService {
         List<Kpi> kpis = new ArrayList<>();
         kpis.add(new Kpi("capacity", "本期签约 / 中标容量",
                 formatGwh(contractMwh), "GWh", win.label()));
-        String momValue = momPct != null ? (momPct >= 0 ? "+" : "") + round2(momPct) + "%" : "—";
+        String momValue = momPct != null ? (momPct >= 0 ? "+" : "") + String.format("%.1f", momPct) + "%" : "—";
         kpis.add(new Kpi("mom", "容量环比", momValue, "", momPct != null ? "较上一周期" : "无同期基准"));
         RegionItem topRegion = regions.isEmpty() ? null : regions.get(0);
         kpis.add(new Kpi("region", "重点区域",
@@ -306,13 +308,15 @@ public class MarketQueryServiceImpl implements MarketQueryService {
 
     /* ---------------- 工具 ---------------- */
 
-    /** 环比：上一等长窗口的签约/中标容量（无基准返回 null） */
+    /** 环比：上一等长窗口的签约/中标容量（无基准或基数过小返回 null，避免小基数放大） */
     private Double momPct(List<EventRow> all, Window win, String region, String segment) {
         LocalDate curFrom = win.from();
         LocalDate prevFrom = curFrom.minusDays(win.days());
         double current = contractCapacity(filter(all, curFrom, win.to(), region, segment));
         double previous = contractCapacity(filter(all, prevFrom, curFrom, region, segment));
-        if (previous <= 0) {
+        // 上一周期容量低于最小有效基数时，分母趋零会把环比放大成数千万百分比（失真），
+        // 视为「无同期基准」，返回 null，前端展示「—」
+        if (previous < MIN_BASELINE_MWH) {
             return null;
         }
         return (current - previous) / previous * 100.0;

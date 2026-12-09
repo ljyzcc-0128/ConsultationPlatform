@@ -6,14 +6,15 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 信源抓取频率解析：cp_source.crawl_frequency（如 "1/day"、"2/day"、"1/week"、"6/h"）。
+ * 信源抓取频率解析：cp_source.crawl_frequency（如 "1/day"、"2/day"、"1/week"、"1/month"、"6/h"）。
  * 语义：N/unit = 每 unit 时间抓 N 次 → 间隔 = unit / N（2/day = 每 12 小时）。
+ * month 按 30 天计（分析中心指标层 T-M01~M09 为月任务，见 分析中心_每日定时爬取方案_v1.0.md）。
  * 调度时区 Asia/Shanghai（字段口径）；间隔比较与本地时钟无关。
  * 解析失败回退 24h（保守默认，不中断调度）。
  */
 public final class FrequencyParser {
 
-    private static final Pattern PATTERN = Pattern.compile("^(\\d+)\\s*/\\s*(day|week|hour|d|w|h)$",
+    private static final Pattern PATTERN = Pattern.compile("^(\\d+)\\s*/\\s*(day|week|month|hour|d|w|m|h)$",
             Pattern.CASE_INSENSITIVE);
 
     private static final Map<String, Duration> UNIT = Map.of(
@@ -21,6 +22,8 @@ public final class FrequencyParser {
             "d", Duration.ofDays(1),
             "week", Duration.ofDays(7),
             "w", Duration.ofDays(7),
+            "month", Duration.ofDays(30),
+            "m", Duration.ofDays(30),
             "hour", Duration.ofHours(1),
             "h", Duration.ofHours(1));
 

@@ -50,7 +50,7 @@ public class AnalysisInsightServiceImpl implements AnalysisInsightService {
     /** 卡片契约（顺序即生成顺序） */
     private static final List<String> CARD_KEYS = List.of(
             "market_trend", "market_forecast", "market_kpi_annotation",
-            "competitor_landscape", "competitor_card_annotation");
+            "competitor_landscape");
 
     private static final String OP_INSIGHT = "analysis_insight";
     private static final int ERROR_CHARS = 500;

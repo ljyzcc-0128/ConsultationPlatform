@@ -206,10 +206,14 @@ const COMPETITOR_OVERVIEW: CompetitorOverview = {
       capacityValue: 6.25,
       capacityUnit: 'MWh',
       efficiencyPct: 98.6,
+      pricePerWh: 0.62,
+      priceNote: '直流侧系统集成报价',
       techRoute: '液冷温控、构网型',
       safetyPlan: '全氟己酮+水消防双重灭火',
       sellingPoint: '5 年零衰减承诺',
       painPoint: '海外大储项目交付周期长、系统长期衰减难管控',
+      overallSolution: '直流侧系统集成 + 全站 EPC 交付',
+      valuePositioning: '面向海外大型独立储能电站，主打高安全与长寿命',
       isDemo: true,
     },
   ],
@@ -241,9 +245,22 @@ const COMPETITOR_OVERVIEW: CompetitorOverview = {
       isDemo: true,
       newsId: null,
     },
+    {
+      id: 2,
+      companyName: '宁德时代',
+      eventType: '新品发布',
+      eventCategory: '新品',
+      segment: '大储',
+      region: '全球',
+      title: '宁德时代发布 TENER Stack 8MWh 储能系统',
+      summary: '单箱容量提升至 8MWh，系统效率与安全性同步升级。',
+      importance: 'P1',
+      eventDate: '2026-11-21',
+      isDemo: true,
+      newsId: null,
+    },
   ],
   landscape: null,
-  cardAnnotations: [],
 };
 
 /** 市场规模与趋势页聚合数据（真实口径：cp_competitor_event 签约/中标容量聚合） */
@@ -446,6 +463,15 @@ describe('维度子页（每日综述 + 事件情报）', () => {
     // 竞争格局（左图）/ 产品对标（右文）分区
     expect(screen.getByTestId('competitor-landscape')).toBeInTheDocument();
     expect(screen.getByTestId('competitor-products')).toBeInTheDocument();
+    // 产品与技术对标：深度分析信息收敛在原有的对标列表内（容量 / 技术路线 / 系统效率 / 价格 / 整体方案 / 价值定位列）
+    expect(screen.getByTestId('competitor-products').textContent).toContain('6.25MWh');
+    expect(screen.getByTestId('competitor-products').textContent).toContain('液冷温控');
+    expect(screen.getByTestId('competitor-products').textContent).toContain('98.6%');
+    expect(screen.getByTestId('competitor-products').textContent).toContain('0.620');
+    expect(screen.getByTestId('competitor-products').textContent).toContain('直流侧系统集成');
+    expect(screen.getByTestId('competitor-products').textContent).toContain('主打高安全与长寿命');
+    // 新品发布与技术迭代时间线（eventType=新品发布）
+    expect(screen.getByTestId('competitor-newproducts').textContent).toContain('TENER Stack 8MWh');
     // 动态仅作为竞对卡要点呈现（无独立动态列表）
     expect(screen.getAllByText(/宁德时代发布第五代储能电芯/).length).toBeGreaterThan(0);
     expect(screen.queryByTestId('competitor-events')).not.toBeInTheDocument();

@@ -116,20 +116,21 @@ public class CompetitorQueryServiceImpl implements CompetitorQueryService {
                     toDouble(row.get("capacityValue")),
                     (String) row.get("capacityUnit"),
                     toDouble(row.get("efficiencyPct")),
+                    toDouble(row.get("pricePerWh")),
+                    (String) row.get("priceNote"),
                     (String) row.get("techRoute"),
                     (String) row.get("safetyPlan"),
                     (String) row.get("sellingPoint"),
                     (String) row.get("painPoint"),
+                    (String) row.get("overallSolution"),
+                    (String) row.get("valuePositioning"),
                     toBool(row.get("isDemo"))));
         }
 
         // 卡片级 AI 分析（读侧零 LLM；未生成时 landscape 为 null，前端回退静态文案）
         AnalysisInsightDto landscape = analysisInsightReader.getLatest("competitor_landscape");
-        AnalysisInsightDto annotationCard = analysisInsightReader.getLatest("competitor_card_annotation");
-        List<AnalysisInsightDto.Annotation> cardAnnotations =
-                annotationCard != null ? annotationCard.annotations() : List.of();
 
-        return new CompetitorOverviewDto(year, cards, markets, products, events, landscape, cardAnnotations);
+        return new CompetitorOverviewDto(year, cards, markets, products, events, landscape);
     }
 
     /**

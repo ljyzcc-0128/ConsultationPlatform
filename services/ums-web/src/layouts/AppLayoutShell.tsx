@@ -6,14 +6,22 @@ import {
   BellOutlined,
   BulbOutlined,
   CarryOutOutlined,
+  ClockCircleOutlined,
   ClusterOutlined,
+  DatabaseOutlined,
   DownOutlined,
+  FileSearchOutlined,
   HomeOutlined,
+  InboxOutlined,
   LineChartOutlined,
   LogoutOutlined,
+  MenuOutlined,
+  NotificationOutlined,
   SafetyCertificateOutlined,
+  ScheduleOutlined,
   SettingOutlined,
   ShopOutlined,
+  TeamOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import { useAuth } from '../auth/AuthContext';
@@ -48,9 +56,30 @@ const NAV_ITEMS: readonly NavItem[] = [
   { key: '/supply-chain', label: '供应链', icon: <ClusterOutlined />, children: SUPPLY_SUB_ITEMS },
 ];
 
+/** 管理后台子项（与 /admin/:tab 路由对应，并入主导航下拉，仅 ADMIN 可见） */
+const ADMIN_SUB_ITEMS: readonly NavChild[] = [
+  { key: '/admin/sources', label: '信源管理', icon: <DatabaseOutlined /> },
+  { key: '/admin/tasks', label: '采集任务', icon: <ScheduleOutlined /> },
+  { key: '/admin/xxl-jobs', label: '定时任务', icon: <ClockCircleOutlined /> },
+  { key: '/admin/users', label: '用户与权限', icon: <TeamOutlined /> },
+  { key: '/admin/push', label: '推送管理', icon: <NotificationOutlined /> },
+  { key: '/admin/audit-logs', label: '审计日志', icon: <FileSearchOutlined /> },
+  { key: '/admin/crawler-logs', label: '爬虫日志', icon: <InboxOutlined /> },
+];
+
+/** 管理后台分组项（并入主导航，随 ADMIN 角色展示） */
+const ADMIN_NAV_ITEM: NavItem = {
+  key: '/admin',
+  label: '管理后台',
+  icon: <SettingOutlined />,
+  children: ADMIN_SUB_ITEMS,
+};
+
 /** 当前路由所属的可折叠分组（无子菜单的一级项不算分组） */
 function groupKeyOf(pathname: string): string | null {
-  const hit = NAV_ITEMS.find((item) => item.children && pathname.startsWith(item.key));
+  const hit = [...NAV_ITEMS, ADMIN_NAV_ITEM].find(
+    (item) => item.children && pathname.startsWith(item.key),
+  );
   return hit ? hit.key : null;
 }
 
@@ -103,16 +132,31 @@ export function AppLayoutShell() {
   const demoSuffix = new URLSearchParams(window.location.search).has('demo') ? '?demo=1' : '';
   const withDemo = (path: string) => (demoSuffix ? `${path}${demoSuffix}` : path);
 
+  // 管理后台入口仅 ADMIN 可见，并入主导航（可展开下拉分组）
+  const navItems = isAdmin ? [...NAV_ITEMS, ADMIN_NAV_ITEM] : NAV_ITEMS;
+
   // 手风琴展开状态：默认展开当前路由所属分组，路由变化自动跟随
   const [openKey, setOpenKey] = useState<string | null>(() => groupKeyOf(pathname));
   useEffect(() => {
     setOpenKey(groupKeyOf(pathname));
   }, [pathname]);
 
+  // H5（钉钉内置浏览器/窄屏）抽屉导航：路由变化或点击遮罩自动收起
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [pathname]);
+
   return (
-    <div className="app-shell">
-      {/* 左侧固定侧边栏 */}
-      <aside className="shell-sidebar">
+    <div className={`app-shell ${mobileNavOpen ? 'nav-open' : ''}`}>
+      {/* 窄屏抽屉遮罩（桌面端隐藏） */}
+      <div
+        className="shell-nav-overlay"
+        onClick={() => setMobileNavOpen(false)}
+        aria-hidden={!mobileNavOpen}
+      />
+      {/* 左侧固定侧边栏（窄屏转为抽屉，shell-menu-btn 触发） */}
+      <aside className={`shell-sidebar ${mobileNavOpen ? 'is-mobile-open' : ''}`}>
         <div className="shell-logo">
           <span className="shell-logo-icon">
             <img src="/brand-mark.png" alt="储能智讯" />
@@ -123,7 +167,7 @@ export function AppLayoutShell() {
           </div>
         </div>
         <nav className="shell-nav">
-          {NAV_ITEMS.map((item) =>
+          {navItems.map((item) =>
             item.children ? (
               // 可折叠分组：标题行切换展开，子项内联缩进（对齐设计稿深绿菜单）
               <div key={item.key} className="shell-nav-group">
@@ -160,12 +204,6 @@ export function AppLayoutShell() {
               </NavLink>
             ),
           )}
-          {isAdmin && (
-            <NavLink to={withDemo('/admin')} className="shell-nav-item">
-              <span className="shell-nav-icon"><SettingOutlined /></span>
-              管理后台
-            </NavLink>
-          )}
         </nav>
         <div className="shell-sidebar-foot">Jinko ESS · 内部参考</div>
       </aside>
@@ -173,6 +211,15 @@ export function AppLayoutShell() {
       {/* 主区域 */}
       <div className="shell-main">
         <header className="shell-topbar">
+          {/* 窄屏汉堡按钮：展开侧边栏抽屉（桌面端隐藏） */}
+          <button
+            className="shell-menu-btn"
+            type="button"
+            aria-label="打开导航菜单"
+            onClick={() => setMobileNavOpen(true)}
+          >
+            <MenuOutlined />
+          </button>
           <div className="shell-topbar-title">{title}</div>
           <div className="shell-topbar-right">
             <button

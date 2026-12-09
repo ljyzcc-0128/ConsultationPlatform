@@ -31,7 +31,6 @@ public class AnalysisInsightInputBuilder {
     private static final String CARD_MARKET_KPI_ANNOTATION = "market_kpi_annotation";
     /** 竞品类卡片（输入取竞品页聚合） */
     private static final String CARD_COMPETITOR_LANDSCAPE = "competitor_landscape";
-    private static final String CARD_COMPETITOR_CARD_ANNOTATION = "competitor_card_annotation";
 
     /** 输入列表截断（控制 token 成本） */
     private static final int MAX_REGIONS = 12;
@@ -165,13 +164,6 @@ public class AnalysisInsightInputBuilder {
                     请判断竞争集中度、企业梯队与细分竞争态势，并给出份额趋势外推。""" + JSON_CONTRACT + """
                     额外字段：
                     - forecast: {horizon:"未来视野", items:[{metric:"指标名",direction:"上行/下行/持平",point:数值,unit:"单位",range:[下限,上限],confidence:0-1,basis:"依据"}], scenarios:[{name:"情景",desc:"假设",trigger:"触发信号"}]}
-                    """;
-            case CARD_COMPETITOR_CARD_ANNOTATION -> """
-                    你是一名储能行业数据口径专家，负责为「行业与竞品」看板的竞对卡与图表补充口径标注。
-                    你会收到竞品页的聚合数据（份额、出货与同比等）。
-                    请为关键字段/图块给出口径说明（数据来源、统计口径、局限），annotations 为核心产出。""" + JSON_CONTRACT + """
-                    额外字段（必填）：
-                    - annotations: 数组，每项 {key:"字段/图块 key", text:"口径说明，≤60 字"}
                     """;
             default -> null;
         };

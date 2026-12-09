@@ -289,9 +289,11 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
     }
 
     /**
-     * ⑤ 产品/技术对标落库：companyName/productName 非空且命中名单，同名产品幂等（已存在跳过）。
+     * ⑤ 产品/技术对标落库：companyName/productName 非空且命中名单。
+     * upsert 策略：同名产品已存在时，用本次抽取的非空新值回填既有行为 null 的字段
+     * （不用 null 覆盖既有值），使再次抽取可补齐新增维度；不存在则新增一行。
      *
-     * @return 是否新写入一条产品规格
+     * @return 是否新写入一条产品规格（回填既有行返回 false）
      */
     private boolean saveProduct(ExtractedProduct p, List<Map<String, Object>> watchlist) {
         if (p == null || p.companyName() == null || p.companyName().isBlank()
@@ -304,9 +306,6 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
         }
         long competitorId = ((Number) company.get("id")).longValue();
         String productName = truncate(p.productName().trim(), 128);
-        if (productSpecMapper.countByCompanyAndName(competitorId, productName) > 0) {
-            return false;
-        }
         CpProductSpec row = new CpProductSpec();
         row.setCompetitorId(competitorId);
         row.setProductName(productName);
@@ -317,14 +316,56 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
         row.setCapacityUnit(blankOrNull(truncate(blank(p.capacityUnit()).trim(), 8)));
         row.setEfficiencyPct(p.efficiencyPct() != null
                 ? BigDecimal.valueOf(p.efficiencyPct()).setScale(2, RoundingMode.HALF_UP) : null);
+        // 报价：仅正数落库（元/Wh），保留 4 位小数；口径说明可空
+        row.setPricePerWh(p.pricePerWh() != null && p.pricePerWh() > 0
+                ? BigDecimal.valueOf(p.pricePerWh()).setScale(4, RoundingMode.HALF_UP) : null);
+        row.setPriceNote(blankOrNull(truncate(blank(p.priceNote()).trim(), 255)));
         row.setTechRoute(blankOrNull(truncate(blank(p.techRoute()).trim(), 128)));
         row.setSafetyPlan(blankOrNull(truncate(blank(p.safetyPlan()).trim(), 255)));
         row.setCoreSellingPoint(blankOrNull(truncate(blank(p.coreSellingPoint()).trim(), 255)));
         row.setPainPoint(blankOrNull(truncate(blank(p.painPoint()).trim(), 255)));
+        row.setOverallSolution(blankOrNull(truncate(blank(p.overallSolution()).trim(), 255)));
+        row.setValuePositioning(blankOrNull(truncate(blank(p.valuePositioning()).trim(), 255)));
+
+        Long existingId = productSpecMapper.selectIdByCompanyAndName(competitorId, productName);
+        if (existingId != null) {
+            // 回填：仅以非空新值覆盖既有行为 null 的字段，不用 null 覆盖既有值
+            CpProductSpec existing = productSpecMapper.selectById(existingId);
+            if (existing == null) {
+                return false;
+            }
+            boolean changed = false;
+            changed |= fillIfAbsent(existing::getProductType, existing::setProductType, row.getProductType());
+            changed |= fillIfAbsent(existing::getCapacityValue, existing::setCapacityValue, row.getCapacityValue());
+            changed |= fillIfAbsent(existing::getCapacityUnit, existing::setCapacityUnit, row.getCapacityUnit());
+            changed |= fillIfAbsent(existing::getEfficiencyPct, existing::setEfficiencyPct, row.getEfficiencyPct());
+            changed |= fillIfAbsent(existing::getPricePerWh, existing::setPricePerWh, row.getPricePerWh());
+            changed |= fillIfAbsent(existing::getPriceNote, existing::setPriceNote, row.getPriceNote());
+            changed |= fillIfAbsent(existing::getTechRoute, existing::setTechRoute, row.getTechRoute());
+            changed |= fillIfAbsent(existing::getSafetyPlan, existing::setSafetyPlan, row.getSafetyPlan());
+            changed |= fillIfAbsent(existing::getCoreSellingPoint, existing::setCoreSellingPoint, row.getCoreSellingPoint());
+            changed |= fillIfAbsent(existing::getPainPoint, existing::setPainPoint, row.getPainPoint());
+            changed |= fillIfAbsent(existing::getOverallSolution, existing::setOverallSolution, row.getOverallSolution());
+            changed |= fillIfAbsent(existing::getValuePositioning, existing::setValuePositioning, row.getValuePositioning());
+            if (changed) {
+                productSpecMapper.updateById(existing);
+            }
+            return false;
+        }
         row.setIsDemo(0);
         row.setSourceName("信源抽取");
         productSpecMapper.insert(row);
         return true;
+    }
+
+    /** 仅当既有值为 null 且新值非 null 时回填（返回是否发生变更），避免 null 覆盖既有数据 */
+    private static <T> boolean fillIfAbsent(java.util.function.Supplier<T> getter,
+                                            java.util.function.Consumer<T> setter, T value) {
+        if (getter.get() == null && value != null) {
+            setter.accept(value);
+            return true;
+        }
+        return false;
     }
 
     /** 产品细分归类：合法值采信，否则默认"大储"（cp_product_spec.segment 非空列） */
@@ -497,10 +538,14 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
             Double capacityValue,
             String capacityUnit,
             Double efficiencyPct,
+            Double pricePerWh,
+            String priceNote,
             String techRoute,
             String safetyPlan,
             String coreSellingPoint,
             String painPoint,
+            String overallSolution,
+            String valuePositioning,
             Double confidence) {
     }
 
@@ -542,9 +587,13 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
                 - productName 必填（产品名，用原文写法）；companyName 必填（名单内公司名称原文）；newsId 照抄输入块
                 - capacityValue/capacityUnit：产品容量数值及单位（MWh 或 kWh），未提及填 null
                 - efficiencyPct：系统效率（0-100 的百分数值），未提及填 null
+                - pricePerWh：产品/系统报价单价（元/Wh），仅当原文明确出现单价或报价口径（如"0.5元/Wh""0.6元每瓦时""$/kWh"等，$/kWh 按 1 美元≈7.2 元换算为元/Wh）时填数值；仅有总价/合同额/中标金额而无单价时不得折算，填 null
+                - priceNote：价格口径说明（直流侧/交流侧、系统集成/电芯、含税与否等），未提及填 null
                 - productType：产品形态（如 集装箱系统/一体柜），未知填 null
                 - segment：大储|工商储|户储，无法判断填 null
                 - techRoute/safetyPlan/coreSellingPoint/painPoint：技术路线/安全方案/核心卖点/解决的客户痛点，未提及填 null
+                - overallSolution：整体解决方案（系统级交付/集成范围：如"直流侧系统集成+EPC交付""光储一体化方案""构网型全站方案"等），未提及填 null
+                - valuePositioning：价值定位（面向的目标市场/客户群与差异化价值主张：如"面向北美高端户储市场，主打家庭自主备电"等），未提及填 null
                 - confidence：判断该产品参数确实属于该名单公司的置信度（0-1）
 
                 输出 JSON 对象，字段名严格按如下契约（不得省略/改名；newsId / companyName / eventType 与 productName 必填）：
@@ -571,10 +620,14 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
                   "capacityValue": null,
                   "capacityUnit": "MWh|kWh|null",
                   "efficiencyPct": null,
+                  "pricePerWh": null,
+                  "priceNote": "价格口径，未知填 null",
                   "techRoute": "技术路线，未知填 null",
                   "safetyPlan": "安全方案，未知填 null",
                   "coreSellingPoint": "核心卖点，未知填 null",
                   "painPoint": "解决的客户痛点，未知填 null",
+                  "overallSolution": "整体解决方案，未知填 null",
+                  "valuePositioning": "价值定位，未知填 null",
                   "confidence": 0.9
                 }]}
                 与名单无关的新闻输出 {"events": [], "products": []}。

@@ -105,9 +105,12 @@ public interface CompetitorMapper {
             SELECT c.name AS companyName, p.product_name AS productName, p.product_type AS productType,
                    p.segment AS segment,
                    p.capacity_value AS capacityValue, p.capacity_unit AS capacityUnit,
-                   p.efficiency_pct AS efficiencyPct, p.tech_route AS techRoute,
+                   p.efficiency_pct AS efficiencyPct,
+                   p.price_per_wh AS pricePerWh, p.price_note AS priceNote,
+                   p.tech_route AS techRoute,
                    p.safety_plan AS safetyPlan, p.core_selling_point AS sellingPoint,
-                   p.pain_point AS painPoint, p.is_demo AS isDemo
+                   p.pain_point AS painPoint, p.is_demo AS isDemo,
+                   p.overall_solution AS overallSolution, p.value_positioning AS valuePositioning
             FROM cp_product_spec p
             JOIN cp_competitor c ON p.competitor_id = c.id
             ORDER BY p.segment, p.capacity_value DESC

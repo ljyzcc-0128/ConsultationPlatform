@@ -12,7 +12,7 @@ import lombok.RequiredArgsConstructor;
  * 分析中心卡片级 AI 分析与预测定时任务。
  *
  * <p>离线生成市场页（market_trend/market_forecast/market_kpi_annotation）与竞品页
- * （competitor_landscape/competitor_card_annotation）卡片：按最新 publish_date 取页面同口径聚合，
+ * （competitor_landscape）卡片：按最新 publish_date 取页面同口径聚合，
  * 输入未变（input_digest 相同）时缓存命中零 token。
  *
  * <p>在 xxl-job 调度中心注册执行器 handler "analysisInsightJob"

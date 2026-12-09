@@ -432,6 +432,38 @@
   font-size: 13px;
 }
 
+/* ---- 资讯详情 404 兜底（直达 ID 无效/已下架） ---- */
+.news-404 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 56px 16px;
+  text-align: center;
+}
+
+.news-404-code {
+  font-size: 44px;
+  font-weight: 800;
+  color: #2f6bff;
+  line-height: 1;
+  letter-spacing: 2px;
+}
+
+.news-404-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #17233d;
+}
+
+.news-404-desc {
+  font-size: 13px;
+  color: #8a97ad;
+  max-width: 320px;
+  line-height: 1.6;
+  margin-bottom: 6px;
+}
+
 .news-detail-tags {
   display: flex;
   gap: 8px;
@@ -1768,24 +1800,6 @@ a.nb-link:hover {
   border-radius: 5px;
   padding: 2px 8px;
 }
-/* 竞对卡/图表口径标注（竞争格局概览底部） */
-.cp-ann-list {
-  list-style: none;
-  margin: 12px 0 0;
-  padding: 10px 0 0;
-  border-top: 1px dashed var(--cp-line);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 11.5px;
-  color: #94a3b8;
-}
-.cp-ann-list li b {
-  color: #64748b;
-  margin-right: 6px;
-  font-weight: 700;
-}
-
 @media (max-width: 960px) {
   .cp-ai-cols {
     grid-template-columns: 1fr;
@@ -2700,29 +2714,325 @@ a.nb-link:hover {
   }
 }
 
-/* 首页专属响应式断点（窄窗口才堆叠，≥960px 保持多列一屏布局） */
-@media (max-width: 960px) {
-  .cp-home {
-    grid-template-columns: 1fr;
+/* 子面板小标题（新品迭代方向等） */
+.cp-panel-sub {
+  margin: 12px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #14532d;
+}
+
+/* 标签行（新品迭代方向） */
+.cp-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cp-sell-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: #e6f1e9;
+  color: #14532d;
+}
+
+.cp-sell-chip b {
+  color: #16a34a;
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-price-val {
+  color: #16a34a;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-dash {
+  color: #b6c2ba;
+}
+
+/* 新品发布时间线 */
+.cp-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0 0;
+}
+
+.cp-timeline li {
+  display: grid;
+  grid-template-columns: 46px 12px 1fr;
+  column-gap: 8px;
+  padding-bottom: 12px;
+}
+
+.cp-tl-date {
+  font-size: 12px;
+  color: #5b6b60;
+  font-variant-numeric: tabular-nums;
+  padding-top: 1px;
+}
+
+.cp-tl-dot {
+  width: 9px;
+  height: 9px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: #16a34a;
+  box-shadow: 0 0 0 3px #e6f1e9;
+}
+
+.cp-tl-body {
+  min-width: 0;
+}
+
+.cp-tl-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #14532d;
+}
+
+.cp-tl-sum {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: #5b6b60;
+}
+
+.cp-tl-dirs {
+  margin-top: 4px;
+}
+
+/* ==================== H5 移动端适配（钉钉内置浏览器 / 窄屏手机） ==================== */
+
+/* 汉堡按钮：桌面端隐藏，≤768px 显示在顶栏左侧 */
+.shell-menu-btn {
+  display: none;
+  border: none;
+  background: transparent;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  align-items: center;
+  justify-content: center;
+  color: #5b6b85;
+  cursor: pointer;
+  font-size: 18px;
+}
+
+/* 抽屉遮罩：桌面端隐藏 */
+.shell-nav-overlay {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  /* ---- 应用壳：侧边栏转抽屉 ---- */
+  .shell-menu-btn {
+    display: inline-flex;
+    margin-right: 10px;
   }
+
+  .shell-nav-overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(9, 20, 18, 0.45);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+    z-index: 99;
+  }
+
+  .app-shell.nav-open .shell-nav-overlay {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .shell-sidebar {
+    width: 264px;
+    transform: translateX(-100%);
+    transition: transform 0.22s ease;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+  }
+
+  .app-shell.nav-open .shell-sidebar {
+    transform: none;
+  }
+
+  .shell-main {
+    margin-left: 0;
+    min-width: 0;
+  }
+
+  .shell-topbar {
+    height: 52px;
+    padding: 0 14px;
+  }
+
+  .shell-topbar-title {
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .shell-topbar-right {
+    gap: 6px;
+  }
+
+  .shell-content {
+    padding: 12px 12px 32px;
+    max-width: none;
+  }
+
+  /* ---- 资讯中心：工具栏换行、列表/详情纵排 ---- */
+  .news-toolbar {
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .news-toolbar .ant-input-affix-wrapper {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .news-search-btn {
+    flex: 1 1 40%;
+    min-width: 0;
+  }
+
+  .news-layout {
+    gap: 12px;
+  }
+
+  .news-list-pane {
+    width: 100%;
+    min-width: 0;
+    max-height: none;
+    padding-right: 0;
+  }
+
+  .news-item-top {
+    gap: 10px;
+  }
+
+  .news-thumb {
+    width: 64px;
+    height: 52px;
+  }
+
+  .news-detail-pane {
+    padding: 16px 14px;
+    max-height: none;
+  }
+
+  .news-detail-head h2 {
+    font-size: 17px;
+  }
+
+  .news-back-link {
+    margin-bottom: 10px;
+  }
+
+  /* ---- 分析中心：KPI 卡双列、栅格单列、区块纵向 ---- */
   .cp-kpis {
     grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
   }
+
+  .cp-kpi {
+    padding: 12px;
+  }
+
   .cp-home-head {
     flex-wrap: wrap;
   }
+
+  .cp-home-head h2 {
+    white-space: normal;
+    font-size: 17px;
+  }
+
+  .cp-home-head .cp-sub {
+    white-space: normal;
+  }
+
+  /* 产业态势研判横条：头部与正文在窄屏允许换行，消除横向溢出 */
   .cp-outlook-bar {
-    flex-direction: column;
-    align-items: stretch;
+    flex-wrap: wrap;
+    gap: 10px;
   }
+
+  .cp-outlook-head {
+    flex-wrap: wrap;
+    flex: 1 1 100%;
+  }
+
+  .cp-outlook-head h3,
+  .cp-outlook-head .cp-sub {
+    white-space: normal;
+  }
+
+  .cp-outlook-text {
+    white-space: normal;
+    word-break: break-word;
+  }
+
+  .cp-home-head .cp-flex,
+  .cp-outlook-head .cp-flex {
+    display: none;
+  }
+
+  .cp-page,
+  .dim-head {
+    min-width: 0;
+  }
+
+  .dim-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .cp-lithium-grid,
   .cp-home-row4,
-  .cp-home-grid {
+  .cp-duo,
+  .cp-cards,
+  .sc-duo {
     grid-template-columns: 1fr;
   }
-  .cp-lithium-grid {
+
+  /* 分析中心首页四核心模块 2×2 → 单列 */
+  .cp-home {
     grid-template-columns: 1fr;
   }
-  .cp-spark-cards {
+
+  /* 表格/图表容器允许横向滑动，避免窄屏溢出 */
+  .cp-section,
+  .cp-section .ant-table-wrapper,
+  .module-card {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  /* 顶栏标题/筛选按钮触控目标放大 */
+  .pill {
+    padding: 6px 14px;
+  }
+}
+
+/* 极窄屏（≤420px）：KPI 降为单列 */
+@media (max-width: 420px) {
+  .cp-kpis {
     grid-template-columns: 1fr;
   }
 }
+

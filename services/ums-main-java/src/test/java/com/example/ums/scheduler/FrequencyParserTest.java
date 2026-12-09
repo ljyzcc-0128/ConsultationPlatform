@@ -19,6 +19,7 @@ class FrequencyParserTest {
         assertEquals(Duration.ofDays(1), FrequencyParser.parse("1/day"));
         assertEquals(Duration.ofHours(12), FrequencyParser.parse("2/day"));
         assertEquals(Duration.ofDays(7), FrequencyParser.parse("1/week"));
+        assertEquals(Duration.ofDays(30), FrequencyParser.parse("1/month")); // 分析中心指标层月任务
         assertEquals(Duration.ofHours(6), FrequencyParser.parse("4/day")); // 每天 4 次 = 每 6 小时
         assertEquals(Duration.ofMinutes(10), FrequencyParser.parse("6/h")); // 每小时 6 次
         assertEquals(Duration.ofMinutes(30), FrequencyParser.parse("2/hour"));
@@ -38,6 +39,7 @@ class FrequencyParserTest {
     void isValid_checks() {
         assertTrue(FrequencyParser.isValid("1/day"));
         assertTrue(FrequencyParser.isValid("2/WEEK"));
+        assertTrue(FrequencyParser.isValid("1/month"));
         assertFalse(FrequencyParser.isValid("daily"));
         assertFalse(FrequencyParser.isValid(null));
     }

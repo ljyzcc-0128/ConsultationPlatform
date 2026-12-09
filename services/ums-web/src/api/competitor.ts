@@ -1,8 +1,8 @@
 import { api } from './client';
 // AI 分析与预测结构与市场页一致（同源后端 record），复用类型定义避免重复维护
-import type { AnalysisInsight, Annotation } from './market';
+import type { AnalysisInsight } from './market';
 // 再导出，供页面直接从本模块引用
-export type { AnalysisInsight, Annotation };
+export type { AnalysisInsight };
 
 /**
  * 竞品页（分析中心·行业与竞品维度）API。
@@ -52,11 +52,19 @@ export interface ProductItem {
   capacityValue: number | null;
   capacityUnit: string | null;
   efficiencyPct: number | null;
+  /** 报价单价（元/Wh，仅资讯明确提及单价时抽取，未提及为 null） */
+  pricePerWh: number | null;
+  /** 价格口径说明（直流侧/交流侧、系统集成/电芯、含税等） */
+  priceNote: string | null;
   techRoute: string | null;
   safetyPlan: string | null;
   sellingPoint: string | null;
   /** 解决痛点（对标分析·深化对标内容） */
   painPoint: string | null;
+  /** 整体解决方案（系统级方案/交付模式/集成范围等，深挖自资讯正文） */
+  overallSolution: string | null;
+  /** 价值定位（目标市场/客户群与差异化价值主张） */
+  valuePositioning: string | null;
   isDemo: boolean;
 }
 
@@ -101,8 +109,6 @@ export interface CompetitorOverview {
   events: CompetitorEventItem[];
   /** AI 竞争格局研判（未生成时为 null，页面回退静态格局说明） */
   landscape: AnalysisInsight | null;
-  /** 竞对卡/图表口径标注（可能为空数组） */
-  cardAnnotations: Annotation[];
 }
 
 /**

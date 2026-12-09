@@ -44,6 +44,12 @@ public class CpProductSpec {
     /** 系统效率（%） */
     private BigDecimal efficiencyPct;
 
+    /** 报价（元/Wh），仅资讯正文明确出现单价时抽取（V28） */
+    private BigDecimal pricePerWh;
+
+    /** 价格口径说明（直流侧/交流侧、系统集成/电芯、含税等，V28） */
+    private String priceNote;
+
     /** 技术路线（如 液冷温控/构网型） */
     private String techRoute;
 
@@ -52,6 +58,12 @@ public class CpProductSpec {
 
     /** 核心卖点 */
     private String coreSellingPoint;
+
+    /** 整体解决方案（系统级方案/交付模式/集成范围等，V29 深挖自资讯正文） */
+    private String overallSolution;
+
+    /** 价值定位（目标市场/客户群与差异化价值主张，V29） */
+    private String valuePositioning;
 
     /** 产品图地址（null=前端不展示图片） */
     private String productImage;
@@ -85,12 +97,20 @@ public class CpProductSpec {
     public void setCapacityUnit(String capacityUnit) { this.capacityUnit = capacityUnit; }
     public BigDecimal getEfficiencyPct() { return efficiencyPct; }
     public void setEfficiencyPct(BigDecimal efficiencyPct) { this.efficiencyPct = efficiencyPct; }
+    public BigDecimal getPricePerWh() { return pricePerWh; }
+    public void setPricePerWh(BigDecimal pricePerWh) { this.pricePerWh = pricePerWh; }
+    public String getPriceNote() { return priceNote; }
+    public void setPriceNote(String priceNote) { this.priceNote = priceNote; }
     public String getTechRoute() { return techRoute; }
     public void setTechRoute(String techRoute) { this.techRoute = techRoute; }
     public String getSafetyPlan() { return safetyPlan; }
     public void setSafetyPlan(String safetyPlan) { this.safetyPlan = safetyPlan; }
     public String getCoreSellingPoint() { return coreSellingPoint; }
     public void setCoreSellingPoint(String coreSellingPoint) { this.coreSellingPoint = coreSellingPoint; }
+    public String getOverallSolution() { return overallSolution; }
+    public void setOverallSolution(String overallSolution) { this.overallSolution = overallSolution; }
+    public String getValuePositioning() { return valuePositioning; }
+    public void setValuePositioning(String valuePositioning) { this.valuePositioning = valuePositioning; }
     public String getProductImage() { return productImage; }
     public void setProductImage(String productImage) { this.productImage = productImage; }
     public String getPainPoint() { return painPoint; }
