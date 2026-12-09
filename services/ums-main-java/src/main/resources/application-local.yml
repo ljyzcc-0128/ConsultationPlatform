@@ -52,6 +52,11 @@ ums:
     receivers: "971880798"                 # TODO：接收人钉钉 userid，逗号分隔
     card-link: "${UMS_JINGCAI_CARDLINK:http://10.21.13.77/supply-chain}"   # 卡片跳转地址，生产用环境变量覆盖
     front-base-url: "${UMS_JINGCAI_FRONT_BASE_URL:http://localhost:5173}"  # 条目详情链接/封面图 URL 基址（本地前端端口）
+    card-mode: "${UMS_JINGCAI_CARD_MODE:STD_CARD}"                         # 互动卡片（普通版，内置 StandardCard 模板）：正文为真实可点/可复制的 markdown 资讯 + 底部自定义配色真按钮
+    card-template-id: "${UMS_JINGCAI_CARD_TEMPLATE_ID:39ae1153-443f-4f4b-91c0-c60f183b8ebd.schema}"  # 「储能资讯每日精选V2」已发布模板
+    robot-code: "${UMS_JINGCAI_ROBOT_CODE:}"                              # 留空回退 app-key（应用 clientId）
+    news-card-link: "${UMS_JINGCAI_NEWS_CARD_LINK:http://localhost:5173/news}"          # 卡片「资讯中心」按钮链接（生产替换为 IAM SSO 深链）
+    analysis-card-link: "${UMS_JINGCAI_ANALYSIS_CARD_LINK:http://localhost:5173/analysis}"  # 卡片「分析中心」按钮链接
 
 
   xxl-job:

@@ -11,10 +11,12 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -34,6 +36,7 @@ public class NewsDigestService {
 
     private static final Logger log = LoggerFactory.getLogger(NewsDigestService.class);
     private static final DateTimeFormatter CN_DATE = DateTimeFormatter.ofPattern("M月d日");
+    private static final DateTimeFormatter TIME_TEXT = DateTimeFormatter.ofPattern("M月d日 HH:mm");
 
     private final NewsMapper newsMapper;
     private final NewsAnalysisMapper newsAnalysisMapper;
@@ -50,8 +53,33 @@ public class NewsDigestService {
         return bannerRenderer.renderDailyDigest();
     }
 
-    /** 单条精选资讯（action_card markdown 与互动卡片扁平变量共用的结构化条目） */
-    public record DigestItem(String title, String desc, String url) {
+    /** 互动卡片普通版头图 PNG（1280×320，4:1 扁横幅），渲染失败返回 null 由发送方跳过 */
+    public byte[] buildCompactBanner() {
+        return bannerRenderer.renderCompactDigest();
+    }
+
+    /** 序号徽标 PNG 列表（1..count，橙 / 蓝 / 绿循环），供互动卡片 markdown icon 使用 */
+    public List<byte[]> renderBadges(int count) {
+        List<byte[]> out = new ArrayList<>();
+        for (int i = 1; i <= count; i++) {
+            out.add(bannerRenderer.renderBadge(i));
+        }
+        return out;
+    }
+
+    /** 整卡图 PNG（头图 + 序号资讯合成为一张图），渲染失败返回 null 由发送方跳过 */
+    public byte[] buildCardImage(List<DigestItem> items) {
+        return bannerRenderer.renderNewsCard(items);
+    }
+
+    /**
+     * 单条精选资讯（action_card markdown、AI 卡片、互动卡片模板变量共用的结构化条目）。
+     *
+     * @param tag      分类标签（cp_news.category，可空）
+     * @param source   资讯来源（cp_news.source_name，可空）
+     * @param timeText 发布时间展示文本（M月d日 HH:mm，可空）
+     */
+    public record DigestItem(String title, String desc, String url, String tag, String source, String timeText) {
     }
 
     /**
@@ -85,7 +113,9 @@ public class NewsDigestService {
         for (CpNews n : top) {
             String summary = n.getSummary();
             String desc = (summary == null || summary.isBlank()) ? "" : truncate(sanitize(summary), 90);
-            items.add(new DigestItem(sanitize(n.getTitle()), desc, detailUrl(n.getArticleId())));
+            items.add(new DigestItem(truncate(sanitize(n.getTitle()), 60), desc,
+                    detailUrl(n.getArticleId()), truncate(sanitize(n.getCategory()), 12),
+                    truncate(sanitize(n.getSourceName()), 20), timeText(n.getPublishTime())));
         }
         return items;
     }
@@ -118,22 +148,116 @@ public class NewsDigestService {
         return md.toString();
     }
 
+    // 互动卡片固定文案（标题 / 副标题由后端下发；按钮文案与跳转链接在卡片模板内固定）
+    static final String BANNER_TITLE = "储能资讯平台";
+    static final String BANNER_SUB = "每日精选";
+
+    // 群聊每日精选互动卡片固定文案（模板变量 bannerTitle / bannerSub / emptyText）
+    static final String GROUP_BANNER_TITLE = "储能资讯平台 · 每日精选";
+    static final String GROUP_BANNER_SUB = "AI 加工的重点储能资讯速览";
+    static final String GROUP_EMPTY_TEXT = "今日暂无精选资讯，可进入资讯中心查看全部内容。";
+
+    /** 群推送条目跳转链接来源标记（用于 H5 端统计卡片渠道流量） */
+    static final String GROUP_SOURCE_TAG = "dingtalk_daily";
+
+    /** 群卡片日期展示文本（2026年12月9日） */
+    private static final DateTimeFormatter CN_DATE_LONG = DateTimeFormatter.ofPattern("yyyy年M月d日");
+
     /**
-     * 构建互动卡片文本变量（扁平字符串）。键名与钉钉卡片模板中的公有数据变量一一对应：
-     * item1Title/item1Desc/item1Url ... item3Title/item3Desc/item3Url，不足 3 条用空串占位；
-     * newsUrl/analysisUrl 为底部双按钮跳转链接（IAM SSO 深链）。
+     * 构建钉钉互动卡片固定模板变量（即 cardParamMap，数组亦作为其中一个 key）。
+     *
+     * <p>键名与卡片平台固定模板变量严格一致：cover_img / card_title / card_subtitle /
+     * date_text，外加对象数组 news_list（字段 news_title / source / publish_time）。
+     * news_list 为空数组时模板列表区自然为空；底部按钮文案与跳转链接在模板内固定，不由后端下发。
+     *
+     * @param bannerImg 头图公网 URL；为 null/空时传空串，由模板兜底占位图接管
      */
-    public Map<String, String> buildCardParamMap(List<DigestItem> items) {
-        Map<String, String> map = new java.util.LinkedHashMap<>();
-        for (int i = 1; i <= 3; i++) {
-            DigestItem item = i <= items.size() ? items.get(i - 1) : null;
-            map.put("item" + i + "Title", item != null ? item.title() : "");
-            map.put("item" + i + "Desc", item != null ? item.desc() : "");
-            map.put("item" + i + "Url", item != null && item.url() != null ? item.url() : "");
+    public Map<String, Object> buildCardVariables(List<DigestItem> items, String bannerImg) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("cover_img", bannerImg == null || bannerImg.isBlank() ? "" : bannerImg.trim());
+        map.put("card_title", BANNER_TITLE);
+        map.put("card_subtitle", BANNER_SUB);
+        map.put("date_text", LocalDate.now().format(CN_DATE));
+
+        List<Map<String, Object>> newsList = new ArrayList<>();
+        for (DigestItem it : items) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("news_title", nullToEmpty(it.title()));
+            row.put("source", nullToEmpty(it.source()));
+            row.put("publish_time", nullToEmpty(it.timeText()));
+            newsList.add(row);
         }
-        map.put("newsUrl", props.getNewsCardLink() == null ? "" : props.getNewsCardLink());
-        map.put("analysisUrl", props.getAnalysisCardLink() == null ? "" : props.getAnalysisCardLink());
+        map.put("news_list", newsList);
         return map;
+    }
+
+    /**
+     * 构建群聊每日精选互动卡片模板变量（变量名与卡片平台每日精选模板严格一致）。
+     *
+     * <p>变量清单：bannerImg / bannerTitle / bannerSub / dateText / newsCount /
+     * newsList（no/tag/title/summary/source/timeText/detailUrl）/
+     * btnNewsText / btnAnalyzeText / urlNewsCenter / urlAnalyzeCenter / footerNote / emptyText。
+     *
+     * <p>预处理规则：标题 60 字、摘要 90 字、标签 12 字、来源 20 字截断（buildItems 已做，
+     * 此处仅兜底）；资讯列表为空时正常传空数组由模板 emptyText 兜底；
+     * 条目跳转链接统一追加来源标记 src=dingtalk_daily；
+     * 选填变量为空时传空串，模板对应组件自动隐藏，不出现 undefined/null。
+     *
+     * @param items     精选资讯条目（允许为空数组）
+     * @param bannerImg 头图公网 https URL；为空时传空串由模板兜底占位图接管
+     */
+    public Map<String, Object> buildGroupCardVariables(List<DigestItem> items, String bannerImg) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("bannerImg", bannerImg == null || bannerImg.isBlank() ? "" : bannerImg.trim());
+        map.put("bannerTitle", GROUP_BANNER_TITLE);
+        map.put("bannerSub", GROUP_BANNER_SUB);
+        map.put("dateText", LocalDate.now().format(CN_DATE_LONG));
+        List<DigestItem> safeItems = items == null ? List.of() : items;
+        map.put("newsCount", safeItems.isEmpty() ? "" : "今日精选 " + safeItems.size() + " 条");
+
+        List<Map<String, Object>> newsList = new ArrayList<>();
+        int idx = 1;
+        for (DigestItem it : safeItems) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("no", String.format("%02d", idx));
+            row.put("tag", nullToEmpty(truncate(sanitize(it.tag()), 12)));
+            row.put("title", nullToEmpty(truncate(sanitize(it.title()), 60)));
+            row.put("summary", nullToEmpty(truncate(sanitize(it.desc()), 90)));
+            row.put("source", nullToEmpty(truncate(sanitize(it.source()), 20)));
+            row.put("timeText", nullToEmpty(it.timeText()));
+            row.put("detailUrl", withSourceTag(it.url()));
+            newsList.add(row);
+            idx++;
+        }
+        map.put("newsList", newsList);
+
+        map.put("btnNewsText", "资讯中心");
+        map.put("btnAnalyzeText", "分析中心");
+        map.put("urlNewsCenter", withSourceTag(props.getNewsCardLink()));
+        map.put("urlAnalyzeCenter", withSourceTag(props.getAnalysisCardLink()));
+        map.put("footerNote", props.getGroupFooterNote() == null ? "" : props.getGroupFooterNote().trim());
+        map.put("emptyText", GROUP_EMPTY_TEXT);
+        return map;
+    }
+
+    /** 跳转链接统一追加来源标记 src=dingtalk_daily；链接为空或非 http(s) 时原样返回 */
+    static String withSourceTag(String url) {
+        if (url == null || url.isBlank()) {
+            return "";
+        }
+        String u = url.trim();
+        if (!u.startsWith("http://") && !u.startsWith("https://")) {
+            return u;
+        }
+        return u + (u.contains("?") ? "&" : "?") + "src=" + GROUP_SOURCE_TAG;
+    }
+
+    private String nullToEmpty(String s) {
+        return s == null ? "" : s;
+    }
+
+    private String timeText(LocalDateTime t) {
+        return t == null ? "" : t.format(TIME_TEXT);
     }
 
     /** 条目详情链接：frontBaseUrl + /news/{articleId}；未配置基址返回 null（退化为纯标题） */

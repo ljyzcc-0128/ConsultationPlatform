@@ -112,6 +112,14 @@ ums:
     news-card-link: "${UMS_JINGCAI_NEWSCARDLINK:https://info-test.jinkoess.com/news}"               # 资讯中心按钮
     analysis-card-link: "${UMS_JINGCAI_ANALYSISCARDLINK:https://info-test.jinkoess.com/analysis}"   # 分析中心按钮
     front-base-url: "${UMS_JINGCAI_FRONT_BASE_URL:https://info-test.jinkoess.com}"                  # 条目详情链接/封面图 URL 基址
+    # 群聊每日精选互动卡片推送（IM_GROUP 场域，独立开关；模板 ID 留空回退 card-template-id）
+    group-push-enabled: ${UMS_JINGCAI_GROUP_PUSH_ENABLED:false}
+    group-open-conversation-id: ${UMS_JINGCAI_GROUP_OPEN_CONVERSATION_ID:}
+    group-card-template-id: ${UMS_JINGCAI_GROUP_CARD_TEMPLATE_ID:}
+    group-banner-image-url: ${UMS_JINGCAI_GROUP_BANNER_IMAGE_URL:}
+    group-footer-note: ${UMS_JINGCAI_GROUP_FOOTER_NOTE:}
+    # 测试接收人（逗号分隔；支持登录账号/工号/钉钉userid，经 cp_user 表解析；非空时同一模板改走机器人单聊投递）
+    group-test-user-ids: ${UMS_JINGCAI_GROUP_TEST_USERIDS:}
 
   xxl-job:
     enabled: ${UMS_XXL_JOB_ENABLED:true}               # 随应用启动；需临时关闭时 export UMS_XXL_JOB_ENABLED=false

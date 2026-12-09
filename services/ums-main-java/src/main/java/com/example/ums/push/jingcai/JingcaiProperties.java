@@ -65,6 +65,31 @@ public class JingcaiProperties {
     /** 互动卡片机器人 robotCode（IM_ROBOT 场域投放必填；留空时回退为 appKey） */
     private String robotCode;
 
+    // --- 群聊每日精选互动卡片推送（IM_GROUP 场域，独立开关） ---
+
+    /** 是否启用群聊每日精选互动卡片推送（定时任务 dailyDigestGroupJob 与手动触发共用该开关） */
+    private boolean groupPushEnabled = false;
+
+    /** 目标群聊 openConversationId（群设置 → 群机器人/开放平台获取；UMS_JINGCAI_GROUP_OPEN_CONVERSATION_ID） */
+    private String groupOpenConversationId;
+
+    /** 群推送互动卡片模板 ID（不配置时回退 cardTemplateId） */
+    private String groupCardTemplateId;
+
+    /** 群卡片头图公网 https URL（钉钉卡片要求公网可访问；不配置时回退 front-base-url 实时渲染地址） */
+    private String groupBannerImageUrl;
+
+    /** 群卡片底部备注（为空不下发，模板自动隐藏） */
+    private String groupFooterNote;
+
+    /**
+     * 测试接收人配置（逗号分隔；UMS_JINGCAI_GROUP_TEST_USERIDS）。每个值支持
+     * 登录账号（cp_user.username）/ 工号（cp_user.external_id）/ 钉钉 userid，
+     * 由 JingcaiReceiverResolver 统一解析为钉钉 userid。非空时进入测试模式：
+     * 同一张卡片模板改走机器人单聊投递（只发给这些人，不进群聊）；置空恢复群聊投放。
+     */
+    private String groupTestUserIds;
+
     /** 调用钉钉接口超时秒数 */
     private int timeoutSeconds = 10;
 
@@ -73,6 +98,17 @@ public class JingcaiProperties {
             return List.of();
         }
         return java.util.Arrays.stream(receivers.split("[,，]"))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+    }
+
+    /** 群推送测试接收人列表（逗号分隔，空配置返回空列表） */
+    public List<String> groupTestUserIdList() {
+        if (groupTestUserIds == null || groupTestUserIds.isBlank()) {
+            return List.of();
+        }
+        return java.util.Arrays.stream(groupTestUserIds.split("[,，]"))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .toList();
@@ -127,6 +163,27 @@ public class JingcaiProperties {
 
     public String getRobotCode() { return robotCode; }
     public void setRobotCode(String robotCode) { this.robotCode = robotCode; }
+
+    public boolean isGroupPushEnabled() { return groupPushEnabled; }
+    public void setGroupPushEnabled(boolean groupPushEnabled) { this.groupPushEnabled = groupPushEnabled; }
+
+    public String getGroupOpenConversationId() { return groupOpenConversationId; }
+    public void setGroupOpenConversationId(String groupOpenConversationId) { this.groupOpenConversationId = groupOpenConversationId; }
+
+    /** 群推送模板 ID：未单独配置时回退互动卡片模板 ID */
+    public String getGroupCardTemplateId() {
+        return groupCardTemplateId == null || groupCardTemplateId.isBlank() ? cardTemplateId : groupCardTemplateId;
+    }
+    public void setGroupCardTemplateId(String groupCardTemplateId) { this.groupCardTemplateId = groupCardTemplateId; }
+
+    public String getGroupBannerImageUrl() { return groupBannerImageUrl; }
+    public void setGroupBannerImageUrl(String groupBannerImageUrl) { this.groupBannerImageUrl = groupBannerImageUrl; }
+
+    public String getGroupFooterNote() { return groupFooterNote; }
+    public void setGroupFooterNote(String groupFooterNote) { this.groupFooterNote = groupFooterNote; }
+
+    public String getGroupTestUserIds() { return groupTestUserIds; }
+    public void setGroupTestUserIds(String groupTestUserIds) { this.groupTestUserIds = groupTestUserIds; }
 
     public int getTimeoutSeconds() { return timeoutSeconds; }
     public void setTimeoutSeconds(int timeoutSeconds) { this.timeoutSeconds = timeoutSeconds; }

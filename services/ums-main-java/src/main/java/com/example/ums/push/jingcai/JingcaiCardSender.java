@@ -55,6 +55,10 @@ public class JingcaiCardSender {
     private static final String AI_CARD_DELIVER_URL = "https://api.dingtalk.com/v1.0/card/ai/instances/createAndDeliver";
     /** 钉钉企业内部应用机器人「人与机器人单聊」批量发送消息端点（会话内直接内联渲染，全客户端版本支持） */
     private static final String ROBOT_OTO_SEND_URL = "https://api.dingtalk.com/v1.0/robot/oToMessages/batchSend";
+    /** 钉钉机器人发送互动卡片（普通版）端点：内置模板 StandardCard，cardData 即 JSON Schema */
+    private static final String STD_CARD_SEND_URL = "https://api.dingtalk.com/v1.0/im/v1.0/robot/interactiveCards/send";
+    /** 普通版互动卡片内置模板 ID（固定值，无需在卡片平台创建模板） */
+    private static final String STD_CARD_TEMPLATE_ID = "StandardCard";
     /** 机器人单聊 markdown 消息模板 key（标题 + markdown 正文，支持图片/链接） */
     private static final String ROBOT_MD_MSG_KEY = "sampleMarkdown";
     /** 单次 batchSend 最多接收人数（钉钉限制 20） */
@@ -65,6 +69,8 @@ public class JingcaiCardSender {
     private static final String A2UI_SURFACE_ID = "jingcai-news";
     /** 条目序号徽标配色（Tag theme 循环取用，对齐设计稿：橙 / 蓝 / 绿） */
     private static final String[] BADGE_THEMES = {"orange", "blue", "green"};
+    /** 机器人 markdown 正文的序号徽标（markdown 无彩色能力，用实心数字圆环近似设计稿序号徽标） */
+    private static final String[] MD_BADGES = {"❶", "❷", "❸", "❹", "❺"};
 
     private final JingcaiProperties props;
     private final JingcaiReceiverResolver receiverResolver;
@@ -136,13 +142,13 @@ public class JingcaiCardSender {
      * 图片变量走 cardMediaIdParamMap（值为钉钉开放平台 mediaId）。
      * 一个 outTrackId 唯一标识一张卡片，故每个接收人使用独立 outTrackId。
      *
-     * @param cardParamMap        卡片文本变量（键为模板变量名，值为字符串）
-     * @param cardMediaIdParamMap 卡片图片变量（键为模板图片变量名，值为 mediaId；无图传空 Map）
+     * @param cardParamMap        卡片变量（键为模板变量名，值为字符串或对象数组；数组直接放在该 Map 内）
+     * @param cardMediaIdParamMap 卡片图片变量（键为模板图片变量名，值为 mediaId；图片走 URL 时传空 Map）
      * @param receivers           接收人钉钉 userid 列表
      * @param outTrackIdPrefix    卡片外部唯一标识前缀（实际 outTrackId = 前缀 + 运行时间戳 + userId）
      * @return 成功投放的接收人数量（任一接收人失败即抛错，不做部分静默）
      */
-    public int sendInteractiveCard(Map<String, String> cardParamMap,
+    public int sendInteractiveCard(Map<String, Object> cardParamMap,
             Map<String, String> cardMediaIdParamMap,
             List<String> receivers, String outTrackIdPrefix) {
         if (!props.isEnabled()) {
@@ -154,16 +160,20 @@ public class JingcaiCardSender {
         if (receivers == null || receivers.isEmpty()) {
             throw new BadCredentialsException("互动卡片接收人列表为空");
         }
+        validateCardVariables(cardParamMap);
         String robotCode = resolveRobotCode();
         String token = accessToken();
         // 每次推送唯一运行标记：outTrackId 追加它，避免同日重复触发命中已存在卡片（param.idempotencyConflict）
         String runTag = Long.toString(System.currentTimeMillis(), 36);
+        log.info("互动卡片推送开始: template={} receivers={} newsListSize={} coverImg={}",
+                props.getCardTemplateId(), receivers.size(), newsListSize(cardParamMap),
+                cardParamMap.get("cover_img"));
 
         int delivered = 0;
         for (String userId : receivers) {
             Map<String, Object> cardData = new java.util.LinkedHashMap<>();
             if (cardParamMap != null && !cardParamMap.isEmpty()) {
-                cardData.put("cardParamMap", cardParamMap);
+                cardData.put("cardParamMap", toStringParamMap(cardParamMap));
             }
             if (cardMediaIdParamMap != null && !cardMediaIdParamMap.isEmpty()) {
                 cardData.put("cardMediaIdParamMap", cardMediaIdParamMap);
@@ -209,25 +219,293 @@ public class JingcaiCardSender {
     }
 
     /**
-     * 机器人单聊 markdown 卡片：走企业内部应用机器人「人与机器人单聊」批量发送接口
-     * （robots/oToMessages/batchSend，msgKey=sampleMarkdown），标题 + markdown 正文
-     * （封面图 + 序号资讯条目 + 底部双链接）在会话气泡内直接内联渲染。
+     * 互动卡片（群聊场域）：将按已发布模板渲染的一张互动卡片投放到目标群聊。
      *
-     * <p>相比 AI 卡片（旧客户端会降级为"预览卡片/查看详情"）与轻量互动卡（部分内容类型被丢弃），
-     * 本接口是钉钉最基础的机器人消息能力，全客户端版本内联渲染、无需卡片模板，
-     * 可直接看到完整详情、省去二次点击。
+     * <p>与 {@link #sendInteractiveCard}（IM_ROBOT 逐人单聊投放）同端点，场域改为 IM_GROUP：
+     * openSpaceId = dtv1.card//IM_GROUP.{openConversationId}，
+     * imGroupOpenDeliverModel 携带 openConversationId + robotCode，一次调用群内全员可见。
      *
-     * <p>注意：正文图片走 http(s) URL（由客户端直接拉取），底部双入口以 markdown 链接承载（点击直接打开 URL）。
+     * <p>模板变量键名须与卡片平台模板严格一致（每日精选群推送模板：bannerImg / bannerTitle /
+     * bannerSub / dateText / newsCount / newsList / btnNewsText / btnAnalyzeText /
+     * urlNewsCenter / urlAnalyzeCenter / footerNote / emptyText）。
      *
-     * @param title     消息标题（会话列表与卡片头部显示）
+     * @param cardParamMap        卡片变量（键为模板变量名；数组/对象值序列化为 JSON 字符串下发）
+     * @param cardMediaIdParamMap 卡片图片变量（键为模板图片变量名，值为 mediaId；走 URL 时传空 Map）
+     * @param openConversationId  目标群聊 openConversationId
+     * @param outTrackId          卡片外部唯一标识（同日重复推送幂等冲突时视为已投放）
+     * @return 钉钉返回的 processQueryKey（幂等冲突跳过时返回 "idempotent-skipped"）
+     */
+    public String sendGroupInteractiveCard(Map<String, Object> cardParamMap,
+            Map<String, String> cardMediaIdParamMap, String openConversationId, String outTrackId) {
+        if (!props.isEnabled()) {
+            throw new BadCredentialsException("晶彩推送未启用（ums.jingcai.enabled=false）");
+        }
+        requireConfigured(props.getAppKey(), "ums.jingcai.app-key / UMS_JINGCAI_APP_KEY");
+        requireConfigured(props.getAppSecret(), "ums.jingcai.app-secret / UMS_JINGCAI_APP_SECRET");
+        String templateId = props.getGroupCardTemplateId();
+        requireConfigured(templateId, "ums.jingcai.group-card-template-id / UMS_JINGCAI_GROUP_CARD_TEMPLATE_ID");
+        requireConfigured(openConversationId, "ums.jingcai.group-open-conversation-id / UMS_JINGCAI_GROUP_OPEN_CONVERSATION_ID");
+        if (outTrackId == null || outTrackId.isBlank()) {
+            throw new BadCredentialsException("群聊互动卡片 outTrackId 为空");
+        }
+        if (cardParamMap == null || cardParamMap.isEmpty()) {
+            throw new BadCredentialsException("群聊互动卡片变量为空，已终止本次推送");
+        }
+        validateGroupCardVariables(cardParamMap);
+        String robotCode = resolveRobotCode();
+        String token = accessToken();
+        log.info("群聊互动卡片推送开始: time={} template={} groupId={} newsListSize={} bannerImg={}",
+                java.time.LocalDateTime.now(), templateId, openConversationId,
+                newsListSize(cardParamMap), cardParamMap.get("bannerImg"));
+
+        Map<String, Object> cardData = new java.util.LinkedHashMap<>();
+        cardData.put("cardParamMap", toStringParamMap(cardParamMap));
+        if (cardMediaIdParamMap != null && !cardMediaIdParamMap.isEmpty()) {
+            cardData.put("cardMediaIdParamMap", cardMediaIdParamMap);
+        }
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("cardTemplateId", templateId);
+        body.put("outTrackId", truncate(outTrackId, 64));
+        body.put("openSpaceId", "dtv1.card//IM_GROUP." + openConversationId);
+        Map<String, Object> deliverModel = new java.util.LinkedHashMap<>();
+        deliverModel.put("spaceType", "IM_GROUP");
+        deliverModel.put("openConversationId", openConversationId);
+        deliverModel.put("robotCode", robotCode);
+        deliverModel.put("supportForward", true);
+        body.put("imGroupOpenDeliverModel", deliverModel);
+        body.put("cardData", cardData);
+
+        String json;
+        try {
+            json = objectMapper.writeValueAsString(body);
+        } catch (Exception e) {
+            throw new BadCredentialsException("群聊互动卡片请求体构建失败: " + e.getMessage());
+        }
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(CARD_DELIVER_URL))
+                .timeout(Duration.ofSeconds(props.getTimeoutSeconds()))
+                .header("Content-Type", "application/json")
+                .header("x-acs-dingtalk-access-token", token)
+                .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
+                .build();
+
+        JsonNode resp = executeForJsonIdempotent(request, "群聊互动卡片投放");
+        if (resp == null) {
+            // 同一 outTrackId 已创建（param.idempotencyConflict）：视为已投放，跳过重复创建
+            log.warn("群聊互动卡片幂等冲突（outTrackId 已创建），视为已投放并跳过: outTrackId={}", outTrackId);
+            return "idempotent-skipped";
+        }
+        // 成功返回 {"processQueryKey":"..."}；失败返回 {"code":..,"message":..}
+        if (resp.hasNonNull("code")) {
+            String code = resp.path("code").asText();
+            String message = resp.path("message").asText("unknown");
+            log.error("群聊互动卡片投放失败 groupId={} code={} message={}（推送异常告警）",
+                    openConversationId, code, message);
+            throw new BadCredentialsException("群聊互动卡片投放失败：" + message + "（code=" + code + "）");
+        }
+        String processQueryKey = resp.path("processQueryKey").asText("");
+        log.info("群聊互动卡片投放成功: template={} groupId={} processQueryKey={}",
+                templateId, openConversationId, processQueryKey);
+        return processQueryKey;
+    }
+
+    /**
+     * 测试模式：同一张卡片平台互动卡片模板改走「机器人与人的单聊」批量投递
+     * （robot/oToMessages/batchSend，msgKey=sampleInteractiveCard），只发给测试接收人，
+     * 不进目标群聊。变量组装、必填校验与群聊投放完全一致，真机效果仅场域不同。
+     *
+     * <p>该通道无 outTrackId 幂等概念，每次调用都会新发一张卡片（测试期预期行为）。
+     *
+     * @param cardParamMap        卡片变量（与群聊投放同一份）
+     * @param cardMediaIdParamMap 卡片图片变量（走 URL 时传空 Map）
+     * @param testUserIds         测试接收人钉钉 userid 列表
+     * @return 成功送达的接收人数量
+     */
+    public int sendGroupInteractiveCardToTestUsers(Map<String, Object> cardParamMap,
+            Map<String, String> cardMediaIdParamMap, List<String> testUserIds) {
+        if (!props.isEnabled()) {
+            throw new BadCredentialsException("晶彩推送未启用（ums.jingcai.enabled=false）");
+        }
+        requireConfigured(props.getAppKey(), "ums.jingcai.app-key / UMS_JINGCAI_APP_KEY");
+        requireConfigured(props.getAppSecret(), "ums.jingcai.app-secret / UMS_JINGCAI_APP_SECRET");
+        String templateId = props.getGroupCardTemplateId();
+        requireConfigured(templateId, "ums.jingcai.group-card-template-id / UMS_JINGCAI_GROUP_CARD_TEMPLATE_ID");
+        if (testUserIds == null || testUserIds.isEmpty()) {
+            throw new BadCredentialsException("测试接收人为空（ums.jingcai.group-test-user-ids / UMS_JINGCAI_GROUP_TEST_USERIDS）");
+        }
+        if (cardParamMap == null || cardParamMap.isEmpty()) {
+            throw new BadCredentialsException("测试互动卡片变量为空，已终止本次推送");
+        }
+        validateGroupCardVariables(cardParamMap);
+        String robotCode = resolveRobotCode();
+        String token = accessToken();
+        log.info("测试模式互动卡片推送开始: time={} template={} testUsers={} newsListSize={}",
+                java.time.LocalDateTime.now(), templateId, testUserIds, newsListSize(cardParamMap));
+
+        Map<String, Object> cardData = new java.util.LinkedHashMap<>();
+        cardData.put("cardParamMap", toStringParamMap(cardParamMap));
+        if (cardMediaIdParamMap != null && !cardMediaIdParamMap.isEmpty()) {
+            cardData.put("cardMediaIdParamMap", cardMediaIdParamMap);
+        }
+        Map<String, Object> msgParam = new java.util.LinkedHashMap<>();
+        msgParam.put("cardTemplateId", templateId);
+        msgParam.put("cardData", cardData);
+
+        int delivered = 0;
+        // batchSend 单次最多 20 人，按批次发放（同一卡片内容各批复用）
+        for (int from = 0; from < testUserIds.size(); from += ROBOT_BATCH_MAX) {
+            List<String> chunk = testUserIds.subList(from, Math.min(from + ROBOT_BATCH_MAX, testUserIds.size()));
+            Map<String, Object> body = map(
+                    "robotCode", robotCode,
+                    "userIds", chunk,
+                    "msgKey", "sampleInteractiveCard",
+                    "msgParam", toJson(msgParam));
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(ROBOT_OTO_SEND_URL))
+                    .timeout(Duration.ofSeconds(props.getTimeoutSeconds()))
+                    .header("Content-Type", "application/json")
+                    .header("x-acs-dingtalk-access-token", token)
+                    .POST(HttpRequest.BodyPublishers.ofString(toJson(body), StandardCharsets.UTF_8))
+                    .build();
+            JsonNode resp = executeForJson(request, "测试互动卡片(单聊)");
+            if (resp.hasNonNull("code")) {
+                String code = resp.path("code").asText();
+                String message = resp.path("message").asText("unknown");
+                log.error("测试互动卡片单聊投递失败 userIds={} code={} message={}", chunk, code, message);
+                throw new BadCredentialsException("测试互动卡片单聊投递失败：" + message + "（code=" + code + "）");
+            }
+            delivered += chunk.size();
+        }
+        log.info("测试模式互动卡片推送成功: template={} delivered={}", templateId, delivered);
+        return delivered;
+    }
+
+    /**
+     * 群聊互动卡片必填变量校验（每日精选模板口径）：必填项缺失直接抛错终止本次推送并告警，
+     * 避免发出残缺卡片。
+     *
+     * <p>必填：bannerTitle / dateText / urlNewsCenter / urlAnalyzeCenter / newsList。
+     * bannerImg 模板已配置兜底占位图，缺失时只告警不终止；其余选填变量缺失由模板隐藏对应组件。
+     */
+    private void validateGroupCardVariables(Map<String, Object> cardParamMap) {
+        for (String key : List.of("bannerTitle", "dateText", "urlNewsCenter", "urlAnalyzeCenter", "newsList")) {
+            Object v = cardParamMap.get(key);
+            if (v == null || (v instanceof String s && s.isBlank())) {
+                log.error("群聊互动卡片必填变量缺失: {}（推送异常告警，终止本次推送）", key);
+                throw new BadCredentialsException("群聊互动卡片必填变量缺失：" + key + "，已终止本次推送");
+            }
+        }
+        Object img = cardParamMap.get("bannerImg");
+        if (img == null || (img instanceof String s && s.isBlank())) {
+            log.warn("群聊互动卡片头图 bannerImg 为空，卡片将使用模板兜底占位图");
+        }
+    }
+
+    /**
+     * cardParamMap 传输要求 Map&lt;String,String&gt;：字符串原样下发，对象/数组等复杂值
+     * 序列化为 JSON 字符串（模板内循环变量 news_list 即以此方式下发，供模板解析为列表）。
+     */
+    private Map<String, String> toStringParamMap(Map<String, Object> cardParamMap) {
+        Map<String, String> out = new java.util.LinkedHashMap<>();
+        for (Map.Entry<String, Object> e : cardParamMap.entrySet()) {
+            Object v = e.getValue();
+            if (v == null) {
+                continue;
+            }
+            if (v instanceof String s) {
+                out.put(e.getKey(), s);
+            } else {
+                try {
+                    out.put(e.getKey(), objectMapper.writeValueAsString(v));
+                } catch (Exception ex) {
+                    throw new BadCredentialsException("互动卡片变量序列化失败：" + e.getKey());
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 互动卡片必填变量校验：必填项缺失直接抛错终止本次推送，避免发出残缺卡片。
+     *
+     * <p>必填（与卡片平台固定模板变量一致）：card_title / date_text / news_list。
+     * cover_img 为头图，模板已配置兜底占位图，缺失时只告警不终止。
+     */
+    private void validateCardVariables(Map<String, Object> cardParamMap) {
+        if (cardParamMap == null || cardParamMap.isEmpty()) {
+            throw new BadCredentialsException("互动卡片变量为空，已终止本次推送");
+        }
+        for (String key : List.of("card_title", "date_text", "news_list")) {
+            Object v = cardParamMap.get(key);
+            if (v == null || (v instanceof String s && s.isBlank())) {
+                throw new BadCredentialsException("互动卡片必填变量缺失：" + key + "，已终止本次推送");
+            }
+        }
+        Object img = cardParamMap.get("cover_img");
+        if (img == null || (img instanceof String s && s.isBlank())) {
+            log.warn("互动卡片头图 cover_img 为空，卡片将使用模板兜底占位图");
+        }
+    }
+
+    /** news_list / newsList 条数（仅用于日志） */
+    private int newsListSize(Map<String, Object> cardParamMap) {
+        Object list = cardParamMap == null ? null
+                : cardParamMap.containsKey("newsList") ? cardParamMap.get("newsList") : cardParamMap.get("news_list");
+        return list instanceof java.util.Collection<?> c ? c.size() : 0;
+    }
+
+    /**
+     * 机器人单聊卡片：走企业内部应用机器人「人与机器人单聊」批量发送接口
+     * （robot/oToMessages/batchSend）。按按钮数量选择消息模板 Key：
+     * <ul>
+     *   <li>2 个及以上按钮 → {@code sampleActionCard6}（标题 + markdown 正文 + 横向两个真按钮，
+     *       对齐设计稿「资讯中心 / 分析中心」并排按钮）</li>
+     *   <li>1 个按钮 → {@code sampleActionCard}（标题 + markdown 正文 + 单个按钮）</li>
+     *   <li>无按钮 → {@code sampleMarkdown}（标题 + markdown 正文）</li>
+     * </ul>
+     * markdown 正文内联渲染封面图与序号资讯条目，无需卡片模板、全客户端版本支持，
+     * 可直接看到完整详情并点击按钮跳转，省去二次点击。
+     *
+     * <p>注意：正文图片走 http(s) URL（由客户端直接拉取）。
+     *
+     * @param title     卡片标题（会话列表与卡片头部显示）
      * @param items     资讯条目（顺序即序号 1..n）
      * @param bannerUrl 封面图公网 URL（为 null 时不显示封面）
-     * @param buttons   底部入口（以 markdown 链接承载）
+     * @param buttons   底部真实按钮（跳转链接）
      * @param receivers 接收人钉钉 userid 列表
      * @return 成功送达的接收人数量
      */
     public int sendMarkdownCard(String title, List<AiCardItem> items, String bannerUrl,
             List<CardButton> buttons, List<String> receivers) {
+        if (items == null || items.isEmpty()) {
+            throw new BadCredentialsException("机器人单聊消息条目为空");
+        }
+        return sendRobotCard(title, buildBodyMarkdown(items, bannerUrl), buttons, receivers);
+    }
+
+    /**
+     * 机器人单聊卡片（整卡图模式）：正文为一张「整卡渲染图」（头图 + 序号资讯已合成为一张
+     * 图片），底部走 action card 原生真按钮（≥2 个时横向双按钮 sampleActionCard6，可点击跳转）。
+     *
+     * <p>相比 markdown 文本正文，整卡图可还原设计稿的橙 / 蓝 / 绿圆形序号徽标与排版；
+     * 代价是图内条目不可逐条点击，故底部保留原生按钮承担跳转。
+     *
+     * <p>图片走钉钉媒体库 media_id 交付（{@link #uploadMedia}）：正文 ![](media_id) 由钉钉
+     * 托管，客户端直接加载，不依赖公网 / 局域网 URL 是否可达，规避封面破图。
+     *
+     * @param cardImage 整卡图 PNG 字节
+     */
+    public int sendCardImage(String title, byte[] cardImage, List<CardButton> buttons,
+            List<String> receivers) {
+        if (cardImage == null || cardImage.length == 0) {
+            throw new BadCredentialsException("机器人单聊卡片图片为空");
+        }
+        return sendRobotCard(title, "![](" + uploadMedia(cardImage) + ")", buttons, receivers);
+    }
+
+    /** 机器人单聊卡片发送公共逻辑：校验配置 → 组装 msgKey/msgParam → 按 20 人分批 batchSend */
+    private int sendRobotCard(String title, String bodyText, List<CardButton> buttons,
+            List<String> receivers) {
         if (!props.isEnabled()) {
             throw new BadCredentialsException("晶彩推送未启用（ums.jingcai.enabled=false）");
         }
@@ -236,14 +514,27 @@ public class JingcaiCardSender {
         if (receivers == null || receivers.isEmpty()) {
             throw new BadCredentialsException("机器人单聊消息接收人列表为空");
         }
-        if (items == null || items.isEmpty()) {
-            throw new BadCredentialsException("机器人单聊消息条目为空");
-        }
         String robotCode = resolveRobotCode();
         String token = accessToken();
-        String msgParam = toJson(map(
-                "title", title == null ? "" : title,
-                "text", buildMarkdownText(title, items, bannerUrl, buttons)));
+
+        String cardTitle = title == null ? "" : title;
+        Map<String, Object> param = map("title", cardTitle, "text", bodyText == null ? "" : bodyText);
+        String msgKey;
+        if (buttons != null && buttons.size() >= 2) {
+            msgKey = "sampleActionCard6";
+            // 注意：字段名须为 buttonTitle/buttonUrl（非 actionTitle/actionURL，否则钉钉原样显示 #buttonTitle1# 占位符）
+            param.put("buttonTitle1", buttons.get(0).title());
+            param.put("buttonUrl1", buttons.get(0).url());
+            param.put("buttonTitle2", buttons.get(1).title());
+            param.put("buttonUrl2", buttons.get(1).url());
+        } else if (buttons != null && buttons.size() == 1) {
+            msgKey = "sampleActionCard";
+            param.put("singleTitle", buttons.get(0).title());
+            param.put("singleURL", buttons.get(0).url());
+        } else {
+            msgKey = ROBOT_MD_MSG_KEY;
+        }
+        String msgParam = toJson(param);
 
         int delivered = 0;
         // batchSend 单次最多 20 人，按批次发放（同一消息内容各批复用）
@@ -252,7 +543,7 @@ public class JingcaiCardSender {
             Map<String, Object> body = map(
                     "robotCode", robotCode,
                     "userIds", chunk,
-                    "msgKey", ROBOT_MD_MSG_KEY,
+                    "msgKey", msgKey,
                     "msgParam", msgParam);
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(ROBOT_OTO_SEND_URL))
@@ -272,23 +563,152 @@ public class JingcaiCardSender {
             }
             delivered += chunk.size();
         }
-        log.info("机器人单聊 markdown 卡片发送成功: title={} items={} receivers={}", title, items.size(), delivered);
+        log.info("机器人单聊卡片发送成功: msgKey={} title={} receivers={}", msgKey, cardTitle, delivered);
         return delivered;
     }
 
-    /** 拼装机器人单聊 markdown 正文：标题 + 封面图 + 序号资讯条目（粗体可点标题 + 摘要引用）+ 底部双链接 */
-    private String buildMarkdownText(String title, List<AiCardItem> items, String bannerUrl, List<CardButton> buttons) {
-        StringBuilder md = new StringBuilder();
-        // 机器人 markdown 的 title 字段只作为会话列表标题，不显示在气泡内；正文顶部再补一行标题
-        if (title != null && !title.isBlank()) {
-            md.append("**").append(escapeMd(title)).append("**\n\n");
+    /** 普通版互动卡片底部按钮配色（status）：末位按钮 primary（实心突出），其余 normal（描边） */
+    private static final String[] STD_BTN_STATUS = {"normal", "primary", "normal", "normal"};
+
+    /**
+     * 机器人单聊「互动卡片（普通版）」：内置模板 {@code StandardCard}，cardData 为 JSON Schema，
+     * 正文由数据字段渲染（头图 + 序号资讯数据模块），底部为可自定义配色的真按钮。
+     *
+     * <p>相比整卡图：正文是结构化数据（标题/摘要/链接逐条渲染，可单独点击），
+     * 底部按钮通过 {@code status}（primary 实心 / normal 描边）控制配色、{@code actionType=openLink}
+     * 控制跳转，无需在钉钉卡片平台创建或发布模板。
+     *
+     * @param title       卡片标题（会话列表显示）
+     * @param items       资讯条目（顺序即序号 1..n）
+     * @param bannerImage 头图 PNG 字节（为空时不显示头图；非空时上传媒体库换 mediaId 交付）
+     * @param badgeImages 每条资讯对应的序号徽标 PNG（橙 / 蓝 / 绿圆形，markdown icon 前置图标；
+     *                    可为空，为空时不显示徽标）
+     * @param buttons     底部按钮（跳转链接）
+     * @param receivers   接收人钉钉 userid 列表
+     * @return 成功投放的接收人数量（任一接收人失败即抛错，不做部分静默）
+     */
+    public int sendStandardCard(String title, List<AiCardItem> items, byte[] bannerImage,
+            List<byte[]> badgeImages, List<CardButton> buttons, List<String> receivers) {
+        if (!props.isEnabled()) {
+            throw new BadCredentialsException("晶彩推送未启用（ums.jingcai.enabled=false）");
         }
+        requireConfigured(props.getAppKey(), "ums.jingcai.app-key / UMS_JINGCAI_APP_KEY");
+        requireConfigured(props.getAppSecret(), "ums.jingcai.app-secret / UMS_JINGCAI_APP_SECRET");
+        if (receivers == null || receivers.isEmpty()) {
+            throw new BadCredentialsException("互动卡片（普通版）接收人列表为空");
+        }
+        String robotCode = resolveRobotCode();
+        String token = accessToken();
+
+        // 头图走钉钉媒体库 media_id 交付（客户端直连，规避公网/局域网 URL 破图）；4:1 扁横幅
+        String bannerMediaId = null;
+        if (bannerImage != null && bannerImage.length > 0) {
+            bannerMediaId = uploadMedia(bannerImage);
+        }
+        // 序号徽标（橙/蓝/绿圆形）作为 markdown icon 前置图标，逐条上传换 mediaId
+        String[] badgeMediaIds = new String[items.size()];
+        if (badgeImages != null) {
+            for (int i = 0; i < items.size() && i < badgeImages.size(); i++) {
+                byte[] b = badgeImages.get(i);
+                if (b != null && b.length > 0) {
+                    badgeMediaIds[i] = uploadMedia(b);
+                }
+            }
+        }
+
+        List<Object> contents = new ArrayList<>();
+        if (bannerMediaId != null) {
+            // 头图：普通版 image 模块只认固定枚举 ratio（4:1 等更扁的值会被忽略并退回默认≈整行宽/高200），
+            // 故取最扁的 2:1；画布亦按 2:1 渲染，显示时不被裁切
+            contents.add(map("type", "image", "image", bannerMediaId, "ratio", "2:1", "id", "banner"));
+        }
+        for (int i = 0; i < items.size(); i++) {
+            AiCardItem it = items.get(i);
+            // 标题加粗并整行可点（链接指向详情页）；摘要 / 来源行用灰色弱化
+            StringBuilder md = new StringBuilder();
+            String titleText = "**" + escapeMd(it.title()) + "**";
+            if (it.url() != null && !it.url().isBlank()) {
+                md.append("[").append(titleText).append("](").append(it.url().trim()).append(")");
+            } else {
+                md.append(titleText);
+            }
+            if (it.desc() != null && !it.desc().isBlank()) {
+                md.append("\n<font color=common_level3_base_color>")
+                        .append(escapeMd(it.desc())).append("</font>");
+            }
+            Map<String, Object> mdBlock = map("type", "markdown", "text", md.toString(),
+                    "id", "md_" + (i + 1));
+            if (badgeMediaIds[i] != null) {
+                mdBlock.put("icon", badgeMediaIds[i]);
+            }
+            contents.add(mdBlock);
+            // 行间分隔线（最后一条之后不加）
+            if (i < items.size() - 1) {
+                contents.add(map("type", "divider", "id", "div_" + (i + 1)));
+            }
+        }
+        // 底部按钮：action 模块，status 控制配色（primary 实心 / normal 描边），openLink 跳转
+        if (buttons != null && !buttons.isEmpty()) {
+            List<Object> actions = new ArrayList<>();
+            for (int i = 0; i < buttons.size(); i++) {
+                CardButton btn = buttons.get(i);
+                actions.add(map(
+                        "type", "button",
+                        "label", map("type", "text", "text", btn.title()),
+                        "actionType", "openLink",
+                        "url", map("all", btn.url()),
+                        "status", STD_BTN_STATUS[i % STD_BTN_STATUS.length],
+                        "id", "btn_" + (i + 1)));
+            }
+            contents.add(map("type", "action", "actions", actions, "id", "action_footer"));
+        }
+
+        Map<String, Object> cardData = new java.util.LinkedHashMap<>();
+        cardData.put("config", map("autoLayout", true, "enableForward", true));
+        cardData.put("contents", contents);
+        String cardDataJson = toJson(cardData);
+        String runTag = Long.toString(System.currentTimeMillis(), 36);
+
+        int delivered = 0;
+        for (String userId : receivers) {
+            Map<String, Object> body = new java.util.LinkedHashMap<>();
+            body.put("cardTemplateId", STD_CARD_TEMPLATE_ID);
+            body.put("singleChatReceiver", toJson(map("userId", userId)));
+            body.put("cardBizId", truncate("jingcai-std-" + runTag + "-" + userId, 64));
+            body.put("robotCode", robotCode);
+            body.put("cardData", cardDataJson);
+
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(STD_CARD_SEND_URL))
+                    .timeout(Duration.ofSeconds(props.getTimeoutSeconds()))
+                    .header("Content-Type", "application/json")
+                    .header("x-acs-dingtalk-access-token", token)
+                    .POST(HttpRequest.BodyPublishers.ofString(toJson(body), StandardCharsets.UTF_8))
+                    .build();
+
+            // 成功返回 {"processQueryKey":"..."}；失败返回 {"code":..,"message":..}
+            JsonNode resp = executeForJson(request, "互动卡片(普通版)");
+            if (resp.hasNonNull("code")) {
+                String code = resp.path("code").asText();
+                String message = resp.path("message").asText("unknown");
+                log.error("普通版互动卡片发送失败 userId={} code={} message={}", userId, code, message);
+                throw new BadCredentialsException("普通版互动卡片发送失败：" + message + "（code=" + code + "）");
+            }
+            delivered++;
+        }
+        log.info("普通版互动卡片发送成功: title={} items={} receivers={}", title, items.size(), delivered);
+        return delivered;
+    }
+
+    /** 拼装 markdown 正文：封面图 + 序号资讯条目（实心序号徽标 + 粗体可点标题 + 摘要引用） */
+    private String buildBodyMarkdown(List<AiCardItem> items, String bannerUrl) {
+        StringBuilder md = new StringBuilder();
         if (bannerUrl != null && !bannerUrl.isBlank()) {
             md.append("![](").append(bannerUrl.trim()).append(")\n\n");
         }
-        int idx = 1;
-        for (AiCardItem it : items) {
-            md.append("**").append(idx).append(". ").append(escapeMd(it.title())).append("**");
+        for (int i = 0; i < items.size(); i++) {
+            AiCardItem it = items.get(i);
+            md.append("**").append(MD_BADGES[i % MD_BADGES.length]).append(" ").append(escapeMd(it.title())).append("**");
             if (it.url() != null && !it.url().isBlank()) {
                 md.append("　[打开详情](").append(it.url().trim()).append(")");
             }
@@ -296,20 +716,8 @@ public class JingcaiCardSender {
             if (it.desc() != null && !it.desc().isBlank()) {
                 md.append("> ").append(it.desc()).append("\n\n");
             }
-            idx++;
         }
-        List<String> links = new ArrayList<>();
-        if (buttons != null) {
-            for (CardButton btn : buttons) {
-                if (btn.url() != null && !btn.url().isBlank()) {
-                    links.add("[**" + escapeMd(btn.title()) + "**](" + btn.url().trim() + ")");
-                }
-            }
-        }
-        if (!links.isEmpty()) {
-            md.append("---\n").append(String.join("　　", links));
-        }
-        return md.toString();
+        return md.toString().trim();
     }
 
     /** 解析机器人 robotCode：未配置时回退为 appKey（应用 clientId 即 robotCode） */

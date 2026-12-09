@@ -1,6 +1,7 @@
 package com.example.ums.push.web;
 
 import com.example.ums.push.dto.PushTaskDto;
+import com.example.ums.push.jingcai.DailyDigestGroupPushService;
 import com.example.ums.push.jingcai.JingcaiDepartmentPushService;
 import com.example.ums.push.service.PushTaskService;
 import org.springframework.http.HttpStatus;
@@ -24,6 +25,7 @@ public class PushAdminController {
 
     private final PushTaskService pushTaskService;
     private final JingcaiDepartmentPushService departmentPushService;
+    private final DailyDigestGroupPushService groupPushService;
 
     /** 推送任务列表（含统计）。 */
     @GetMapping
@@ -54,6 +56,29 @@ public class PushAdminController {
             if (report.taskIds().isEmpty()) {
                 result.put("message", "无任何分组发起推送：各组接收人为空（或部门未补全）、或当日无资讯内容");
             }
+            return result;
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+    }
+
+    /**
+     * 手动触发每日精选群聊互动卡片推送（IM_GROUP 场域，一次性投放到目标群聊）。
+     * 用于联调验证卡片渲染、空资讯兜底与按钮跳转；未启用群推送返回提示信息。
+     */
+    @PostMapping("/jingcai/group-digest")
+    public Map<String, Object> sendDailyDigestGroup() {
+        Map<String, Object> result = new LinkedHashMap<>();
+        try {
+            DailyDigestGroupPushService.GroupPushReport report = groupPushService.push();
+            if (report == null) {
+                result.put("message", "群聊每日精选推送未启用（UMS_JINGCAI_GROUP_PUSH_ENABLED=false 或 UMS_JINGCAI_ENABLED=false）");
+                return result;
+            }
+            result.put("itemCount", report.itemCount());
+            result.put("openConversationId", report.openConversationId());
+            result.put("cardTemplateId", report.cardTemplateId());
+            result.put("processQueryKey", report.processQueryKey());
             return result;
         } catch (Exception e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());

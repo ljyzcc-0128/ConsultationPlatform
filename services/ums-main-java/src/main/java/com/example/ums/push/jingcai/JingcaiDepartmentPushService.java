@@ -76,8 +76,17 @@ public class JingcaiDepartmentPushService {
         if (!newsReceivers.isEmpty()) {
             String groupKey = JingcaiReceiverResolver.DEPT_MARKETING + "+" + JingcaiReceiverResolver.DEPT_PRODUCT;
             List<NewsDigestService.DigestItem> items = newsDigestService.buildItems();
-            if (items.isEmpty()) {
+            // 互动卡片（卡片平台模板）空列表也照常推送，由模板 emptyText 兜底
+            boolean interactive = "INTERACTIVE_CARD".equalsIgnoreCase(props.getCardMode());
+            if (items.isEmpty() && !interactive) {
                 log.warn("资讯每日精选无当日内容，跳过市场部/产品部推送");
+            } else if (interactive) {
+                // 钉钉互动卡片：按卡片平台模板渲染（头图/标题/日期/循环列表/双按钮/备注），
+                // 逐接收人投放到 IM 机器人单聊；变量名与模板严格一致，必填缺失直接终止并告警
+                Map<String, Object> vars = newsDigestService.buildCardVariables(items, cardSender.bannerUrl("news"));
+                int delivered = cardSender.sendInteractiveCard(vars, Map.of(), newsReceivers,
+                        "jingcai-news-" + LocalDate.now().format(YMD) + "-");
+                taskIds.put(groupKey, (long) delivered);
             } else if ("AI_CARD".equalsIgnoreCase(props.getCardMode())) {
                 // 免模板路径：后端直接下发 A2UI 组件树（封面 + 序号条目 + 底部双链接），逐接收人投放到 IM 机器人单聊
                 List<JingcaiCardSender.AiCardItem> aiItems = items.stream()
@@ -89,28 +98,30 @@ public class JingcaiDepartmentPushService {
                                 new JingcaiCardSender.CardButton("📊 分析中心", props.getAnalysisCardLink())),
                         newsReceivers, "jingcai-news-ai-" + LocalDate.now().format(YMD) + "-");
                 taskIds.put(groupKey, (long) delivered);
-            } else if ("INTERACTIVE_CARD".equalsIgnoreCase(props.getCardMode())) {
-                // 路线 B：钉钉互动卡片（按已发布模板渲染，逐接收人投放到 IM 机器人单聊）
-                Map<String, String> mediaMap = Map.of();
-                byte[] banner = newsDigestService.buildBanner();
-                if (props.isBannerEnabled() && banner != null && banner.length > 0) {
-                    mediaMap = Map.of("banner", cardSender.uploadMedia(banner));
-                }
-                int delivered = cardSender.sendInteractiveCard(newsDigestService.buildCardParamMap(items),
-                        mediaMap, newsReceivers, "jingcai-news-" + LocalDate.now().format(YMD) + "-");
+            } else if ("STD_CARD".equalsIgnoreCase(props.getCardMode())) {
+                // 互动卡片（普通版，内置模板 StandardCard）：正文由数据字段渲染
+                // （4:1 扁头图 + 序号资讯数据模块），底部为可自定义配色的真按钮
+                // （status=primary/normal，openLink 跳转），无需卡片平台模板，投放到 IM 机器人单聊
+                List<JingcaiCardSender.AiCardItem> stdItems = items.stream()
+                        .map(it -> new JingcaiCardSender.AiCardItem(it.title(), subLine(it), it.url()))
+                        .toList();
+                int delivered = cardSender.sendStandardCard(newsDigestService.title(), stdItems,
+                        newsDigestService.buildCompactBanner(),
+                        newsDigestService.renderBadges(stdItems.size()),
+                        List.of(new JingcaiCardSender.CardButton("资讯中心", props.getNewsCardLink()),
+                                new JingcaiCardSender.CardButton("分析中心", props.getAnalysisCardLink())),
+                        newsReceivers);
                 taskIds.put(groupKey, (long) delivered);
             } else if ("ROBOT_CARD".equalsIgnoreCase(props.getCardMode())
                     || "TUWEN_CARD".equalsIgnoreCase(props.getCardMode())) {
-                // 机器人单聊 markdown 卡片：会话气泡内直接内联渲染完整详情
-                // （封面图 + 标题 + 序号资讯条目 + 底部双链接），全客户端版本支持、无需卡片模板，
-                // 省去"预览卡片/查看详情"二次点击。
+                // 机器人单聊卡片：正文为「整卡渲染图」（头图 + 橙/蓝/绿序号资讯合成为一张图，
+                // 还原设计稿视觉），底部走 action card 原生真按钮（资讯中心 / 分析中心，可点击跳转）。
+                // 全客户端版本支持、无需卡片模板。
                 // 注：TUWEN_CARD 为历史取值，已废弃（钉钉内置 TuWenCard01 只渲染 header+封面、
                 // 丢弃正文与按钮），命中时统一走本实现，避免旧配置继续产出残缺卡片
-                List<JingcaiCardSender.AiCardItem> robotItems = items.stream()
-                        .map(it -> new JingcaiCardSender.AiCardItem(it.title(), it.desc(), it.url()))
-                        .toList();
-                int delivered = cardSender.sendMarkdownCard(newsDigestService.title(), robotItems,
-                        cardSender.bannerUrl("news"),
+                // 整卡图走钉钉媒体库 media_id 交付（钉钉托管、客户端直连），不依赖 URL 可达，规避破图
+                byte[] cardImage = newsDigestService.buildCardImage(items);
+                int delivered = cardSender.sendCardImage(newsDigestService.title(), cardImage,
                         List.of(new JingcaiCardSender.CardButton("📰 资讯中心", props.getNewsCardLink()),
                                 new JingcaiCardSender.CardButton("📊 分析中心", props.getAnalysisCardLink())),
                         newsReceivers);
@@ -126,5 +137,27 @@ public class JingcaiDepartmentPushService {
             log.info("市场部/产品部分组无接收人，跳过资讯每日精选推送");
         }
         return new DeptPushReport(groups, taskIds);
+    }
+
+    /**
+     * 资讯条目副行文案：优先摘要；摘要为空时用「来源 · 时间」兜底（真实数据多为无摘要的招投标公告）。
+     *
+     * @return 副行文案；均无内容时返回空串（卡片将不渲染该行）
+     */
+    private static String subLine(NewsDigestService.DigestItem it) {
+        if (it.desc() != null && !it.desc().isBlank()) {
+            return it.desc();
+        }
+        StringBuilder sb = new StringBuilder();
+        if (it.source() != null && !it.source().isBlank()) {
+            sb.append(it.source());
+        }
+        if (it.timeText() != null && !it.timeText().isBlank()) {
+            if (sb.length() > 0) {
+                sb.append(" · ");
+            }
+            sb.append(it.timeText());
+        }
+        return sb.toString();
     }
 }
