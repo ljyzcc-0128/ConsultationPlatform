@@ -267,61 +267,34 @@ public class JingcaiCardSender {
         if (cardMediaIdParamMap != null && !cardMediaIdParamMap.isEmpty()) {
             cardData.put("cardMediaIdParamMap", cardMediaIdParamMap);
         }
+        // 一步式 createAndDeliver：早期 "spaceId of card is empty" 的根因是 openSpaceId 用
+        // unionId 却未声明 userIdType=2（钉钉默认按 userId 解析）。现已补 userIdType。
         Map<String, Object> body = new java.util.LinkedHashMap<>();
         body.put("cardTemplateId", templateId);
         body.put("outTrackId", truncate(outTrackId, 64));
         body.put("openSpaceId", "dtv1.card//IM_GROUP." + openConversationId);
+        body.put("cardData", cardData);
         Map<String, Object> deliverModel = new java.util.LinkedHashMap<>();
         deliverModel.put("spaceType", "IM_GROUP");
         deliverModel.put("openConversationId", openConversationId);
         deliverModel.put("robotCode", robotCode);
         deliverModel.put("supportForward", true);
+        body.put("imGroupOpenDeliverModel", deliverModel);
 
-        // 两步法：先创建实例并绑定群空间，再投放（createAndDeliver 一步式在部分场域会漏绑
-        // spaceId，钉钉返回 "spaceId of card is empty"，见 deliverResults）
-        createCardInstance(templateId, truncate(outTrackId, 64),
-                "dtv1.card//IM_GROUP." + openConversationId, cardData, token);
-        Map<String, Object> deliverBody = new java.util.LinkedHashMap<>();
-        deliverBody.put("outTrackId", truncate(outTrackId, 64));
-        deliverBody.put("openSpaceId", "dtv1.card//IM_GROUP." + openConversationId);
-        deliverBody.put("imGroupOpenDeliverModel", deliverModel);
-        deliverCardInstance(deliverBody, token, "群聊互动卡片投放", openConversationId);
+        deliverCardOneStep(body, token, "群聊互动卡片投放", openConversationId, null);
         log.info("群聊互动卡片投放成功: template={} groupId={}", templateId, openConversationId);
         return "delivered-" + System.currentTimeMillis();
     }
 
-    /** 两步法第一步：创建卡片实例并绑定 openSpaceId 会话空间。 */
-    private void createCardInstance(String templateId, String outTrackId, String openSpaceId,
-            Map<String, Object> cardData, String token) {
-        Map<String, Object> body = new java.util.LinkedHashMap<>();
-        body.put("cardTemplateId", templateId);
-        body.put("outTrackId", outTrackId);
-        body.put("openSpaceId", openSpaceId);
-        // openSpaceId 使用 unionId（IM_ROBOT 场域），必须声明 unionId 模式（默认 1=userId 模式会导致 spaceId is illegal）
-        body.put("userIdType", 2);
-        body.put("cardData", cardData);
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(CARD_CREATE_URL))
-                .timeout(Duration.ofSeconds(props.getTimeoutSeconds()))
-                .header("Content-Type", "application/json")
-                .header("x-acs-dingtalk-access-token", token)
-                .POST(HttpRequest.BodyPublishers.ofString(toJson(body), StandardCharsets.UTF_8))
-                .build();
-        JsonNode resp = executeForJson(request, "创建卡片实例");
-        if (resp.hasNonNull("code")) {
-            String code = resp.path("code").asText();
-            String message = resp.path("message").asText("unknown");
-            log.error("创建卡片实例失败 outTrackId={} code={} message={}", outTrackId, code, message);
-            throw new BadCredentialsException("创建卡片实例失败：" + message + "（code=" + code + "）");
-        }
-        log.info("卡片实例创建成功: outTrackId={} openSpaceId={}", outTrackId, openSpaceId);
-    }
-
     /**
-     * 两步法第二步：投放卡片实例。校验 HTTP 错误、业务 code 以及 deliverResults
-     * 中每一项的 success 标志（外层 success:true 不代表全部投递成功）。
+     * 一步式创建并投放卡片（createAndDeliver）。统一校验：HTTP 错误、业务 code、以及
+     * deliverResults 每一项 success 标志。响应兼容两种结构：
+     * {@code result.deliverResults:[...]} 与 {@code result:[...]}。
+     *
+     * @param aiCardDataOnly 群聊/单聊卡片传 null；AI 流式卡片传 cardData 单独构建
      */
-    private void deliverCardInstance(Map<String, Object> body, String token, String scene, String targetDesc) {
+    private JsonNode deliverCardOneStep(Map<String, Object> body, String token, String scene,
+            String targetDesc, Map<String, Object> cardData) {
         body.put("userIdType", 2);
         String json;
         try {
@@ -330,14 +303,19 @@ public class JingcaiCardSender {
             throw new BadCredentialsException(scene + "请求体构建失败: " + e.getMessage());
         }
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(CARD_DELIVER_STEP_URL))
+                .uri(URI.create(CARD_DELIVER_URL))
                 .timeout(Duration.ofSeconds(props.getTimeoutSeconds()))
                 .header("Content-Type", "application/json")
                 .header("x-acs-dingtalk-access-token", token)
                 .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
                 .build();
-        JsonNode resp = executeForJson(request, scene);
+        JsonNode resp = executeForJsonIdempotent(request, scene);
         log.info("{}投递调试: target={} resp={}", scene, targetDesc, String.valueOf(resp));
+        if (resp == null) {
+            // 同一 outTrackId 已创建（param.idempotencyConflict）：视为已投放
+            log.warn("{}幂等冲突（outTrackId 已创建），视为已投放: target={}", scene, targetDesc);
+            return null;
+        }
         if (resp.hasNonNull("code")) {
             String code = resp.path("code").asText();
             String message = resp.path("message").asText("unknown");
@@ -346,11 +324,11 @@ public class JingcaiCardSender {
         }
         JsonNode results = resp.path("result").path("deliverResults");
         if (!results.isArray() || results.isEmpty()) {
-            results = resp.path("deliverResults");
+            results = resp.path("result");
         }
         if (results.isArray()) {
             for (JsonNode item : results) {
-                if (!item.path("success").asBoolean(true)) {
+                if (item.has("success") && !item.path("success").asBoolean(true)) {
                     String spaceType = item.path("spaceType").asText("?");
                     String errorMsg = item.path("errorMsg").asText("unknown");
                     log.error("{}投递失败 target={} spaceType={} errorMsg={}", scene, targetDesc, spaceType, errorMsg);
@@ -359,6 +337,7 @@ public class JingcaiCardSender {
                 }
             }
         }
+        return resp;
     }
 
     /**
@@ -416,16 +395,17 @@ public class JingcaiCardSender {
             deliverModel.put("robotCode", robotCode);
             deliverModel.put("unionId", unionId);
 
-            // 两步法：先创建实例并绑定单聊空间，再投放（createAndDeliver 一步式会返回
-            // deliverResults success:false "spaceId of card is empty"）
-            createCardInstance(templateId, outTrackId, openSpaceId, cardData, token);
-            Map<String, Object> deliverBody = new java.util.LinkedHashMap<>();
-            deliverBody.put("outTrackId", outTrackId);
-            deliverBody.put("openSpaceId", openSpaceId);
-            deliverBody.put("imRobotOpenDeliverModel", deliverModel);
-            deliverCardInstance(deliverBody, token, "测试互动卡片(单聊)", "userId=" + userId);
-            log.info("测试互动卡片投递成功: userId={} robotCode={} unionId={} outTrackId={}",
-                    userId, robotCode, unionId, outTrackId);
+            // 一步式创建并投放（userIdType=2 见 deliverCardOneStep 注释）
+            Map<String, Object> body = new java.util.LinkedHashMap<>();
+            body.put("cardTemplateId", templateId);
+            body.put("outTrackId", outTrackId);
+            body.put("openSpaceId", openSpaceId);
+            body.put("cardData", cardData);
+            body.put("imRobotOpenDeliverModel", deliverModel);
+            JsonNode resp = deliverCardOneStep(body, token, "测试互动卡片(单聊)", "userId=" + userId, null);
+            log.info("测试互动卡片投递完成: userId={} robotCode={} unionId={} outTrackId={} resp={}",
+                    userId, robotCode, unionId, outTrackId,
+                    resp == null ? "<幂等跳过>" : "ok");
             delivered++;
         }
         log.info("测试模式互动卡片推送成功: template={} delivered={}", templateId, delivered);
