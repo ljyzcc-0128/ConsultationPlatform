@@ -382,6 +382,9 @@ public class JingcaiCardSender {
                     .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
                     .build();
             JsonNode resp = executeForJsonIdempotent(request, "测试互动卡片(单聊)");
+            log.info("测试互动卡片投递调试: userId={} robotCode={} unionId={} outTrackId={} resp={}",
+                    userId, robotCode, unionId, body.get("outTrackId"),
+                    resp == null ? "<null:幂等冲突>" : String.valueOf(resp));
             if (resp == null) {
                 log.warn("测试互动卡片幂等冲突（outTrackId 已创建），视为已投放: userId={}", userId);
                 delivered++;
