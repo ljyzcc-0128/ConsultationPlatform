@@ -267,13 +267,17 @@ public class JingcaiCardSender {
         if (cardMediaIdParamMap != null && !cardMediaIdParamMap.isEmpty()) {
             cardData.put("cardMediaIdParamMap", cardMediaIdParamMap);
         }
-        // 一步式 createAndDeliver：早期 "spaceId of card is empty" 的根因是 openSpaceId 用
-        // unionId 却未声明 userIdType=2（钉钉默认按 userId 解析）。现已补 userIdType。
+        // 一步式 createAndDeliver（已真机验证的参数组合，官方 tutorial 口径）：
+        // openSpaceId 用 userId；imRobotOpenSpaceModel/imGroupOpenSpaceModel 注册场域
+        // （缺 spaceModel 会导致 "spaces of card is empty"）；不传 userIdType（默认 userId 模式）。
         Map<String, Object> body = new java.util.LinkedHashMap<>();
         body.put("cardTemplateId", templateId);
         body.put("outTrackId", truncate(outTrackId, 64));
         body.put("openSpaceId", "dtv1.card//IM_GROUP." + openConversationId);
         body.put("cardData", cardData);
+        Map<String, Object> spaceModel = new java.util.LinkedHashMap<>();
+        spaceModel.put("supportForward", true);
+        body.put("imGroupOpenSpaceModel", spaceModel);
         Map<String, Object> deliverModel = new java.util.LinkedHashMap<>();
         deliverModel.put("spaceType", "IM_GROUP");
         deliverModel.put("openConversationId", openConversationId);
@@ -295,7 +299,6 @@ public class JingcaiCardSender {
      */
     private JsonNode deliverCardOneStep(Map<String, Object> body, String token, String scene,
             String targetDesc, Map<String, Object> cardData) {
-        body.put("userIdType", 2);
         String json;
         try {
             json = objectMapper.writeValueAsString(body);
@@ -387,56 +390,30 @@ public class JingcaiCardSender {
 
         int delivered = 0;
         for (String userId : testUserIds) {
-            String unionId = resolveUnionId(userId, token);
-            String openSpaceId = "dtv1.card//IM_ROBOT." + unionId;
+            String openSpaceId = "dtv1.card//IM_ROBOT." + userId;
             String outTrackId = truncate("daily-digest-test-" + runTag + "-" + userId, 64);
-            Map<String, Object> deliverModel = new java.util.LinkedHashMap<>();
-            deliverModel.put("spaceType", "IM_ROBOT");
-            deliverModel.put("robotCode", robotCode);
-            deliverModel.put("unionId", unionId);
 
-            // 一步式创建并投放（userIdType=2 见 deliverCardOneStep 注释）
+            // 已真机验证的组合：spaceId 用 userId + imRobotOpenSpaceModel 注册场域 + deliverModel 不带 unionId
             Map<String, Object> body = new java.util.LinkedHashMap<>();
             body.put("cardTemplateId", templateId);
             body.put("outTrackId", outTrackId);
             body.put("openSpaceId", openSpaceId);
             body.put("cardData", cardData);
+            Map<String, Object> spaceModel = new java.util.LinkedHashMap<>();
+            spaceModel.put("supportForward", true);
+            body.put("imRobotOpenSpaceModel", spaceModel);
+            Map<String, Object> deliverModel = new java.util.LinkedHashMap<>();
+            deliverModel.put("spaceType", "IM_ROBOT");
+            deliverModel.put("robotCode", robotCode);
             body.put("imRobotOpenDeliverModel", deliverModel);
+
             JsonNode resp = deliverCardOneStep(body, token, "测试互动卡片(单聊)", "userId=" + userId, null);
-            log.info("测试互动卡片投递完成: userId={} robotCode={} unionId={} outTrackId={} resp={}",
-                    userId, robotCode, unionId, outTrackId,
-                    resp == null ? "<幂等跳过>" : "ok");
+            log.info("测试互动卡片投递完成: userId={} robotCode={} outTrackId={} resp={}",
+                    userId, robotCode, outTrackId, resp == null ? "<幂等跳过>" : "ok");
             delivered++;
         }
         log.info("测试模式互动卡片推送成功: template={} delivered={}", templateId, delivered);
         return delivered;
-    }
-
-    /**
-     * 钉钉 userid 换 unionId（oapi/topapi/v2/user/get，需通讯录读权限）。
-     * 单聊互动卡片场域（IM_ROBOT）以 unionId 定位接收人。
-     */
-    private String resolveUnionId(String userid, String token) {
-        Map<String, Object> body = map("userid", userid);
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create("https://oapi.dingtalk.com/topapi/v2/user/get?access_token=" + token))
-                .timeout(Duration.ofSeconds(props.getTimeoutSeconds()))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(toJson(body), StandardCharsets.UTF_8))
-                .build();
-        JsonNode resp = executeForJson(request, "查询用户 unionId");
-        int errcode = resp.path("errcode").asInt(-1);
-        if (errcode != 0) {
-            String errmsg = resp.path("errmsg").asText("unknown");
-            log.error("查询用户 unionId 失败 userid={} errcode={} errmsg={}", userid, errcode, errmsg);
-            throw new BadCredentialsException("查询用户 unionId 失败（userid=" + userid
-                    + "）：" + errmsg + "（errcode=" + errcode + "）");
-        }
-        String unionId = resp.path("result").path("unionid").asText("");
-        if (unionId.isBlank()) {
-            throw new BadCredentialsException("查询用户 unionId 失败：返回 result.unionid 为空（userid=" + userid + "）");
-        }
-        return unionId;
     }
 
     /**
