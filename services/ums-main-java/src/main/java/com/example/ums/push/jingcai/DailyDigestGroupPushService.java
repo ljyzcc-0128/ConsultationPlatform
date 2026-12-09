@@ -83,7 +83,7 @@ public class DailyDigestGroupPushService {
         String target;
         String processQueryKey;
         if (!testUsers.isEmpty()) {
-            // 测试模式：机器人单聊批量投递（无 outTrackId 幂等概念，每次调用新发一张）
+            // 测试模式：机器人单聊投递（outTrackId 含时间戳，每次触发新发一张卡片）
             String testTrackId = "daily-digest-test-" + LocalDate.now().format(YMD);
             int delivered = cardSender.sendGroupInteractiveCardToTestUsers(vars, Map.of(), testUsers);
             processQueryKey = "test-delivered-" + delivered;

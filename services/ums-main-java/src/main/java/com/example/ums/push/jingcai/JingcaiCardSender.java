@@ -310,11 +310,16 @@ public class JingcaiCardSender {
     }
 
     /**
-     * 测试模式：同一张卡片平台互动卡片模板改走「机器人与人的单聊」批量投递
-     * （robot/oToMessages/batchSend，msgKey=sampleInteractiveCard），只发给测试接收人，
+     * 测试模式：同一张卡片平台互动卡片模板改走「机器人与人的单聊」投递，只发给测试接收人，
      * 不进目标群聊。变量组装、必填校验与群聊投放完全一致，真机效果仅场域不同。
      *
-     * <p>该通道无 outTrackId 幂等概念，每次调用都会新发一张卡片（测试期预期行为）。
+     * <p>通道与群聊投放相同端点（{@link #CARD_DELIVER_URL}，card/instances/createAndDeliver），
+     * 场域改为 IM_ROBOT：openSpaceId = dtv1.card//IM_ROBOT.{unionId}，
+     * imRobotOpenDeliverModel 携带 robotCode + unionId（robot/oToMessages/batchSend 的
+     * sampleInteractiveCard msgKey 已被钉钉下线，不支持互动卡片模板）。
+     *
+     * <p>钉钉 userid 需先换 unionId（topapi/v2/user/get）。outTrackId 含运行时间戳，
+     * 每次手动触发都新发一张卡片（测试期预期行为，不做当日幂等）。
      *
      * @param cardParamMap        卡片变量（与群聊投放同一份）
      * @param cardMediaIdParamMap 卡片图片变量（走 URL 时传空 Map）
@@ -347,37 +352,78 @@ public class JingcaiCardSender {
         if (cardMediaIdParamMap != null && !cardMediaIdParamMap.isEmpty()) {
             cardData.put("cardMediaIdParamMap", cardMediaIdParamMap);
         }
-        Map<String, Object> msgParam = new java.util.LinkedHashMap<>();
-        msgParam.put("cardTemplateId", templateId);
-        msgParam.put("cardData", cardData);
+        String runTag = Long.toString(System.currentTimeMillis(), 36);
 
         int delivered = 0;
-        // batchSend 单次最多 20 人，按批次发放（同一卡片内容各批复用）
-        for (int from = 0; from < testUserIds.size(); from += ROBOT_BATCH_MAX) {
-            List<String> chunk = testUserIds.subList(from, Math.min(from + ROBOT_BATCH_MAX, testUserIds.size()));
-            Map<String, Object> body = map(
-                    "robotCode", robotCode,
-                    "userIds", chunk,
-                    "msgKey", "sampleInteractiveCard",
-                    "msgParam", toJson(msgParam));
+        for (String userId : testUserIds) {
+            String unionId = resolveUnionId(userId, token);
+            Map<String, Object> body = new java.util.LinkedHashMap<>();
+            body.put("cardTemplateId", templateId);
+            body.put("outTrackId", truncate("daily-digest-test-" + runTag + "-" + userId, 64));
+            body.put("openSpaceId", "dtv1.card//IM_ROBOT." + unionId);
+            Map<String, Object> deliverModel = new java.util.LinkedHashMap<>();
+            deliverModel.put("spaceType", "IM_ROBOT");
+            deliverModel.put("robotCode", robotCode);
+            deliverModel.put("unionId", unionId);
+            body.put("imRobotOpenDeliverModel", deliverModel);
+            body.put("cardData", cardData);
+
+            String json;
+            try {
+                json = objectMapper.writeValueAsString(body);
+            } catch (Exception e) {
+                throw new BadCredentialsException("测试互动卡片请求体构建失败: " + e.getMessage());
+            }
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(ROBOT_OTO_SEND_URL))
+                    .uri(URI.create(CARD_DELIVER_URL))
                     .timeout(Duration.ofSeconds(props.getTimeoutSeconds()))
                     .header("Content-Type", "application/json")
                     .header("x-acs-dingtalk-access-token", token)
-                    .POST(HttpRequest.BodyPublishers.ofString(toJson(body), StandardCharsets.UTF_8))
+                    .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
                     .build();
-            JsonNode resp = executeForJson(request, "测试互动卡片(单聊)");
+            JsonNode resp = executeForJsonIdempotent(request, "测试互动卡片(单聊)");
+            if (resp == null) {
+                log.warn("测试互动卡片幂等冲突（outTrackId 已创建），视为已投放: userId={}", userId);
+                delivered++;
+                continue;
+            }
             if (resp.hasNonNull("code")) {
                 String code = resp.path("code").asText();
                 String message = resp.path("message").asText("unknown");
-                log.error("测试互动卡片单聊投递失败 userIds={} code={} message={}", chunk, code, message);
+                log.error("测试互动卡片单聊投递失败 userId={} code={} message={}", userId, code, message);
                 throw new BadCredentialsException("测试互动卡片单聊投递失败：" + message + "（code=" + code + "）");
             }
-            delivered += chunk.size();
+            delivered++;
         }
         log.info("测试模式互动卡片推送成功: template={} delivered={}", templateId, delivered);
         return delivered;
+    }
+
+    /**
+     * 钉钉 userid 换 unionId（oapi/topapi/v2/user/get，需通讯录读权限）。
+     * 单聊互动卡片场域（IM_ROBOT）以 unionId 定位接收人。
+     */
+    private String resolveUnionId(String userid, String token) {
+        Map<String, Object> body = map("userid", userid);
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create("https://oapi.dingtalk.com/topapi/v2/user/get?access_token=" + token))
+                .timeout(Duration.ofSeconds(props.getTimeoutSeconds()))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(toJson(body), StandardCharsets.UTF_8))
+                .build();
+        JsonNode resp = executeForJson(request, "查询用户 unionId");
+        int errcode = resp.path("errcode").asInt(-1);
+        if (errcode != 0) {
+            String errmsg = resp.path("errmsg").asText("unknown");
+            log.error("查询用户 unionId 失败 userid={} errcode={} errmsg={}", userid, errcode, errmsg);
+            throw new BadCredentialsException("查询用户 unionId 失败（userid=" + userid
+                    + "）：" + errmsg + "（errcode=" + errcode + "）");
+        }
+        String unionId = resp.path("result").path("unionid").asText("");
+        if (unionId.isBlank()) {
+            throw new BadCredentialsException("查询用户 unionId 失败：返回 result.unionid 为空（userid=" + userid + "）");
+        }
+        return unionId;
     }
 
     /**
