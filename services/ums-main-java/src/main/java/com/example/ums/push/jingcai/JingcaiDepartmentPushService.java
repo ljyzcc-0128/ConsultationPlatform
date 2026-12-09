@@ -86,19 +86,8 @@ public class JingcaiDepartmentPushService {
         if (!newsReceivers.isEmpty()) {
             String groupKey = JingcaiReceiverResolver.DEPT_MARKETING + "+" + JingcaiReceiverResolver.DEPT_PRODUCT;
             List<NewsDigestService.DigestItem> items = newsDigestService.buildItems();
-            // 互动卡片（卡片平台模板）空列表也照常推送，由模板 emptyText 兜底
-            boolean interactive = "INTERACTIVE_CARD".equalsIgnoreCase(props.getCardMode());
-            if (items.isEmpty() && !interactive) {
+            if (items.isEmpty()) {
                 log.warn("资讯每日精选无当日内容，跳过市场部/产品部推送");
-            } else if (interactive) {
-                // 钉钉互动卡片：按卡片平台每日精选模板（7ecfebac，真机已验证）渲染，
-                // 按部门分组逐接收人投放到 IM 机器人单聊。变量名与模板严格一致
-                // （bannerTitle/dateText/newsList/...），必填缺失直接终止并告警。
-                // outTrackId 前缀按日期（不含运行时间戳）：同日重复推送命中同卡，跳过不重复投递
-                Map<String, Object> vars = newsDigestService.buildGroupCardVariables(items, cardSender.bannerUrl("news"));
-                int delivered = cardSender.sendInteractiveCard(vars, Map.of(), newsReceivers,
-                        "jingcai-news-" + LocalDate.now().format(YMD) + "-");
-                taskIds.put(groupKey, (long) delivered);
             } else if ("AI_CARD".equalsIgnoreCase(props.getCardMode())) {
                 // 免模板路径：后端直接下发 A2UI 组件树（封面 + 序号条目 + 底部双链接），逐接收人投放到 IM 机器人单聊
                 List<JingcaiCardSender.AiCardItem> aiItems = items.stream()
@@ -112,8 +101,9 @@ public class JingcaiDepartmentPushService {
                 taskIds.put(groupKey, (long) delivered);
             } else if ("STD_CARD".equalsIgnoreCase(props.getCardMode())) {
                 // 互动卡片（普通版，内置模板 StandardCard）：正文由数据字段渲染
-                // （4:1 扁头图 + 序号资讯数据模块），底部为可自定义配色的真按钮
-                // （status=primary/normal，openLink 跳转），无需卡片平台模板，投放到 IM 机器人单聊
+                // （4:1 扁头图 + 序号资讯数据模块），底部为可点文字链接（资讯中心 / 分析中心）。
+                // 注：当前客户端不支持卡片「按钮组」组件，故底部入口用 markdown 链接而非真按钮。
+                // 无需卡片平台模板，投放到 IM 机器人单聊
                 List<JingcaiCardSender.AiCardItem> stdItems = items.stream()
                         .map(it -> new JingcaiCardSender.AiCardItem(it.title(), subLine(it), it.url()))
                         .toList();

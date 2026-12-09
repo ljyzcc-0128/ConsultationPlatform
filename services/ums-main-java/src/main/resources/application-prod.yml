@@ -65,22 +65,14 @@ ums:
     # 资讯每日精选卡片双按钮（市场部/产品部部门定向推送）
     news-card-link: ${UMS_JINGCAI_NEWSCARDLINK:}
     analysis-card-link: ${UMS_JINGCAI_ANALYSISCARDLINK:}
-    # 卡片形态：INTERACTIVE_CARD（互动卡片，需卡片平台模板，默认）/ ROBOT_CARD / ACTION_CARD / AI_CARD
-    card-mode: ${UMS_JINGCAI_CARD_MODE:INTERACTIVE_CARD}
+    # 卡片形态：STD_CARD（互动卡片·普通版，内置模板 StandardCard，原生真按钮，无需卡片平台模板，默认）
+    # / ROBOT_CARD / ACTION_CARD / AI_CARD
+    card-mode: ${UMS_JINGCAI_CARD_MODE:STD_CARD}
     banner-enabled: ${UMS_JINGCAI_BANNER_ENABLED:true}
     banner-delivery: ${UMS_JINGCAI_BANNER_DELIVERY:URL}
     front-base-url: ${UMS_JINGCAI_FRONT_BASE_URL:}
-    card-template-id: ${UMS_JINGCAI_CARD_TEMPLATE_ID:}
     # 互动卡片机器人 robotCode（IM_ROBOT 场域投放用；留空回退 appKey）
     robot-code: ${UMS_JINGCAI_ROBOT_CODE:}
-    # 群聊每日精选互动卡片推送（IM_GROUP 场域，独立开关）
-    group-push-enabled: ${UMS_JINGCAI_GROUP_PUSH_ENABLED:false}
-    group-open-conversation-id: ${UMS_JINGCAI_GROUP_OPEN_CONVERSATION_ID:}
-    group-card-template-id: ${UMS_JINGCAI_GROUP_CARD_TEMPLATE_ID:}
-    group-banner-image-url: ${UMS_JINGCAI_GROUP_BANNER_IMAGE_URL:}
-    group-footer-note: ${UMS_JINGCAI_GROUP_FOOTER_NOTE:}
-    # 测试接收人（逗号分隔；支持登录账号/工号/钉钉userid，经 cp_user 表解析；非空时同一模板改走机器人单聊投递，只发给测试人不进群）
-    group-test-user-ids: ${UMS_JINGCAI_GROUP_TEST_USERIDS:}
     # 【测试阶段专用】部门推送固定接收人（逗号分隔 userid/工号）；非空时覆盖部门分组结果，正式上线必须置空
     card-test-user-ids: ${UMS_JINGCAI_CARD_TEST_USERIDS:}
 

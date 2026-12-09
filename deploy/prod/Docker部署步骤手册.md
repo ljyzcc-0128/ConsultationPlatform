@@ -181,20 +181,12 @@ UMS_JINGCAI_NEWSCARDLINK=http://<服务器IP>/news
 UMS_JINGCAI_ANALYSISCARDLINK=http://<服务器IP>/analysis
 
 # ==================== 每日精选互动卡片推送（正式配置：按部门单聊投递）====================
-# 卡片消息模式：INTERACTIVE_CARD = 卡片平台模板逐人单聊投递（已真机验证）
-UMS_JINGCAI_CARD_MODE=INTERACTIVE_CARD
+# 卡片消息模式：STD_CARD = 互动卡片·普通版（内置模板 StandardCard，头图+序号资讯+底部原生真按钮），
+# 逐人单聊投递；无需卡片平台模板，PC 端按钮可点击跳转
+UMS_JINGCAI_CARD_MODE=STD_CARD
 # 【测试阶段专用】部门推送固定接收人（逗号分隔 userid/工号）：
 # 测试环境 cp_user 数据不可投递，非空时所有分组只推给固定用户；正式上线必须置空
 UMS_JINGCAI_CARD_TEST_USERIDS=971880798
-# 卡片平台已发布模板（「每日精选资讯卡片V2」）；CARD_TEMPLATE_ID 未配置时回退读 GROUP_CARD_TEMPLATE_ID
-UMS_JINGCAI_CARD_TEMPLATE_ID=7ecfebac-4746-4f6f-b653-2cda20230bef.schema
-# 同日重复推送不重复投递（outTrackId 按日期幂等，卡片不会刷屏）
-
-# 【历史遗留】群聊推送链路（IM_GROUP 场域）已不再使用，保持关闭即可：
-UMS_JINGCAI_GROUP_PUSH_ENABLED=false
-UMS_JINGCAI_GROUP_CARD_TEMPLATE_ID=7ecfebac-4746-4f6f-b653-2cda20230bef.schema
-# UMS_JINGCAI_GROUP_TEST_USERIDS 置空或删除（测试已结束）
-
 # ==================== IAM 数据同步（登录部门补全，按部门推送的前置）====================
 # IAM4_Sys_getToken_JWT 应用账号 + IAM4_Org_getOrg_JWT 网关 JWT 凭证由 IAM 负责人提供
 UMS_SECURITY_IAMORG_ENABLED=false          # 凭证填齐后改 true

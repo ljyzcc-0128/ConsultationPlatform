@@ -71,11 +71,10 @@ ums:
     enabled: false
     timeout-seconds: 10
     # 卡片形态（环境变量 UMS_JINGCAI_CARD_MODE 覆盖）：
-    # INTERACTIVE_CARD（默认：钉钉互动卡片，按卡片平台模板渲染，头图/标题/日期/循环列表/双按钮/备注）
-    # / ROBOT_CARD（机器人单聊 markdown，会话内直接内联完整详情，全客户端支持、免模板）
-    # / ACTION_CARD（工作通知 action_card）/ AI_CARD
+    # STD_CARD（默认：互动卡片·普通版，内置模板 StandardCard，头图+序号资讯+底部原生真按钮，免卡片模板）
+    # / ROBOT_CARD（机器人单聊整卡图 + action card 双真按钮）/ ACTION_CARD（工作通知 action_card）/ AI_CARD
     # 注意：TUWEN_CARD 已废弃（内置 TuWenCard01 丢正文与按钮），命中时按 ROBOT_CARD 处理
-    card-mode: ${UMS_JINGCAI_CARD_MODE:INTERACTIVE_CARD}
+    card-mode: ${UMS_JINGCAI_CARD_MODE:STD_CARD}
     # 【测试阶段专用】部门推送固定接收人（逗号分隔 userid/工号）；非空时覆盖部门分组结果，正式上线必须置空
     card-test-user-ids: ${UMS_JINGCAI_CARD_TEST_USERIDS:}
     # 卡片顶部整幅封面图：开关 + 交付方式（URL=公网接口实时渲染，默认 / MEDIA_ID=上传钉钉媒体文件）
@@ -90,18 +89,6 @@ ums:
     # 部门定向推送卡片按钮链接（市场部/产品部 → 资讯每日精选卡片），
     # 在 profile 中配置：news-card-link（资讯中心，target=/news）、
     # analysis-card-link（分析中心，target=/analysis）
-    # 群聊每日精选互动卡片推送（IM_GROUP 场域，与按部门单聊推送互不影响）：
-    # group-push-enabled 独立开关；group-open-conversation-id 目标群；
-    # group-card-template-id 每日精选卡片平台模板 ID（留空回退 card-template-id）；
-    # group-banner-image-url 公网 https 头图（留空回退 front-base-url 实时渲染地址）；
-    # group-footer-note 底部备注（留空模板自动隐藏）
-    group-push-enabled: ${UMS_JINGCAI_GROUP_PUSH_ENABLED:false}
-    group-open-conversation-id: ${UMS_JINGCAI_GROUP_OPEN_CONVERSATION_ID:}
-    group-card-template-id: ${UMS_JINGCAI_GROUP_CARD_TEMPLATE_ID:}
-    group-banner-image-url: ${UMS_JINGCAI_GROUP_BANNER_IMAGE_URL:}
-    group-footer-note: ${UMS_JINGCAI_GROUP_FOOTER_NOTE:}
-    # 测试接收人（逗号分隔；支持登录账号/工号/钉钉userid，经 cp_user 表解析；非空时同一模板改走机器人单聊投递，只发给测试人不进群）
-    group-test-user-ids: ${UMS_JINGCAI_GROUP_TEST_USERIDS:}
 
   llm:
     # LLM 统一接入层（OpenAI 兼容协议），GLM 公网/公司网关/内网 vLLM 均可通过环境变量切换

@@ -93,47 +93,6 @@ public class JingcaiReceiverResolver {
         return groups;
     }
 
-    /**
-     * 测试接收人解析（每日精选群推送测试模式）：把配置值解析为钉钉 userid。
-     *
-     * <p>每个配置值按以下顺序解析：
-     * <ol>
-     *   <li>cp_user 表匹配（external_id = 工号 = 钉钉userid，或 username = 登录账号），
-     *       取匹配行的 external_id；与日报接收人解析同源，SSO 登录过的账号自动可配；</li>
-     *   <li>表内无匹配 → 按字面量当作钉钉 userid 使用（覆盖未落库的临时测试号）。</li>
-     * </ol>
-     */
-    public List<String> resolveTestReceivers() {
-        List<String> configured = props.groupTestUserIdList();
-        if (configured.isEmpty()) {
-            return List.of();
-        }
-        LinkedHashSet<String> ids = new LinkedHashSet<>();
-        for (String raw : configured) {
-            String v = raw.trim();
-            String dingtalkId = null;
-            LambdaQueryWrapper<CpUser> qw = new LambdaQueryWrapper<>();
-            qw.eq(CpUser::getExternalId, v).or().eq(CpUser::getUsername, v);
-            for (CpUser user : userMapper.selectList(qw)) {
-                if (user.getExternalId() != null && !user.getExternalId().isBlank()) {
-                    dingtalkId = user.getExternalId().trim();
-                    break;
-                }
-            }
-            if (dingtalkId == null) {
-                logFallback(v);
-                dingtalkId = v;
-            }
-            ids.add(dingtalkId);
-        }
-        return new ArrayList<>(ids);
-    }
-
-    private static void logFallback(String configured) {
-        org.slf4j.LoggerFactory.getLogger(JingcaiReceiverResolver.class)
-                .warn("测试接收人 {} 未在 cp_user 匹配到（external_id/username），按字面量当作钉钉 userid 使用", configured);
-    }
-
     /** 部门名称匹配推送分组：供应链优先（含"供应链"字样），其后产品部/市场部（包含匹配） */
     private String matchDepartment(String deptName) {
         String name = deptName.trim();

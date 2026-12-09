@@ -16,7 +16,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -146,95 +145,6 @@ public class NewsDigestService {
         }
         md.append("---\n点击下方按钮查看更多 AI 分析资讯");
         return md.toString();
-    }
-
-    // 互动卡片固定文案（标题 / 副标题由后端下发；按钮文案与跳转链接在卡片模板内固定）
-    static final String BANNER_TITLE = "储能资讯平台";
-    static final String BANNER_SUB = "每日精选";
-
-    // 群聊每日精选互动卡片固定文案（模板变量 bannerTitle / bannerSub / emptyText）
-    static final String GROUP_BANNER_TITLE = "储能资讯平台 · 每日精选";
-    static final String GROUP_BANNER_SUB = "AI 加工的重点储能资讯速览";
-    static final String GROUP_EMPTY_TEXT = "今日暂无精选资讯，可进入资讯中心查看全部内容。";
-
-    /** 群推送条目跳转链接来源标记（用于 H5 端统计卡片渠道流量） */
-    static final String GROUP_SOURCE_TAG = "dingtalk_daily";
-
-    /** 群卡片日期展示文本（2026年12月9日） */
-    private static final DateTimeFormatter CN_DATE_LONG = DateTimeFormatter.ofPattern("yyyy年M月d日");
-
-    /**
-     * 构建钉钉互动卡片固定模板变量（即 cardParamMap，数组亦作为其中一个 key）。
-     *
-     * <p>键名与卡片平台固定模板变量严格一致：cover_img / card_title / card_subtitle /
-     * date_text，外加对象数组 news_list（字段 news_title / source / publish_time）。
-     * news_list 为空数组时模板列表区自然为空；底部按钮文案与跳转链接在模板内固定，不由后端下发。
-     *
-     * @param bannerImg 头图公网 URL；为 null/空时传空串，由模板兜底占位图接管
-     */
-    /**
-     * 构建群聊每日精选互动卡片模板变量（变量名与卡片平台每日精选模板严格一致）。
-     *
-     * <p>变量清单：bannerImg / bannerTitle / bannerSub / dateText / newsCount /
-     * newsList（no/tag/title/summary/source/timeText/detailUrl）/
-     * btnNewsText / btnAnalyzeText / urlNewsCenter / urlAnalyzeCenter / footerNote / emptyText。
-     *
-     * <p>预处理规则：标题 60 字、摘要 90 字、标签 12 字、来源 20 字截断（buildItems 已做，
-     * 此处仅兜底）；资讯列表为空时正常传空数组由模板 emptyText 兜底；
-     * 条目跳转链接统一追加来源标记 src=dingtalk_daily；
-     * 选填变量为空时传空串，模板对应组件自动隐藏，不出现 undefined/null。
-     *
-     * @param items     精选资讯条目（允许为空数组）
-     * @param bannerImg 头图公网 https URL；为空时传空串由模板兜底占位图接管
-     */
-    public Map<String, Object> buildGroupCardVariables(List<DigestItem> items, String bannerImg) {
-        Map<String, Object> map = new LinkedHashMap<>();
-        map.put("bannerImg", bannerImg == null || bannerImg.isBlank() ? "" : bannerImg.trim());
-        map.put("bannerTitle", GROUP_BANNER_TITLE);
-        map.put("bannerSub", GROUP_BANNER_SUB);
-        map.put("dateText", LocalDate.now().format(CN_DATE_LONG));
-        List<DigestItem> safeItems = items == null ? List.of() : items;
-        map.put("newsCount", safeItems.isEmpty() ? "" : "今日精选 " + safeItems.size() + " 条");
-
-        List<Map<String, Object>> newsList = new ArrayList<>();
-        int idx = 1;
-        for (DigestItem it : safeItems) {
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("no", String.format("%02d", idx));
-            row.put("tag", nullToEmpty(truncate(sanitize(it.tag()), 12)));
-            row.put("title", nullToEmpty(truncate(sanitize(it.title()), 60)));
-            row.put("summary", nullToEmpty(truncate(sanitize(it.desc()), 90)));
-            row.put("source", nullToEmpty(truncate(sanitize(it.source()), 20)));
-            row.put("timeText", nullToEmpty(it.timeText()));
-            row.put("detailUrl", withSourceTag(it.url()));
-            newsList.add(row);
-            idx++;
-        }
-        map.put("newsList", newsList);
-
-        map.put("btnNewsText", "资讯中心");
-        map.put("btnAnalyzeText", "分析中心");
-        map.put("urlNewsCenter", withSourceTag(props.getNewsCardLink()));
-        map.put("urlAnalyzeCenter", withSourceTag(props.getAnalysisCardLink()));
-        map.put("footerNote", props.getGroupFooterNote() == null ? "" : props.getGroupFooterNote().trim());
-        map.put("emptyText", GROUP_EMPTY_TEXT);
-        return map;
-    }
-
-    /** 跳转链接统一追加来源标记 src=dingtalk_daily；链接为空或非 http(s) 时原样返回 */
-    static String withSourceTag(String url) {
-        if (url == null || url.isBlank()) {
-            return "";
-        }
-        String u = url.trim();
-        if (!u.startsWith("http://") && !u.startsWith("https://")) {
-            return u;
-        }
-        return u + (u.contains("?") ? "&" : "?") + "src=" + GROUP_SOURCE_TAG;
-    }
-
-    private String nullToEmpty(String s) {
-        return s == null ? "" : s;
     }
 
     private String timeText(LocalDateTime t) {

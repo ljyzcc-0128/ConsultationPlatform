@@ -47,7 +47,7 @@ public class JingcaiProperties {
     /** 资讯每日精选卡片"分析中心"按钮链接（IAM SSO 授权地址，target=/analysis） */
     private String analysisCardLink;
 
-    /** 卡片形态：ACTION_CARD（工作通知 action_card，默认）/ AI_CARD（AI 卡片，免模板，代码生成）/ INTERACTIVE_CARD（互动卡片，需卡片平台模板） */
+    /** 卡片形态：STD_CARD（互动卡片普通版，内置 StandardCard，免卡片平台模板，默认）/ AI_CARD（AI 卡片，代码下发 A2UI）/ ROBOT_CARD（机器人单聊整卡图）/ ACTION_CARD（工作通知 action_card） */
     private String cardMode = "ACTION_CARD";
 
     /**
@@ -66,36 +66,8 @@ public class JingcaiProperties {
     /** 前端站点基址（拼资讯条目详情链接与封面图 URL，如 http://10.21.13.77） */
     private String frontBaseUrl;
 
-    /** 路线 B 互动卡片模板 ID（钉钉卡片平台创建并发布后提供） */
-    private String cardTemplateId;
-
     /** 互动卡片机器人 robotCode（IM_ROBOT 场域投放必填；留空时回退为 appKey） */
     private String robotCode;
-
-    // --- 群聊每日精选互动卡片推送（IM_GROUP 场域，独立开关） ---
-
-    /** 是否启用群聊每日精选互动卡片推送（定时任务 dailyDigestGroupJob 与手动触发共用该开关） */
-    private boolean groupPushEnabled = false;
-
-    /** 目标群聊 openConversationId（群设置 → 群机器人/开放平台获取；UMS_JINGCAI_GROUP_OPEN_CONVERSATION_ID） */
-    private String groupOpenConversationId;
-
-    /** 群推送互动卡片模板 ID（不配置时回退 cardTemplateId） */
-    private String groupCardTemplateId;
-
-    /** 群卡片头图公网 https URL（钉钉卡片要求公网可访问；不配置时回退 front-base-url 实时渲染地址） */
-    private String groupBannerImageUrl;
-
-    /** 群卡片底部备注（为空不下发，模板自动隐藏） */
-    private String groupFooterNote;
-
-    /**
-     * 测试接收人配置（逗号分隔；UMS_JINGCAI_GROUP_TEST_USERIDS）。每个值支持
-     * 登录账号（cp_user.username）/ 工号（cp_user.external_id）/ 钉钉 userid，
-     * 由 JingcaiReceiverResolver 统一解析为钉钉 userid。非空时进入测试模式：
-     * 同一张卡片模板改走机器人单聊投递（只发给这些人，不进群聊）；置空恢复群聊投放。
-     */
-    private String groupTestUserIds;
 
     /** 调用钉钉接口超时秒数 */
     private int timeoutSeconds = 10;
@@ -105,17 +77,6 @@ public class JingcaiProperties {
             return List.of();
         }
         return java.util.Arrays.stream(receivers.split("[,，]"))
-                .map(String::trim)
-                .filter(s -> !s.isEmpty())
-                .toList();
-    }
-
-    /** 群推送测试接收人列表（逗号分隔，空配置返回空列表） */
-    public List<String> groupTestUserIdList() {
-        if (groupTestUserIds == null || groupTestUserIds.isBlank()) {
-            return List.of();
-        }
-        return java.util.Arrays.stream(groupTestUserIds.split("[,，]"))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .toList();
@@ -179,32 +140,8 @@ public class JingcaiProperties {
     public String getFrontBaseUrl() { return frontBaseUrl; }
     public void setFrontBaseUrl(String frontBaseUrl) { this.frontBaseUrl = frontBaseUrl; }
 
-    public String getCardTemplateId() { return cardTemplateId; }
-    public void setCardTemplateId(String cardTemplateId) { this.cardTemplateId = cardTemplateId; }
-
     public String getRobotCode() { return robotCode; }
     public void setRobotCode(String robotCode) { this.robotCode = robotCode; }
-
-    public boolean isGroupPushEnabled() { return groupPushEnabled; }
-    public void setGroupPushEnabled(boolean groupPushEnabled) { this.groupPushEnabled = groupPushEnabled; }
-
-    public String getGroupOpenConversationId() { return groupOpenConversationId; }
-    public void setGroupOpenConversationId(String groupOpenConversationId) { this.groupOpenConversationId = groupOpenConversationId; }
-
-    /** 群推送模板 ID：未单独配置时回退互动卡片模板 ID */
-    public String getGroupCardTemplateId() {
-        return groupCardTemplateId == null || groupCardTemplateId.isBlank() ? cardTemplateId : groupCardTemplateId;
-    }
-    public void setGroupCardTemplateId(String groupCardTemplateId) { this.groupCardTemplateId = groupCardTemplateId; }
-
-    public String getGroupBannerImageUrl() { return groupBannerImageUrl; }
-    public void setGroupBannerImageUrl(String groupBannerImageUrl) { this.groupBannerImageUrl = groupBannerImageUrl; }
-
-    public String getGroupFooterNote() { return groupFooterNote; }
-    public void setGroupFooterNote(String groupFooterNote) { this.groupFooterNote = groupFooterNote; }
-
-    public String getGroupTestUserIds() { return groupTestUserIds; }
-    public void setGroupTestUserIds(String groupTestUserIds) { this.groupTestUserIds = groupTestUserIds; }
 
     public int getTimeoutSeconds() { return timeoutSeconds; }
     public void setTimeoutSeconds(int timeoutSeconds) { this.timeoutSeconds = timeoutSeconds; }
