@@ -180,6 +180,14 @@ UMS_JINGCAI_CARD_LINK=http://<服务器IP>/supply-chain
 UMS_JINGCAI_NEWSCARDLINK=http://<服务器IP>/news
 UMS_JINGCAI_ANALYSISCARDLINK=http://<服务器IP>/analysis
 
+# ==================== 每日精选群聊互动卡片推送（IM_GROUP 场域，独立链路）====================
+UMS_JINGCAI_GROUP_PUSH_ENABLED=true          # 总开关（默认 false，防未配置就绪误发群）
+UMS_JINGCAI_GROUP_OPEN_CONVERSATION_ID=<目标群聊 openConversationId>   # 测试阶段可不配
+# 卡片平台已发布模板（「每日精选资讯卡片V2」）
+UMS_JINGCAI_GROUP_CARD_TEMPLATE_ID=7ecfebac-4746-4f6f-b653-2cda20230bef.schema
+# 【测试阶段专用】测试接收人（填登录账号/工号，经 cp_user 表解析；非空时只发单聊不进群；验收后清空）
+UMS_JINGCAI_GROUP_TEST_USERIDS=<测试人登录账号或工号>
+
 # ==================== IAM 数据同步（登录部门补全，按部门推送的前置）====================
 # IAM4_Sys_getToken_JWT 应用账号 + IAM4_Org_getOrg_JWT 网关 JWT 凭证由 IAM 负责人提供
 UMS_SECURITY_IAMORG_ENABLED=false          # 凭证填齐后改 true
