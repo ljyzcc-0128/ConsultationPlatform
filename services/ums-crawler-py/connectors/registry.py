@@ -6,6 +6,10 @@ from connectors.web_page import WebPageConnector
 
 def build_connector(config: dict) -> Connector:
     """依据信源配置构造连接器；fetch_method: WEB/FILE/API/MANUAL（ADR-07）"""
+    # 显式 connector 名优先（如 P-09 会员 API 连接器，接口形态与通用 API/WEB 均不同）
+    if config.get('connector') == 'spg_connect':
+        from connectors.spg_connect import SpgConnectConnector
+        return SpgConnectConnector(config)
     method = (config.get('fetch_method') or 'WEB').upper()
     if method == 'WEB':
         return WebPageConnector(config)

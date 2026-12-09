@@ -1,0 +1,65 @@
+# CN-13 全国公共资源交易平台（GGZY 招投标/采购公告，信源清单·新增，对应 T-C03）
+# 勘察结论（2026-12-08）：
+#   1) 列表：入口 https://www.ggzy.gov.cn/ 为 Vue SPA，真实数据来自
+#      POST https://www.ggzy.gov.cn/information/pubTradingInfo/getTradList
+#      （x-www-form-urlencoded；PAGENUMBER/DEAL_TIME/FINDTXT=储能），返回 JSON data.records[]
+#      （title/url/publishTime/businessTypeText/provinceText）——故走 **ApiConnector（POST JSON）**。
+#       * 实测要点：**带空值的参数会触发 404**（错误页"网页暂时无法访问"）；只提交有值参数
+#         （PAGENUMBER/DEAL_TIME/FINDTXT）即返回 200 JSON。故下列 list_query 不保留空值键。
+#       * DEAL_TIME 取值：01=当天/02=近三天/03=近十天/04=近一月/05=近三月/06=区间；
+#         日抓取用 02（近三天）留重叠窗口，配合下游按 URL/标题去重避免漏抓。
+#       * 高频触发验证码（code 829，需 X-Pass-Token 携带 captchaToken#code）；本配置以
+#         request_interval_sec=3 低频抓取，若返回非 200/无 records 交由抓取失败队列次日重试，
+#         不绕过验证码（非对抗性）。
+#   2) 详情：列表给的 `/information/deal/html/a/...html` 为 JS 外壳（dealDetailList.js 注入
+#       指向 `/b/...` 的 iframe），正文实际在 `/b/` 页——用 detail_url_replaces 把 `/html/a/`→`/html/b/`
+#       改写为 SSR 正文页（标题 h4.h4_o、正文 #mycontent、表格 #mycontent table.detail_Table、
+#       日期 p.p_o span:nth-of-type(1)）。详情由 WebPageConnector 解析（ApiConnector 自动委托）。
+#   用途：签约/中标容量口径（T-C03）。
+source_code: CN-13
+source_name: 全国公共资源交易平台（招投标/采购公告）
+fetch_method: API
+http_method: POST
+api_url: 'https://www.ggzy.gov.cn/information/pubTradingInfo/getTradList'
+base_url: 'https://www.ggzy.gov.cn'
+list_query:
+  PAGENUMBER: '1'
+  DEAL_TIME: '02'          # 近三天（01=当天/02=近三天/03=近十天/04=近一月/05=近三月/06=区间）
+  FINDTXT: '储能'
+  # 注意：DEAL_CLASSIFY/SOURCE_TYPE/TIMEBEGIN/TIMEEND/DEAL_PROVINCE 留空会触发 404，
+  # 需全部省略（不提交空值参数）——见文件头勘察结论。
+page_param: 'PAGENUMBER'
+items_path: 'data.records'
+url_field: 'url'
+title_field: 'title'
+date_field: 'publishTime'
+# 详情 URL 变换：/a/ 外壳页 → /b/ 正文页（SSR）
+detail_url_replaces:
+  - ['/information/deal/html/a/', '/information/deal/html/b/']
+max_pages: 3
+max_items: 60
+request_interval_sec: 3
+request_timeout_sec: 45
+language: zh-CN
+
+# 详情选择器（作用于改写后的 /b/ 正文页）
+title_selectors:
+  - 'h4.h4_o::text'
+body_selectors:
+  - '#mycontent ::text'
+date_selectors:
+  - 'p.p_o span:nth-of-type(1)::text'
+table_selectors:
+  - '#mycontent table.detail_Table'
+author_selectors: []
+
+headers:
+  # 对齐页面 fetch 的头（X-Pass-Token 无验证码时为空串）。实测 404 的根因是空值参数
+  # （见 list_query 注释），头本身非必需；此处保留浏览器等价头以稳定通过站点校验。
+  Content-Type: 'application/x-www-form-urlencoded; charset=UTF-8'
+  X-Requested-With: 'XMLHttpRequest'
+  Accept: 'application/json, text/plain, */*'
+  X-Pass-Token: ''
+  Referer: 'https://www.ggzy.gov.cn/deal/dealList.html'
+  User-Agent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
+  Accept-Language: 'zh-CN,zh;q=0.9'

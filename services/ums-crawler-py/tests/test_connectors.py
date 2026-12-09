@@ -5,6 +5,8 @@ import asyncio
 
 import pytest
 
+from connectors.base import ItemRef
+from connectors.spg_connect import SpgConnectConnector
 from connectors.web_page import WebPageConnector
 from tests.conftest import load_fixture, load_selector_config
 
@@ -218,7 +220,7 @@ def test_draft_from_pdf_reuses_list_metadata():
 
 # ---------- 信源批次六（2026-12-07）：P-07/09/10/15/16/18 ----------
 
-BATCH6_SOURCES = ['P-07', 'P-09', 'P-10', 'P-15', 'P-16', 'P-18']
+BATCH6_SOURCES = ['P-07', 'P-10', 'P-15', 'P-16', 'P-18']  # P-09 已升级为会员 API 连接器（见下）
 
 
 @pytest.mark.parametrize('source_code', BATCH6_SOURCES)
@@ -229,6 +231,53 @@ def test_batch6_yaml_loadable(source_code):
     assert cfg['fetch_method'] == 'WEB' and cfg['entry_url']
     assert cfg.get('title_selectors') and cfg.get('body_selectors')
     make_connector(source_code)  # 选择器结构可实例化
+
+
+def test_p09_yaml_loadable():
+    """P-09（S&P Global Connect）：会员 API 连接器配置结构完整、可实例化"""
+    cfg = load_selector_config('P-09')
+    assert cfg['source_code'] == 'P-09'
+    assert cfg['fetch_method'] == 'API' and cfg.get('connector') == 'spg_connect'
+    assert cfg.get('streams'), 'P-09 需配置抓取的文档流'
+    SpgConnectConnector(cfg)  # 构造期不依赖会话文件（惰性读 cookie）
+
+
+def test_p09_parse_search_response():
+    """P-09 列表解析：/search/v2/documents 响应 → ItemRef（纯解析，不发请求）"""
+    data = {'documents': [
+        {'documentKey': {'source': 'phoenix', 'sourceId': 6328916},
+         'title': 'Clean Power Project Pipeline Tracker: November 2026',
+         'publishedDate': '2026-11-25T00:00:00Z'},
+        {'documentKey': {'source': 'phoenix', 'sourceId': 6333676},
+         'title': 'Key takeaways from RE+ North America 2026',
+         'publishedDate': '2026-12-02T00:00:00Z'},
+        {'documentKey': {}, 'title': '无 key 条目应跳过'},
+    ]}
+    refs = SpgConnectConnector._parse_search_response(data)
+    assert len(refs) == 2 and all(r.detail_url and r.list_title for r in refs)
+    assert refs[0].detail_url == 'https://connect.spglobal.com/document/show/phoenix/6328916'
+    assert refs[0].list_publish_time is not None
+
+
+def test_p09_build_draft():
+    """P-09 详情解析：/masterviewer-api/v1/Document 的 document → RawItemDraft（纯解析）"""
+    ref = ItemRef(source_code='P-09',
+                  detail_url='https://connect.spglobal.com/document/show/phoenix/6328916',
+                  list_title='兜底标题')
+    doc = {
+        'metaData': {'title': 'Clean Power Project Pipeline Tracker: November 2026',
+                     'publishDate': '25 Nov 2026'},
+        'authors': [{'name': 'Paula Perez'}, {'name': 'John Doe'}],
+        'html': '<div class="phx-topic"><h1>全球在建洁净电力 6.63 TW</h1>'
+                '<p><b>Key messages:</b></p><ul><li>十月新增 42 GW</li></ul></div>',
+    }
+    draft = SpgConnectConnector(load_selector_config('P-09'))._build_draft(doc, ref)
+    assert draft.title.startswith('Clean Power Project')
+    assert draft.body and '6.63 TW' in draft.body and '42 GW' in draft.body
+    assert draft.author == 'Paula Perez, John Doe'
+    assert draft.publish_time is not None
+    assert draft.original_url == ref.detail_url
+
 
 
 def test_p18_list_golden_sample():

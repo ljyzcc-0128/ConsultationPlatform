@@ -1,0 +1,41 @@
+# CN-15 海辰储能 HiTHIUM（产品中心/储能产品库，信源清单·新增）
+# 勘察结论（2026-12-08）：www.hithium.com/products/*.html 全静态 SSR，curl/httpx 均 200，无 WAF、无 SPA 外壳。
+#   产品中心 5 个品类页（cell 电芯 / module 模组 / system 电力储能系统 / commercial 工商储 /
+#   residential 户储），每页含一张规格表 div.product-list.pc（.table-body > .tr，h3 为产品名）；
+#   **规格表为 div 表格（非 <table>），且表区无 <a>、无逐品详情链接，下载需登录**，
+#   故以「品类页=详情页、规格表=正文」两段式建模：列表取产品中心导航 a.pro-li（桌面/移动各一份，
+#   同一批发 href，按 URL 去重），详情取品类页规格表文本供 Java 侧 AI 抽取为 cp_product_spec
+#   （capacity/efficiency/safety/thermal 等）。
+#   同类厂商对照：BYD energy（bydenergy.com）、远景（envision-group.com）为 JS SPA（#app 空壳）、
+#   EVE 亿纬储能方案卡 href="" 无详情链接，均不适配纯选择器；海辰为唯一 SSR 可解析者，故 T-R04 先接入海辰。
+# 属低频变更监测型信源（周抓）：产品规格变动少，按 URL 去重，有更新才入库。
+source_code: CN-15
+source_name: 海辰储能产品库
+fetch_method: WEB
+entry_url: https://www.hithium.com/products/cell.html   # 任一品类的导航均含全部 5 个品类链接
+language: zh-CN
+pagination: false
+max_pages: 1
+max_items: 10
+request_interval_sec: 3
+request_timeout_sec: 25
+
+list_item_selector: 'div.h-prod div.pro-nav a.pro-li'
+detail_link_selector: '::attr(href)'
+title_selector: '::text'
+exclude_link_patterns:
+  - '/en/'          # 英文站，避免与中文产品重复
+  - 'javascript'
+
+title_selectors:
+  - 'title::text'
+  - 'h1::text'
+body_selectors:
+  - 'div.product-list.pc .table-body ::text'   # 规格表体（产品名 + 规格行）
+  - 'div.product-list.pc ::text'
+date_selectors: []
+author_selectors: []
+
+headers:
+  User-Agent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
+  Accept-Language: 'zh-CN,zh;q=0.9'

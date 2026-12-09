@@ -40,11 +40,18 @@ SMM_BASE_URL = os.environ.get('SMM_BASE_URL', 'https://hq.smm.cn')
 SMM_USERNAME = os.environ.get('SMM_USERNAME', '')
 SMM_PASSWORD = os.environ.get('SMM_PASSWORD', '')
 SMM_COOKIE = os.environ.get('SMM_COOKIE', '')
-# 4.0/auth 登录端点与现货结算价数据端点（站点协议地址，改版才会变化）
+# 4.0/auth 登录端点与数据中台取数端点（站点协议地址，改版才会变化）
+# 取数：POST {SMM_DATA_URL}?token=<JWT>，body param=<hex>
+#   hex = AES-CBC(key=iv=SMM_AES_KEY, pkcs7pad(plaintext)).hex()
+#   plaintext = "quota_ids=<q>&start_date=YYYY-MM-DD&end_date=YYYY-MM-DD"
+# 响应 body 为 hex 密文 → 解密 → gunzip → protobuf（详见 supplychain/smm.py 头注释）
 SMM_LOGIN_URL = os.environ.get(
     'SMM_LOGIN_URL', 'https://platform.smm.cn/usercenter/4.0/auth')
-SMM_SETTLEMENT_URL = os.environ.get(
-    'SMM_SETTLEMENT_URL', 'https://platform.smm.cn/spotcenter/v31/settlement/history/prices')
+SMM_DATA_URL = os.environ.get(
+    'SMM_DATA_URL',
+    'https://platform.smm.cn/dataprocenter/v4/user/quota/user_data_complex_proto')
+# 取数报文加解密密钥（前端 bundle 内置常量，非机密；留环境变量便于站点改版时调整）
+SMM_AES_KEY = os.environ.get('SMM_AES_KEY', 'dataprocenteraes')
 # 登录风控要素：SMM_OA 为登录 SDK 内置常量（非设备相关，实测固定 01xwb）；
 # SMM_DEVICE_ID=设备 UUID（决定 SMM 的设备绑定计数，务必固定一个值写入环境变量，
 # 容器重启不变；未配置时自动生成一次并持久化到 SMM_DEVICE_FILE）；SMM_CLIENT_UA 为
@@ -57,9 +64,8 @@ SMM_UA = os.environ.get(
     'SMM_UA', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 '
     '(KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36')
 SMM_CLIENT_UA = os.environ.get('SMM_CLIENT_UA', 'chrome/146.0.0.0')
-# SMM 结算表 tableID 映射（metric_code:tableID 逗号分隔，如 smm-cu-spot:101,smm-al-spot:102）。
-# tableIDs 因账号权限而异，首次运行前需登录 hq.smm.cn/history2 抓包确认后配置
-SMM_TABLE_IDS = os.environ.get('SMM_TABLE_IDS', '')
+# 指标 quota_id 映射现维护在 supplychain/smm.py 的 METRICS（取数走数据中台
+# user_data_complex_proto，不再依赖 hq.smm.cn 历史2 结算表的 tableID）
 
 # 卓创资讯（sci99.com）：早间提示正文需登录。凭据三路（优先级从高到低）：
 # 1) SCI99_COOKIE：浏览器登录后导出的会话 cookie（格式 "k1=v1; k2=v2"）

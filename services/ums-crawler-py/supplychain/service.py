@@ -12,12 +12,11 @@ from ingest_client import push_ingest
 from settings import (GFEX_BACKFILL_DAYS, GFEX_BASE_URL, GFEX_VARIETIES,
                       SCI99_BASE_URL, SCI99_COOKIE, SCI99_MORNING_URL,
                       SCI99_PASSWORD, SCI99_USERNAME,
-                      SMM_BASE_URL, SMM_COOKIE, SMM_PASSWORD, SMM_TABLE_IDS,
-                      SMM_USERNAME)
+                      SMM_COOKIE, SMM_PASSWORD, SMM_USERNAME)
 from supplychain.gfex import fetch_wbill
 from supplychain.message import build_message, build_quote_message
 from supplychain.sci99 import Sci99Error, fetch_n2_morning, login_cookie
-from supplychain.smm import SmmLoginError, build_session, fetch_metric, METRICS, _parse_table_ids
+from supplychain.smm import SmmLoginError, build_session, fetch_metric, METRICS
 
 log = logging.getLogger(__name__)
 
@@ -105,19 +104,18 @@ async def run_gfex_collection(trade_date: date | None = None,
     return summary
 
 
-SMM_DAILY_MAX_ROLLBACK_DAYS = 3  # SMM 每日指标非交易日回溯天数（价格每日发布，少量回溯即可）
-
-
 async def run_smm_collection(trade_date: date | None = None,
                              metrics: list[str] | None = None,
                              period: str | None = None,
                              trigger_type: str = 'MANUAL') -> dict:
-    """执行一次 SMM 采集：登录态构建（cookie 注入优先）→ 逐指标抓取 → HTTP 推送 Java。
+    """执行一次 SMM 采集：登录态构建（cookie 注入优先）→ 逐指标拉取时间序列 → 推送 Java。
 
+    取数走数据中台 user_data_complex_proto，单指标一次请求即取回回看窗口内全部数据点
+    （日报/周报/月报按原生周期返回；钢材等仅日度的指标在采集侧聚合为周/月均价）。
     period（daily/weekly/monthly）按指标官网更新周期过滤，配合调度侧拆分的
     日/周/月任务实现「跟随官网更新频率」；缺省采集全部指标。
-    登录失败不 crash：task 摘要标记 failed 并写明原因，同时推送空 entries 消息
-    （Java 侧落 FAILED 采集任务日志，与 gfex「全失败也推送」口径一致）。
+    登录失败/设备超限（10066）不 crash：task 摘要标记 failed 并写明原因，同时推送空
+    entries 消息（Java 侧落 FAILED 采集任务日志，与 gfex「全失败也推送」口径一致）。
     返回 {task_id, fetched, published, failed, errors, ...}（HTTP 触发响应口径）。
     """
     task_id = uuid.uuid4().hex
@@ -128,37 +126,27 @@ async def run_smm_collection(trade_date: date | None = None,
     target = trade_date or parse_trade_date(None)
 
     entries, errors = [], []
-    async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
+    async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
         session = await build_session(client, SMM_USERNAME, SMM_PASSWORD, SMM_COOKIE)
         errors.extend({'metric': '', 'error': w} for w in session.warnings)
 
         for code in wanted:
             metric = METRICS[code]
-            got = None
-            for offset in range(1 if metric['period'] != 'daily' else SMM_DAILY_MAX_ROLLBACK_DAYS):
-                probe = target - timedelta(days=offset)
-                try:
-                    got = await fetch_metric(client, session, SMM_BASE_URL, code, metric,
-                                             _parse_table_ids(SMM_TABLE_IDS), probe)
-                except SmmLoginError as exc:
-                    # 登录墙影响全部指标，直接终止本轮
-                    errors.append({'metric': code, 'error': str(exc)[:300]})
-                    got = None
-                    break
-                except Exception as exc:
-                    errors.append({'metric': code, 'error': str(exc)[:300]})
-                    log.warning('[smm-%s] %s 抓取失败: %s', code, probe, exc)
-                    break
-                if got:
-                    break
-            else:
-                errors.append({'metric': code, 'error': '回溯后仍无数据'})
+            try:
+                got = await fetch_metric(client, session, code, metric, target)
+            except SmmLoginError as exc:
+                # 登录墙/10066 设备超限影响全部指标，直接终止本轮
+                errors.append({'metric': code, 'error': str(exc)[:300]})
+                log.warning('[smm-%s] 取数终止: %s', code, exc)
+                break
+            except Exception as exc:
+                errors.append({'metric': code, 'error': str(exc)[:300]})
+                log.warning('[smm-%s] 抓取失败: %s', code, exc)
+                continue
             if got:
-                if got[0].data_date != target.isoformat():
-                    log.info('[smm-%s] %s 无当日数据，回溯至 %s', code, target, got[0].data_date)
                 entries.extend(got)
-            if any('登录态失效' in str(e.get('error', '')) for e in errors[-1:]):
-                break  # cookie 失效后无需继续逐指标请求
+            else:
+                errors.append({'metric': code, 'error': '回看窗口内无数据'})
 
     finished = datetime.now(timezone.utc)
     message = build_quote_message('smm', 'supplychain.smm.fetched', SOURCE_NAME_SMM, task_id,

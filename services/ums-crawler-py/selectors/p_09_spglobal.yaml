@@ -1,43 +1,41 @@
-# P-09 S&P Global（S&P Global Commodity Insights / Market Intelligence 研究，信源清单 P#09）
-# 勘察结论（2026-12-07）：
-# 1) 入口 .../research-insights/market-insights/energy-commodities 实测 **403**，响应头
-#    server: AkamaiGHost，响应体仅 ~2KB 错误页（引用 stagingciq.com）——Akamai Bot Manager
-#    拦截（非 Cloudflare）；Playwright 与 fetch_transport:curl 亦大概率被拒（无公开通道可证实）。
-# 2) 结论：不可达，非对抗原则下本网络无通道——占位 yaml + crawl_enabled=0；
-#    启用条件：海外出口/白名单或 Akamai 放行后，按本配置预置选择器联调（同 INT-05 FERC 情形）。
+# P-09 S&P Global（S&P Global Commodity Insights / Connect 会员研究，信源清单 P#09）
+# 勘察与联调结论（2026-12-08，实测跑通）：
+# 1) 公开站 www.spglobal.com 走 Akamai Bot Manager（entry 403）；connect.spglobal.com 为会员门户。
+# 2) 会话：合法会员账号在本机「有头」浏览器登录一次（Okta，仅需密码、未触发邮箱 OTP）即可过 Akamai
+#    （headless 被 403）。登录后 Connect 内部 API（proxy.connect.spglobal.com）可用会话 cookie 直接调，
+#    运行期免浏览器（httpx + cookie 即可）。
+# 3) 会话文件即 Playwright storage_state（含 cookie），路径由环境变量 UMS_SPG_STATE 指定
+#    （默认 /tmp/spg_state.json），**不入仓库**；过期时本机手动重跑登录脚本刷新。
+# 4) 数据接口（只读）：列表 POST /search/v2/documents（stream/offset/order=ByDate），
+#    详情 GET /masterviewer-api/v1/Document?source=phoenix&sourceId=<>；详情内 PDF 附件可下载并抽正文。
+# 5) 抓取范围：研究文章/洞察（BattStorageReports）+ 市场数据/预测（BattStorageMarketData）
+#    + 地理概况（BattStorageProfiles）+ 公司概况（BattStorageCompany），符合「两者都抓」。
 source_code: P-09
 source_name: S&P Global
-fetch_method: WEB
-entry_url: https://www.spglobal.com/en/research-insights/market-insights/energy-commodities
+connector: spg_connect
+fetch_method: API
+entry_url: https://connect.spglobal.com/gpe/clean-energy-tech/dashboard/cetbatteriesstorage
 language: en
-pagination: false
-max_pages: 1
-max_items: 30
-request_interval_sec: 8
 
-# 预置占位选择器（未联调，通道恢复后按真实结构修订）
-list_item_selector: 'div.research-insights-card, article'
-detail_link_selector: 'a::attr(href)'
-title_selector: 'h3 ::text, a ::text'
-exclude_link_patterns:
-  - '/subscribe'
-  - 'privacy'
-  - 'terms'
+# 抓取的 Connect 文档流（来自左导航 contentPayload.queryId）
+streams:
+  - BattStorageReports      # 报告与洞察（Insight / Strategic Report / Market Briefing）
+  - BattStorageMarketData   # 市场数据、预测与模型（Data）
+  - BattStorageProfiles     # 地理概况
+  - BattStorageCompany      # 公司概况
 
-title_selectors:
-  - 'h1 ::text'
-  - 'h1::text'
-  - 'meta[property="og:title"]::attr(content)'
-  - 'title::text'
-body_selectors:
-  - 'div.article-body ::text'
-  - 'article ::text'
-  - 'main ::text'
-date_selectors:
-  - 'meta[property="article:published_time"]::attr(content)'
-  - 'time::attr(datetime)'
-author_selectors:
-  - 'meta[name="author"]::attr(content)'
+# 分页与量控：每流最多 max_pages 页、每流最多 max_items_per_stream 条、全局最多 max_items 条
+pagination: true
+page_size: 30
+max_pages: 3
+max_items_per_stream: 60
+max_items: 200
+request_interval_sec: 3
+request_timeout_sec: 40
+
+# 详情内 PDF 附件（报告全文多在附件 PDF 中）：下载经 connect→file CDN 302 跳转，pypdf 抽正文并入 body
+follow_attachments: true
+max_attachments: 1
 
 headers:
   User-Agent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'

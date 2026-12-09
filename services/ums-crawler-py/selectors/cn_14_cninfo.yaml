@@ -1,0 +1,47 @@
+# CN-14 上市公司公告（企业签约/订单/中标公告，信源清单·新增，对应 T-C04）
+# 勘察结论（2026-12-08）：
+#   选定**巨潮资讯网 cninfo**（覆盖沪/深两市，单端点按关键词检索；SSE/SZSE 亦为 JSON 接口）。
+#   列表：POST http://www.cninfo.com.cn/new/hisAnnouncement/query
+#     Headers: Content-Type: application/x-www-form-urlencoded; charset=UTF-8
+#              X-Requested-With: XMLHttpRequest
+#              Referer: http://www.cninfo.com.cn/new/commonUrl?url=disclosure/list/notice
+#     Params : pageNum/pageSize/column=szse(覆盖深市并回带沪市)/tabName=fulltext/searchkey=储能/
+#              seDate=YYYY-MM-DD~YYYY-MM-DD/isHLtitle=true
+#     返回   : JSON announcements[] → secCode/secName/announcementTitle(含 <em> 高亮, strip_tags 去标签)/
+#              announcementTime(epoch 毫秒)/adjunctUrl(如 finalpage/2026-12-04/1225706075.PDF)
+#   详情：https://static.cninfo.com.cn/{adjunctUrl} → application/pdf 200；由 WebPageConnector
+#     按 PDF 识别（.PDF 后缀 + %PDF 魔数）走 pypdf 抽正文（ApiConnector 自动委托），
+#     标题/日期沿用列表条目（PDF 无独立日期元素）。
+#   故走 **ApiConnector（POST JSON + PDF 详情）**。用途：企业签约/订单/中标容量口径（T-C04）。
+source_code: CN-14
+source_name: 上市公司公告（巨潮资讯·签约/订单/中标）
+fetch_method: API
+http_method: POST
+api_url: 'http://www.cninfo.com.cn/new/hisAnnouncement/query'
+base_url: 'https://static.cninfo.com.cn/'   # detail_url = base_url + adjunctUrl（PDF，pypdf 抽取）
+list_query:
+  pageNum: '1'
+  pageSize: '30'
+  column: 'szse'          # szse 覆盖深市并回带沪市（实测 600995）
+  tabName: 'fulltext'
+  searchkey: '储能'
+  isHLtitle: 'true'
+page_param: 'pageNum'
+items_path: 'announcements'
+url_field: 'adjunctUrl'
+title_field: 'announcementTitle'
+strip_tags: true          # announcementTitle 含 <em>储能</em> 高亮标签，需去标签
+date_field: 'announcementTime'
+date_format: 'epoch_ms'
+max_pages: 3
+max_items: 60
+request_interval_sec: 3
+request_timeout_sec: 30
+language: zh-CN
+
+headers:
+  Content-Type: 'application/x-www-form-urlencoded; charset=UTF-8'
+  X-Requested-With: 'XMLHttpRequest'
+  Referer: 'http://www.cninfo.com.cn/new/commonUrl?url=disclosure/list/notice'
+  User-Agent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
+  Accept-Language: 'zh-CN,zh;q=0.9'
