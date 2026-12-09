@@ -51,6 +51,16 @@ public class JingcaiDepartmentPushService {
      */
     public DeptPushReport pushByDepartment() {
         Map<String, List<String>> groups = receiverResolver.resolveGroupedByDepartment();
+
+        // 测试阶段固定接收人覆盖：配置非空时所有分支只推给固定 userid（测试环境 cp_user 数据不可投递）
+        List<String> fixedReceivers = props.cardTestUserIdList();
+        if (!fixedReceivers.isEmpty()) {
+            log.info("测试模式：部门分组接收人被固定覆盖为 {}", fixedReceivers);
+            groups = new LinkedHashMap<>();
+            groups.put(JingcaiReceiverResolver.DEPT_SUPPLY_CHAIN, fixedReceivers);
+            groups.put(JingcaiReceiverResolver.DEPT_MARKETING, fixedReceivers);
+        }
+
         Map<String, Long> taskIds = new LinkedHashMap<>();
 
         // 供应链 → 供应链看板日报（单按钮）

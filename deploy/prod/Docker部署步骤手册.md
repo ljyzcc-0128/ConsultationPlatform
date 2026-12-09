@@ -183,6 +183,9 @@ UMS_JINGCAI_ANALYSISCARDLINK=http://<服务器IP>/analysis
 # ==================== 每日精选互动卡片推送（正式配置：按部门单聊投递）====================
 # 卡片消息模式：INTERACTIVE_CARD = 卡片平台模板逐人单聊投递（已真机验证）
 UMS_JINGCAI_CARD_MODE=INTERACTIVE_CARD
+# 【测试阶段专用】部门推送固定接收人（逗号分隔 userid/工号）：
+# 测试环境 cp_user 数据不可投递，非空时所有分组只推给固定用户；正式上线必须置空
+UMS_JINGCAI_CARD_TEST_USERIDS=971880798
 # 卡片平台已发布模板（「每日精选资讯卡片V2」）；CARD_TEMPLATE_ID 未配置时回退读 GROUP_CARD_TEMPLATE_ID
 UMS_JINGCAI_CARD_TEMPLATE_ID=7ecfebac-4746-4f6f-b653-2cda20230bef.schema
 # 同日重复推送不重复投递（outTrackId 按日期幂等，卡片不会刷屏）

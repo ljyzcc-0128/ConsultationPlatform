@@ -81,6 +81,8 @@ ums:
     group-footer-note: ${UMS_JINGCAI_GROUP_FOOTER_NOTE:}
     # 测试接收人（逗号分隔；支持登录账号/工号/钉钉userid，经 cp_user 表解析；非空时同一模板改走机器人单聊投递，只发给测试人不进群）
     group-test-user-ids: ${UMS_JINGCAI_GROUP_TEST_USERIDS:}
+    # 【测试阶段专用】部门推送固定接收人（逗号分隔 userid/工号）；非空时覆盖部门分组结果，正式上线必须置空
+    card-test-user-ids: ${UMS_JINGCAI_CARD_TEST_USERIDS:}
 
   xxl-job:
     enabled: ${UMS_XXL_JOB_ENABLED:false}

@@ -50,6 +50,13 @@ public class JingcaiProperties {
     /** 卡片形态：ACTION_CARD（工作通知 action_card，默认）/ AI_CARD（AI 卡片，免模板，代码生成）/ INTERACTIVE_CARD（互动卡片，需卡片平台模板） */
     private String cardMode = "ACTION_CARD";
 
+    /**
+     * 【测试阶段专用】部门推送固定接收人（逗号分隔钉钉 userid / 工号）。
+     * 非空时部门分组结果整体被覆盖：所有分支（供应链 + 市场部/产品部）只推给这些人。
+     * 用于测试环境 cp_user 数据不可投递的场景；正式上线置空即可恢复按部门推送。
+     */
+    private String cardTestUserIds;
+
     /** 是否渲染封面图（每日精选/日报卡片顶部整幅图） */
     private boolean bannerEnabled = true;
 
@@ -148,6 +155,20 @@ public class JingcaiProperties {
 
     public String getCardMode() { return cardMode; }
     public void setCardMode(String cardMode) { this.cardMode = cardMode; }
+
+    public String getCardTestUserIds() { return cardTestUserIds; }
+    public void setCardTestUserIds(String cardTestUserIds) { this.cardTestUserIds = cardTestUserIds; }
+
+    /** 部门推送固定测试接收人列表（逗号分隔，空配置返回空列表） */
+    public List<String> cardTestUserIdList() {
+        if (cardTestUserIds == null || cardTestUserIds.isBlank()) {
+            return List.of();
+        }
+        return java.util.Arrays.stream(cardTestUserIds.split("[,，]"))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+    }
 
     public boolean isBannerEnabled() { return bannerEnabled; }
     public void setBannerEnabled(boolean bannerEnabled) { this.bannerEnabled = bannerEnabled; }
