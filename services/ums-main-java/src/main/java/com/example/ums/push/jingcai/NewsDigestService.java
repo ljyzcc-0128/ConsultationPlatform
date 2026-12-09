@@ -172,25 +172,6 @@ public class NewsDigestService {
      *
      * @param bannerImg 头图公网 URL；为 null/空时传空串，由模板兜底占位图接管
      */
-    public Map<String, Object> buildCardVariables(List<DigestItem> items, String bannerImg) {
-        Map<String, Object> map = new LinkedHashMap<>();
-        map.put("cover_img", bannerImg == null || bannerImg.isBlank() ? "" : bannerImg.trim());
-        map.put("card_title", BANNER_TITLE);
-        map.put("card_subtitle", BANNER_SUB);
-        map.put("date_text", LocalDate.now().format(CN_DATE));
-
-        List<Map<String, Object>> newsList = new ArrayList<>();
-        for (DigestItem it : items) {
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("news_title", nullToEmpty(it.title()));
-            row.put("source", nullToEmpty(it.source()));
-            row.put("publish_time", nullToEmpty(it.timeText()));
-            newsList.add(row);
-        }
-        map.put("news_list", newsList);
-        return map;
-    }
-
     /**
      * 构建群聊每日精选互动卡片模板变量（变量名与卡片平台每日精选模板严格一致）。
      *

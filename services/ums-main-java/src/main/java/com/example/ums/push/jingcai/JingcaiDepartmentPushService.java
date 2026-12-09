@@ -81,9 +81,11 @@ public class JingcaiDepartmentPushService {
             if (items.isEmpty() && !interactive) {
                 log.warn("资讯每日精选无当日内容，跳过市场部/产品部推送");
             } else if (interactive) {
-                // 钉钉互动卡片：按卡片平台模板渲染（头图/标题/日期/循环列表/双按钮/备注），
-                // 逐接收人投放到 IM 机器人单聊；变量名与模板严格一致，必填缺失直接终止并告警
-                Map<String, Object> vars = newsDigestService.buildCardVariables(items, cardSender.bannerUrl("news"));
+                // 钉钉互动卡片：按卡片平台每日精选模板（7ecfebac，真机已验证）渲染，
+                // 按部门分组逐接收人投放到 IM 机器人单聊。变量名与模板严格一致
+                // （bannerTitle/dateText/newsList/...），必填缺失直接终止并告警。
+                // outTrackId 前缀按日期（不含运行时间戳）：同日重复推送命中同卡，跳过不重复投递
+                Map<String, Object> vars = newsDigestService.buildGroupCardVariables(items, cardSender.bannerUrl("news"));
                 int delivered = cardSender.sendInteractiveCard(vars, Map.of(), newsReceivers,
                         "jingcai-news-" + LocalDate.now().format(YMD) + "-");
                 taskIds.put(groupKey, (long) delivered);

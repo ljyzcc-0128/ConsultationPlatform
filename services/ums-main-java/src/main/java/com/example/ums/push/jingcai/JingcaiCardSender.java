@@ -160,18 +160,19 @@ public class JingcaiCardSender {
         }
         requireConfigured(props.getAppKey(), "ums.jingcai.app-key / UMS_JINGCAI_APP_KEY");
         requireConfigured(props.getAppSecret(), "ums.jingcai.app-secret / UMS_JINGCAI_APP_SECRET");
-        requireConfigured(props.getCardTemplateId(), "ums.jingcai.card-template-id / UMS_JINGCAI_CARD_TEMPLATE_ID");
+        // 模板优先级：UMS_JINGCAI_CARD_TEMPLATE_ID，未配置时回退 UMS_JINGCAI_GROUP_CARD_TEMPLATE_ID
+        String templateId = props.getCardTemplateId() != null && !props.getCardTemplateId().isBlank()
+                ? props.getCardTemplateId() : props.getGroupCardTemplateId();
+        requireConfigured(templateId,
+                "ums.jingcai.card-template-id / UMS_JINGCAI_CARD_TEMPLATE_ID（或 UMS_JINGCAI_GROUP_CARD_TEMPLATE_ID）");
         if (receivers == null || receivers.isEmpty()) {
             throw new BadCredentialsException("互动卡片接收人列表为空");
         }
-        validateCardVariables(cardParamMap);
+        validateGroupCardVariables(cardParamMap);
         String robotCode = resolveRobotCode();
         String token = accessToken();
-        // 每次推送唯一运行标记：outTrackId 追加它，避免同日重复触发命中已存在卡片（param.idempotencyConflict）
-        String runTag = Long.toString(System.currentTimeMillis(), 36);
-        log.info("互动卡片推送开始: template={} receivers={} newsListSize={} coverImg={}",
-                props.getCardTemplateId(), receivers.size(), newsListSize(cardParamMap),
-                cardParamMap.get("cover_img"));
+        log.info("互动卡片推送开始: template={} receivers={} newsListSize={}",
+                templateId, receivers.size(), newsListSize(cardParamMap));
 
         int delivered = 0;
         for (String userId : receivers) {
@@ -182,12 +183,16 @@ public class JingcaiCardSender {
             if (cardMediaIdParamMap != null && !cardMediaIdParamMap.isEmpty()) {
                 cardData.put("cardMediaIdParamMap", cardMediaIdParamMap);
             }
+            // 已真机验证的参数组合（官方 tutorial 口径）：spaceId 用 userId +
+            // imRobotOpenSpaceModel 注册场域（缺它会 "spaces of card is empty"）+
+            // deliverModel 只带 {robotCode, spaceType}
             Map<String, Object> body = new java.util.LinkedHashMap<>();
-            body.put("cardTemplateId", props.getCardTemplateId());
-            body.put("outTrackId", truncate(outTrackIdPrefix + runTag + "-" + userId, 64));
+            body.put("cardTemplateId", templateId);
+            body.put("outTrackId", truncate(outTrackIdPrefix + userId, 64));
             body.put("openSpaceId", "dtv1.card//IM_ROBOT." + userId);
-            body.put("imRobotOpenDeliverModel", Map.of("spaceType", "IM_ROBOT", "robotCode", robotCode));
             body.put("cardData", cardData);
+            body.put("imRobotOpenSpaceModel", Map.of("supportForward", true));
+            body.put("imRobotOpenDeliverModel", Map.of("spaceType", "IM_ROBOT", "robotCode", robotCode));
 
             String json;
             try {
@@ -205,20 +210,21 @@ public class JingcaiCardSender {
 
             JsonNode resp = executeForJsonIdempotent(request, "互动卡片投放");
             if (resp == null) {
-                // 同一 outTrackId 当天已创建（param.idempotencyConflict）：视为已投放，跳过重复创建
+                // 同日同接收人 outTrackId 已存在（param.idempotencyConflict）：卡片已送达，跳过避免重复刷屏
+                log.info("互动卡片当日已推送，跳过重复投递: userId={}", userId);
                 delivered++;
                 continue;
             }
-            // 成功返回 {"processQueryKey":"..."}；失败返回 {"code":..,"message":..}
             if (resp.hasNonNull("code")) {
                 String code = resp.path("code").asText();
                 String message = resp.path("message").asText("unknown");
                 log.error("互动卡片投放失败 userId={} code={} message={}", userId, code, message);
                 throw new BadCredentialsException("互动卡片投放失败：" + message + "（code=" + code + "）");
             }
+            assertDeliverySuccess(resp, "互动卡片投放", "userId=" + userId);
             delivered++;
         }
-        log.info("互动卡片投放成功: template={} receivers={}", props.getCardTemplateId(), delivered);
+        log.info("互动卡片投放成功: template={} receivers={}", templateId, delivered);
         return delivered;
     }
 
@@ -325,6 +331,15 @@ public class JingcaiCardSender {
             log.error("{}投递失败 target={} code={} message={}", scene, targetDesc, code, message);
             throw new BadCredentialsException(scene + "投递失败：" + message + "（code=" + code + "）");
         }
+        assertDeliverySuccess(resp, scene, targetDesc);
+        return resp;
+    }
+
+    /**
+     * 校验投递响应的 deliverResults 每一项 success 标志（外层 success:true 不代表全部
+     * 投递成功）。响应兼容两种结构：{@code result.deliverResults:[...]} 与 {@code result:[...]}。
+     */
+    private void assertDeliverySuccess(JsonNode resp, String scene, String targetDesc) {
         JsonNode results = resp.path("result").path("deliverResults");
         if (!results.isArray() || results.isEmpty()) {
             results = resp.path("result");
@@ -340,7 +355,6 @@ public class JingcaiCardSender {
                 }
             }
         }
-        return resp;
     }
 
     /**
@@ -459,28 +473,6 @@ public class JingcaiCardSender {
             }
         }
         return out;
-    }
-
-    /**
-     * 互动卡片必填变量校验：必填项缺失直接抛错终止本次推送，避免发出残缺卡片。
-     *
-     * <p>必填（与卡片平台固定模板变量一致）：card_title / date_text / news_list。
-     * cover_img 为头图，模板已配置兜底占位图，缺失时只告警不终止。
-     */
-    private void validateCardVariables(Map<String, Object> cardParamMap) {
-        if (cardParamMap == null || cardParamMap.isEmpty()) {
-            throw new BadCredentialsException("互动卡片变量为空，已终止本次推送");
-        }
-        for (String key : List.of("card_title", "date_text", "news_list")) {
-            Object v = cardParamMap.get(key);
-            if (v == null || (v instanceof String s && s.isBlank())) {
-                throw new BadCredentialsException("互动卡片必填变量缺失：" + key + "，已终止本次推送");
-            }
-        }
-        Object img = cardParamMap.get("cover_img");
-        if (img == null || (img instanceof String s && s.isBlank())) {
-            log.warn("互动卡片头图 cover_img 为空，卡片将使用模板兜底占位图");
-        }
     }
 
     /** news_list / newsList 条数（仅用于日志） */
