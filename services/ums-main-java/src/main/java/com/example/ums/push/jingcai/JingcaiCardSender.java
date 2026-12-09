@@ -297,6 +297,8 @@ public class JingcaiCardSender {
         body.put("cardTemplateId", templateId);
         body.put("outTrackId", outTrackId);
         body.put("openSpaceId", openSpaceId);
+        // openSpaceId 使用 unionId（IM_ROBOT 场域），必须声明 unionId 模式（默认 1=userId 模式会导致 spaceId is illegal）
+        body.put("userIdType", 2);
         body.put("cardData", cardData);
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(CARD_CREATE_URL))
@@ -320,6 +322,7 @@ public class JingcaiCardSender {
      * 中每一项的 success 标志（外层 success:true 不代表全部投递成功）。
      */
     private void deliverCardInstance(Map<String, Object> body, String token, String scene, String targetDesc) {
+        body.put("userIdType", 2);
         String json;
         try {
             json = objectMapper.writeValueAsString(body);
