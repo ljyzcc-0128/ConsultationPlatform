@@ -62,8 +62,6 @@ _TAIL_MARKERS = ('免责声明', '风险提示', '法律声明', '特别声明',
                  '撰写：', '本网站')
 # 文章顶部 AI 摘要段落的结束标记（人工智能生成摘要后紧跟此提示）
 _SUMMARY_TAIL_MARKER = '内容由AI生成'
-# 文章标题中的发布日期「（20261208）」/「（2026-12-08）」
-_ARTICLE_DATE_RE = re.compile(r'(\d{4})[年\-/]?(\d{1,2})[月\-/]?(\d{1,2})')
 
 
 class Sci99Error(Exception):
@@ -198,26 +196,19 @@ def _extract_summary(text: str) -> str:
     return summary
 
 
-def _article_date(title: str, text: str, target: date_cls) -> date_cls:
-    """文章日期：优先标题「（yyyyMMdd）」，其次表格价格日期，回退采集目标日"""
-    m = _ARTICLE_DATE_RE.search(title or '')
-    if m:
-        try:
-            return date_cls(int(m.group(1)), int(m.group(2)), int(m.group(3)))
-        except ValueError:
-            pass
-    return parse_price_date(text, target) or target
-
-
-def parse_commentary(text: str, target: date_cls, title: str = '') -> dict | None:
+def parse_commentary(text: str, price_date: date_cls) -> dict | None:
     """解析正文「2. 影响当期市场价格变化的关键因素」「3. 趋势预判」及行情点评摘要。
-    两块文本均缺失时返回 None；返回 {comment_date, region, summary, factors, trend}。"""
+    两块文本均缺失时返回 None；返回 {comment_date, region, summary, factors, trend}。
+
+    点评日期与价格数据日（表头「MM月DD日」）对齐，而非文章标题的发布日：早间提示
+    在发布日（T）发布上一交易日（T-1）的收盘价与点评，前端日期下拉与点评查询都按
+    数据日（T-1）口径，二者必须一致，否则点评会被「comment_date <= 所选日期」过滤掉。"""
     factors = _extract_section(text, _FACTOR_HEADING_RE, '趋势预判')
     trend = _extract_section(text, _TREND_HEADING_RE)
     if not factors and not trend:
         return None
     return {
-        'comment_date': _article_date(title, text, target).isoformat(),
+        'comment_date': price_date.isoformat(),
         'region': REGION,
         'summary': _extract_summary(text),
         'factors': factors,
@@ -247,8 +238,8 @@ def parse_markets(text: str) -> list[tuple[str, float, str]]:
     return []
 
 
-def parse_article(html: str, url: str, target: date_cls,
-                  title: str = '') -> tuple[list[QuoteEntry], dict | None]:
+def parse_article(html: str, url: str, target: date_cls
+                  ) -> tuple[list[QuoteEntry], dict | None]:
     """文章页 HTML → (华东区块逐市场 QuoteEntry 列表, 文章级点评/关键因素/趋势预判)；
     data_date 取表头价格日期；市场行/价格未解析出时抛 Sci99Error（计为该指标失败）"""
     text = extract_text(html)
@@ -261,7 +252,8 @@ def parse_article(html: str, url: str, target: date_cls,
                           region=REGION, subject=market,
                           raw={'article_url': url, 'market': market, 'diff': diff})
                for market, value, diff in rows]
-    return entries, parse_commentary(text, target, title)
+    # 点评日期复用价格数据日，与 point_date 对齐（见 parse_commentary 说明）
+    return entries, parse_commentary(text, price_date)
 
 
 _TITLE_DATE_RE = re.compile(r'(\d{4})(\d{2})(\d{2})')
@@ -300,7 +292,7 @@ async def fetch_n2_morning(client: httpx.AsyncClient, cookie: str, base_url: str
     else:
         log.warning('[sci99] 列表未匹配到 %s 当日期号文章，回退最新一篇《%s》', target, title)
     article = await _get_html(client, url, _session_headers(cookie))
-    entries, commentary = parse_article(article.text, url, target, title)
+    entries, commentary = parse_article(article.text, url, target)
     for e in entries:
         e.raw['article_title'] = title
     return entries, commentary
