@@ -78,30 +78,34 @@ public class JingcaiBannerRenderer {
         return render("储能资讯平台", "供应链日报", dateLine());
     }
 
-    /** 标准卡片头图尺寸（1280×640，2:1；与卡片 image 模块 ratio 一致，显示时不被裁切放大） */
-    private static final int COMPACT_W = 1280;
-    private static final int COMPACT_H = 640;
+    /** 卡片头图输出尺寸（640×320，2:1；与 image 模块 ratio 一致；像素宽度减半避免把卡片撑宽） */
+    private static final int COMPACT_W = 640;
+    private static final int COMPACT_H = 320;
+
+    /** 头图绘制画布（2 倍分辨率，先按 1280×640 绘制再降采样输出，保证排版坐标不变、文字清晰） */
+    private static final int COMPACT_DRAW_W = 1280;
+    private static final int COMPACT_DRAW_H = 640;
 
     /**
-     * 标准卡片头图（1280×640，2:1）：整幅铺满——左侧浅蓝渐变 + 文字 + 右侧实景配图，
-     * 无右侧留白，内容占满整个 2:1 画布。用于互动卡片普通版顶部横幅：
-     * 画布比例与卡片 image 模块的 ratio(2:1) 一致，显示时不被裁切。
+     * 标准卡片头图（输出 640×320，2:1）：整幅铺满——左侧浅蓝渐变 + 文字 + 右侧实景配图，
+     * 无右侧留白，内容占满整个 2:1 画布。先按 1280×640 绘制再降采样到 640×320：
+     * 排版坐标不变，仅把 PNG 像素宽度减半，避免 autoLayout=false 时头图把卡片撑宽。
      *
      * @return PNG 字节；渲染失败返回 null（调用方跳过该头图）
      */
     public byte[] renderCompactDigest() {
-        BufferedImage image = new BufferedImage(COMPACT_W, COMPACT_H, BufferedImage.TYPE_INT_RGB);
-        Graphics2D g = image.createGraphics();
+        BufferedImage canvas = new BufferedImage(COMPACT_DRAW_W, COMPACT_DRAW_H, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = canvas.createGraphics();
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
                     RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             // 整幅铺满：左浅蓝 → 右白水平渐变（不再保留右侧留白）
-            g.setPaint(new GradientPaint(0, 0, new Color(0xE4F0FE), COMPACT_W, 0, new Color(0xFFFFFF)));
-            g.fillRect(0, 0, COMPACT_W, COMPACT_H);
+            g.setPaint(new GradientPaint(0, 0, new Color(0xE4F0FE), COMPACT_DRAW_W, 0, new Color(0xFFFFFF)));
+            g.fillRect(0, 0, COMPACT_DRAW_W, COMPACT_DRAW_H);
             // 实景照片：右侧约 48% 宽、满高（左缘渐隐融进底色）
-            int photoX = COMPACT_W * 52 / 100;
-            drawPhoto(g, photoX, 0, COMPACT_W - photoX, COMPACT_H);
+            int photoX = COMPACT_DRAW_W * 52 / 100;
+            drawPhoto(g, photoX, 0, COMPACT_DRAW_W - photoX, COMPACT_DRAW_H);
 
             paintBolt(g, 64, 236, 44, 54, new Color(0x2FB463));
             g.setColor(new Color(0x1E9B58));
@@ -117,6 +121,17 @@ public class JingcaiBannerRenderer {
             g.drawString(dateLine(), 66, 520);
         } finally {
             g.dispose();
+        }
+        // 降采样到 640×320 输出
+        BufferedImage image = new BufferedImage(COMPACT_W, COMPACT_H, BufferedImage.TYPE_INT_RGB);
+        Graphics2D sg = image.createGraphics();
+        try {
+            sg.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                    RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            sg.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            sg.drawImage(canvas, 0, 0, COMPACT_W, COMPACT_H, null);
+        } finally {
+            sg.dispose();
         }
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             ImageIO.write(image, "png", out);

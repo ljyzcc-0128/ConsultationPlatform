@@ -338,7 +338,9 @@ public class JingcaiCardSender {
         }
 
         Map<String, Object> cardData = new java.util.LinkedHashMap<>();
-        cardData.put("config", map("autoLayout", true, "enableForward", true));
+        // autoLayout=false：卡片宽度自适应内容而非撑满容器，用于把卡片整体收窄（配合更窄的头图）；
+        // 若客户端仍强制满宽则此路不通，需真机验证
+        cardData.put("config", map("autoLayout", false, "enableForward", true));
         cardData.put("contents", contents);
         String cardDataJson = toJson(cardData);
         String runTag = Long.toString(System.currentTimeMillis(), 36);
