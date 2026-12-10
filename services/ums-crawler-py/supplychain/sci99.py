@@ -25,6 +25,7 @@ from datetime import date as date_cls
 from pathlib import Path
 
 import httpx
+from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
 from settings import SCI99_LOGIN_URL, SCI99_PASSWORD, SCI99_STORAGE_FILE, SCI99_USERNAME
 
@@ -69,14 +70,45 @@ class Sci99Error(Exception):
     """卓创抓取失败（登录墙/结构变化/未解析出价格）——调用方记为采集失败，不 crash"""
 
 
+# 完整浏览器 UA：截断的 UA（缺 KHTML/Chrome/Safari 段）是 WAF 的常见爬虫判定特征，
+# 且需与 Playwright 登录上下文保持一致（同一会话指纹）
+_BROWSER_UA = ('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 '
+               '(KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36')
+
+
 def _session_headers(cookie: str) -> dict:
     headers = {
-        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
+        'User-Agent': _BROWSER_UA,
         'Referer': 'https://www.sci99.com/',
     }
     if cookie.strip():
         headers['Cookie'] = cookie.strip()
     return headers
+
+
+def _retryable(exc: BaseException) -> bool:
+    """可退避重试的异常：传输层异常（连接失败/读写超时）与服务端 5xx。
+
+    403/429 属限流或 IP 封禁，重试只会加重封禁，故不重试。
+    """
+    if isinstance(exc, httpx.TransportError):
+        return True
+    return isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code >= 500
+
+
+@retry(retry=retry_if_exception(_retryable),
+       stop=stop_after_attempt(3),
+       wait=wait_exponential(multiplier=2, min=3, max=20),
+       reraise=True)
+async def _get_html(client: httpx.AsyncClient, url: str, headers: dict) -> httpx.Response:
+    """带退避重试的 GET（3 次，2→4→8 秒封顶 20 秒）；403/429 直接失败不做重试"""
+    resp = await client.get(url, headers=headers)
+    if resp.status_code in (403, 429):
+        raise Sci99Error(
+            f'卓创返回 {resp.status_code}（{url}）：疑似出口 IP 被限流或封禁，'
+            f'请降低采集频率或联系卓创确认访问白名单')
+    resp.raise_for_status()
+    return resp
 
 
 def extract_text(html: str) -> str:
@@ -251,8 +283,7 @@ async def fetch_n2_morning(client: httpx.AsyncClient, cookie: str, base_url: str
                           ) -> tuple[list[QuoteEntry], dict | None]:
     """抓当日氮气早间提示 → (QuoteEntry 列表(华东逐市场一条), 文章级点评/关键因素/趋势预判)；
     列表/正文/价格任一环节失败抛 Sci99Error"""
-    resp = await client.get(morning_url, headers=_session_headers(cookie))
-    resp.raise_for_status()
+    resp = await _get_html(client, morning_url, _session_headers(cookie))
     content_type = resp.headers.get('content-type', '')
     if 'html' not in content_type.lower() and 'text' not in content_type.lower():
         raise Sci99Error(f'列表页返回非 HTML（登录态失效），请更新 SCI99_COOKIE '
@@ -268,8 +299,7 @@ async def fetch_n2_morning(client: httpx.AsyncClient, cookie: str, base_url: str
             break
     else:
         log.warning('[sci99] 列表未匹配到 %s 当日期号文章，回退最新一篇《%s》', target, title)
-    article = await client.get(url, headers=_session_headers(cookie))
-    article.raise_for_status()
+    article = await _get_html(client, url, _session_headers(cookie))
     entries, commentary = parse_article(article.text, url, target, title)
     for e in entries:
         e.raw['article_title'] = title
@@ -366,10 +396,7 @@ def _login_sync(username: str, password: str, login_url: str, storage_file: str)
                         return _cookies_to_header(cookies)
                 ctx.close()  # 无有效会话 / 已过期 / 临期（可自动登录）→ 走重新登录
 
-            ctx = browser.new_context(
-                user_agent='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '
-                           'AppleWebKit/537.36 (KHTML, like Gecko) '
-                           'Chrome/146.0.0.0 Safari/537.36')
+            ctx = browser.new_context(user_agent=_BROWSER_UA)
             page = ctx.new_page()
             page.goto(login_url, wait_until='domcontentloaded', timeout=40000)
             page.wait_for_timeout(3000)
