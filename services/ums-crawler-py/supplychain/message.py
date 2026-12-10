@@ -70,10 +70,12 @@ def build_message(task_id: str, entries: list, errors: list,
 
 
 def build_quote_message(kind: str, event: str, source_name: str, task_id: str, entries: list,
-                        errors: list, trigger_type: str, started_at: str, finished_at: str) -> dict:
+                        errors: list, trigger_type: str, started_at: str, finished_at: str,
+                        commentary: dict | None = None) -> dict:
     """构造 SMM/卓创任务级消息体：一次触发一条消息，entries 含全部指标点；
-    全指标失败也推送（entries 可为空），保证 Java 侧能落采集任务日志。"""
-    return {
+    全指标失败也推送（entries 可为空），保证 Java 侧能落采集任务日志。
+    commentary 为文章级文本（点评/关键因素/趋势预判，仅卓创有），可选。"""
+    message = {
         'kind': kind,
         'schema_version': SCHEMA_VERSION,
         'event': event,
@@ -88,3 +90,6 @@ def build_quote_message(kind: str, event: str, source_name: str, task_id: str, e
         'errors': errors,
         'entries': [_quote_entry_dict(e) for e in entries],
     }
+    if commentary:
+        message['commentary'] = commentary
+    return message

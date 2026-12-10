@@ -734,6 +734,11 @@ body.theme-cool {
   margin-bottom: 16px;
 }
 
+/* 原材料看板 KPI 行：仅 2 张卡片（碳酸锂今日均价 / 监测品类数量） */
+.sc-kpi-grid-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
 .sc-kpi-card {
   background: var(--surface-raised);
   border: 1px solid var(--line);
@@ -819,6 +824,16 @@ body.theme-cool {
   color: var(--muted);
 }
 
+/* 走势卡片 tab（原材料品类 / 氮气）：组居中于面板头，副标题独立成行 */
+.sc-tabs {
+  align-self: center;
+}
+
+.sc-panel > .sc-panel-sub {
+  margin: 0 0 14px;
+  font-size: 13px;
+}
+
 .sc-split {
   display: grid;
   grid-template-columns: 2fr 1fr;
@@ -848,6 +863,230 @@ body.theme-cool {
 @media (max-width: 560px) {
   .sc-kpi-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- SC-001 时间区间联动：涨跌配色 + 区间均价 + 走势/品类列表 ---------- */
+/* 本模块涨跌语义色：上涨橙 / 下跌深绿 / 持平灰（覆盖全局红涨绿跌口径） */
+.sc-page {
+  --trend-up: #e8843c;
+  --trend-up-soft: rgba(232, 132, 60, .12);
+  --trend-down: #2f7d4f;
+  --trend-down-soft: rgba(47, 125, 79, .12);
+}
+
+/* 看板次要文字整体加深（面板副标题 / 点评正文 / 列表注脚 / 图表轴标签），仅作用于本页 */
+body.theme-minimal .sc-page {
+  --muted: #2f3833;
+}
+
+body.theme-cool .sc-page {
+  --muted: #d3dcd7;
+}
+
+.ind-chip.flat {
+  color: var(--muted);
+  background: var(--surface-muted);
+}
+
+/* 第二行大卡片：左侧固定尺寸走势图 + 右侧品类列表 */
+.sc-market-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 18px;
+  align-items: start;
+}
+
+.sc-market-chart {
+  min-width: 0;
+}
+
+.sc-market-side {
+  min-width: 0;
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
+}
+
+.sc-side-title {
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.sc-cat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.sc-cat-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'dot name change'
+    'dot avg change';
+  align-items: center;
+  gap: 0 10px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+
+/* 品类色标：与走势曲线颜色一一对应 */
+.sc-cat-dot {
+  grid-area: dot;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.sc-cat-item:hover {
+  background: var(--surface-muted);
+}
+
+/* 氮气地区价格行：只读展示，无 hover / 选中态 */
+.sc-cat-static {
+  cursor: default;
+}
+
+.sc-cat-static:hover {
+  background: transparent;
+}
+
+
+
+.sc-cat-item.active {
+  background: color-mix(in srgb, var(--sc-m1) 10%, transparent);
+  border-color: color-mix(in srgb, var(--sc-m1) 38%, transparent);
+}
+
+.sc-cat-name {
+  grid-area: name;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.sc-cat-avg {
+  grid-area: avg;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-cat-avg em {
+  margin-left: 4px;
+  font-style: normal;
+  font-size: 11px;
+  opacity: .8;
+}
+
+.sc-cat-change {
+  grid-area: change;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-cat-change.up {
+  color: var(--trend-up);
+}
+
+.sc-cat-change.down {
+  color: var(--trend-down);
+}
+
+.sc-cat-change.flat {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* 氮气右侧点评：影响当期价格关键因素 / 趋势预判（数据来源 cp_market_commentary） */
+.sc-commentary {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sc-comment-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* 关键因素小标题：供应 / 需求 / 市场心态及其他 */
+.sc-factor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.sc-factor-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sc-factor-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sc-factor-body {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.sc-comment-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sc-comment-title::before {
+  content: '';
+  width: 3px;
+  height: 13px;
+  border-radius: 2px;
+  background: var(--chart-1);
+}
+
+.sc-comment-body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+
+@media (max-width: 900px) {
+  .sc-market-split {
+    grid-template-columns: 1fr;
+  }
+  .sc-market-side {
+    padding-top: 12px;
+    padding-left: 0;
+    border-top: 1px solid var(--line);
+    border-left: none;
   }
 }
 

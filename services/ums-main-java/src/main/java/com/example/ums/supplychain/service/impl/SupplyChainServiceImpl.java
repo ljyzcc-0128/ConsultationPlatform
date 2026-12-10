@@ -4,16 +4,19 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.ums.supplychain.dto.IndicatorPointDto;
 import com.example.ums.supplychain.dto.IndicatorSeriesDto;
 import com.example.ums.supplychain.dto.InventoryBlockDto;
+import com.example.ums.supplychain.dto.MarketCommentaryDto;
 import com.example.ums.supplychain.dto.SupplierUpdateDto;
 import com.example.ums.supplychain.dto.TradeRecordDto;
 import com.example.ums.supplychain.mapper.IndicatorPointMapper;
 import com.example.ums.supplychain.mapper.IndicatorSeriesMapper;
 import com.example.ums.supplychain.mapper.InventorySeriesMapper;
+import com.example.ums.supplychain.mapper.MarketCommentaryMapper;
 import com.example.ums.supplychain.mapper.SupplierUpdateMapper;
 import com.example.ums.supplychain.mapper.TradeRecordMapper;
 import com.example.ums.supplychain.model.CpIndicatorPoint;
 import com.example.ums.supplychain.model.CpIndicatorSeries;
 import com.example.ums.supplychain.model.CpInventorySeries;
+import com.example.ums.supplychain.model.CpMarketCommentary;
 import com.example.ums.supplychain.model.CpSupplierUpdate;
 import com.example.ums.supplychain.model.CpTradeRecord;
 import com.example.ums.supplychain.service.SupplyChainService;
@@ -41,6 +44,7 @@ public class SupplyChainServiceImpl implements SupplyChainService {
     private final InventorySeriesMapper inventorySeriesMapper;
     private final TradeRecordMapper tradeRecordMapper;
     private final SupplierUpdateMapper supplierUpdateMapper;
+    private final MarketCommentaryMapper marketCommentaryMapper;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -75,12 +79,12 @@ public class SupplyChainServiceImpl implements SupplyChainService {
                     .map(p -> new IndicatorSeriesDto.SubjectPoint(
                             p.getSubject(), p.getValue(), p.getPointDate()))
                     .toList();
-            // 多市场按日趋势：取最新 3 个交易日（升序），每日内各市场主体价格快照
+            // 多市场按日趋势：取最新 7 个交易日（升序），每日内各市场主体价格快照
             List<LocalDate> trendDates = subjectPoints.stream()
                     .map(CpIndicatorPoint::getPointDate)
                     .distinct()
                     .sorted(java.util.Comparator.reverseOrder())
-                    .limit(3)
+                    .limit(7)
                     .sorted()
                     .toList();
             List<IndicatorSeriesDto.SubjectDayDto> subjectTrend = trendDates.stream()
@@ -95,6 +99,29 @@ public class SupplyChainServiceImpl implements SupplyChainService {
                     s.getDataScope(), s.getSourceName(), s.getLatestValue(),
                     s.getMomChange(), pointDtos, subjects, subjectTrend);
         }).toList();
+    }
+
+    @Override
+    public MarketCommentaryDto getLatestCommentary(String seriesCode, LocalDate date) {
+        if (seriesCode == null || seriesCode.isBlank()) {
+            return null;
+        }
+        LambdaQueryWrapper<CpMarketCommentary> wrapper = new LambdaQueryWrapper<CpMarketCommentary>()
+                .eq(CpMarketCommentary::getSeriesCode, seriesCode.trim());
+        // 日期回看：仅取所选日期（含当天）之前入库的点评，避免「未来点评」提前泄露
+        if (date != null) {
+            wrapper.le(CpMarketCommentary::getCommentDate, date);
+        }
+        List<CpMarketCommentary> rows = marketCommentaryMapper.selectList(
+                wrapper.orderByDesc(CpMarketCommentary::getCommentDate)
+                        .orderByDesc(CpMarketCommentary::getId)
+                        .last("LIMIT 1"));
+        if (rows.isEmpty()) {
+            return null;
+        }
+        CpMarketCommentary c = rows.get(0);
+        return new MarketCommentaryDto(c.getSeriesCode(), c.getCommentDate(), c.getRegion(),
+                c.getSummary(), c.getFactors(), c.getTrend(), c.getSourceName());
     }
 
     @Override

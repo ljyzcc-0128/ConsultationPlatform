@@ -27,7 +27,8 @@ public record QuoteMessage(
         Integer fetched,
         Integer failed,
         List<String> errors,
-        List<Entry> entries
+        List<Entry> entries,
+        Commentary commentary
 ) {
     /** 一条外部行情/库存/排产指标点 */
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -41,5 +42,15 @@ public record QuoteMessage(
             String unit,            // 单位（元/吨、万吨、吨）
             String region,          // 适用区域（华东等，全国性留空）
             Map<String, Object> raw // 接口原始行（排查归档用，不落库）
+    ) {}
+
+    /** 卓创正文文章级文本（点评/关键因素/趋势预判），随当日文章一并上送落库 */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Commentary(
+            String comment_date,    // 文章日期 yyyy-MM-dd
+            String region,          // 适用区域（华东）
+            String summary,         // 行情点评摘要
+            String factors,         // 影响当期市场价格变化的关键因素
+            String trend            // 趋势预判
     ) {}
 }

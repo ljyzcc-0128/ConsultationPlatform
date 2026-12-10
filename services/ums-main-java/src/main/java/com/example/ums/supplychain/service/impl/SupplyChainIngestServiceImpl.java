@@ -3,9 +3,11 @@ package com.example.ums.supplychain.service.impl;
 import com.example.ums.supplychain.mapper.IndicatorChangeEventMapper;
 import com.example.ums.supplychain.mapper.IndicatorPointMapper;
 import com.example.ums.supplychain.mapper.IndicatorSeriesMapper;
+import com.example.ums.supplychain.mapper.MarketCommentaryMapper;
 import com.example.ums.supplychain.mapper.ScCollectionTaskMapper;
 import com.example.ums.supplychain.model.CpChangeEvent;
 import com.example.ums.supplychain.model.CpIndicatorPoint;
+import com.example.ums.supplychain.model.CpMarketCommentary;
 import com.example.ums.supplychain.model.CpScCollectionTask;
 import com.example.ums.supplychain.model.GfexWbillMessage;
 import com.example.ums.supplychain.model.QuoteMessage;
@@ -55,11 +57,17 @@ public class SupplyChainIngestServiceImpl implements SupplyChainIngestService {
     /** 报价类指标 series code 前缀（Python 侧单一事实源，Java 防脏数据校验） */
     static final String PREFIX_SMM = "smm-";
     static final String PREFIX_SCI99 = "sci99-";
+    /** 卓创氮气华东早间提示对应指标序列（正文文本归属该序列） */
+    static final String SCI99_SERIES_N2_EASTCHINA = "sci99-n2-eastchina";
+    static final String SCI99_REGION = "华东";
+    /** 点评摘要落 cp_market_commentary.summary 的列宽上限 */
+    static final int SUMMARY_MAX_LEN = 500;
 
     private final IndicatorSeriesMapper seriesMapper;
     private final IndicatorPointMapper pointMapper;
     private final IndicatorChangeEventMapper changeEventMapper;
     private final ScCollectionTaskMapper taskMapper;
+    private final MarketCommentaryMapper commentaryMapper;
 
     @Override
     public int ingest(GfexWbillMessage message) {
@@ -202,7 +210,60 @@ public class SupplyChainIngestServiceImpl implements SupplyChainIngestService {
 
     @Override
     public int ingestSci99(QuoteMessage message) {
-        return ingestQuote(message, PREFIX_SCI99, METHODOLOGY_SCI99);
+        int saved = ingestQuote(message, PREFIX_SCI99, METHODOLOGY_SCI99);
+        ingestCommentary(message);
+        return saved;
+    }
+
+    /**
+     * 卓创正文文章级文本（点评/关键因素/趋势预判）落 cp_market_commentary（幂等，按
+     * 序列+日期+区域保留每日历史）；文本为空跳过，落库失败仅告警不影响指标点入库。
+     */
+    private void ingestCommentary(QuoteMessage message) {
+        QuoteMessage.Commentary c = message.commentary();
+        if (c == null) {
+            return;
+        }
+        if (isBlank(c.factors()) && isBlank(c.trend()) && isBlank(c.summary())) {
+            return;
+        }
+        try {
+            CpMarketCommentary row = new CpMarketCommentary();
+            row.setSeriesCode(SCI99_SERIES_N2_EASTCHINA);
+            row.setCommentDate(parseCommentDate(c.comment_date()));
+            row.setRegion(isBlank(c.region()) ? SCI99_REGION : c.region());
+            row.setSummary(truncate(c.summary(), SUMMARY_MAX_LEN));
+            row.setFactors(c.factors());
+            row.setTrend(c.trend());
+            row.setSourceName(isBlank(message.source_name()) ? SOURCE_SCI99 : message.source_name());
+            commentaryMapper.upsert(row);
+        } catch (Exception e) {
+            log.warn("[supplychain] 卓创正文文本落库失败 task_id={}: {}",
+                    message.task_id(), e.getMessage());
+        }
+    }
+
+    /** 点评日期：解析失败回退当前 UTC 日期（不阻断文本落库） */
+    static LocalDate parseCommentDate(String date) {
+        if (!isBlank(date)) {
+            try {
+                return LocalDate.parse(date);
+            } catch (Exception ignored) {
+                // 兜底：日期非法用当前日期
+            }
+        }
+        return LocalDate.now(ZoneOffset.UTC);
+    }
+
+    static boolean isBlank(String s) {
+        return s == null || s.isBlank();
+    }
+
+    static String truncate(String s, int maxLen) {
+        if (s == null) {
+            return null;
+        }
+        return s.length() > maxLen ? s.substring(0, maxLen) : s;
     }
 
     /**

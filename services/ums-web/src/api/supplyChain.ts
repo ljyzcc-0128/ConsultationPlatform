@@ -18,7 +18,7 @@ export interface SubjectPoint {
   date: string;
 }
 
-/** 一个交易日下各市场的价格快照（最新 3 个交易日，日期升序） */
+/** 一个交易日下各市场的价格快照（最新 7 个交易日，日期升序） */
 export interface SubjectDay {
   date: string;
   points: SubjectPoint[];
@@ -45,7 +45,7 @@ export interface IndicatorSeries {
   points: IndicatorPoint[];
   /** 明细主体最新值；无细分指标为空列表 */
   subjects: SubjectPoint[];
-  /** 多市场按日趋势（最新 3 个交易日） */
+  /** 多市场按日趋势（最新 7 个交易日） */
   subjectTrend: SubjectDay[];
 }
 
@@ -226,9 +226,28 @@ export interface SupplierProfile {
   financial: SupplierFinancial | null;
 }
 
+/** 行情点评/趋势文本（卓创早间提示正文段落，来源 cp_market_commentary） */
+export interface MarketCommentary {
+  seriesCode: string;
+  commentDate: string;
+  region: string | null;
+  summary: string | null;
+  /** 影响当期市场价格变化的关键因素 */
+  factors: string | null;
+  /** 趋势预判 */
+  trend: string | null;
+  sourceName: string | null;
+}
+
 /** GET /api/v1/supply-chain/materials */
 export function fetchMaterials(): Promise<{ indicators: IndicatorSeries[] }> {
   return api.get('/v1/supply-chain/materials');
+}
+
+/** GET /api/v1/supply-chain/commentary?seriesCode=...：指定序列行情点评；date 缺省取最新一条，无数据返回 null */
+export function fetchCommentary(seriesCode: string, date?: string): Promise<MarketCommentary | null> {
+  const dateQuery = date ? `&date=${encodeURIComponent(date)}` : '';
+  return api.get(`/v1/supply-chain/commentary?seriesCode=${encodeURIComponent(seriesCode)}${dateQuery}`);
 }
 
 /** GET /api/v1/supply-chain/inventory */

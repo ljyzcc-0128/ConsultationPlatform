@@ -19,7 +19,7 @@ import java.util.Map;
  * 建议 cron（由 xxl-job-admin 配置）：
  * - supplyChainGfexJob：0 0 7,18 * * ?（交易日 07:00/18:00，非交易日 Python 侧自动回溯）
  * - supplyChainSmmJob：0 0 8 * * ?（SMM 价格每日发布；周/月度指标由 Python 按区间聚合）
- * - supplyChainSci99Job：0 30 8 * * ?（卓创早间提示每日早间更新，08:30 抓当日）
+ * - supplyChainSci99Job：0 45 8 * * ?（卓创早间提示每日约 08:33 才更新，08:45 抓当日，避免 08:30 抓到前一日）
  * 只负责 HTTP 触发 Python /internal/trigger/supplychain/{gfex|smm|sci99}（采集→发 MQ），
  * 数据加工在 Java 消费者（GfexWbillConsumer/SmmQuoteConsumer/Sci99QuoteConsumer），本类不落库。
  */

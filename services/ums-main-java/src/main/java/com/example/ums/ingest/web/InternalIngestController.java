@@ -146,6 +146,7 @@ public class InternalIngestController {
         map.put("failed", payload.failed());
         map.put("errors", normalizeErrors(payload.errors()));
         map.put("entries", payload.entries());
+        map.put("commentary", payload.commentary());
         return map;
     }
 

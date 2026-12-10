@@ -183,7 +183,7 @@ async def run_sci99_collection(trade_date: date | None = None,
     started = datetime.now(timezone.utc)
     target = trade_date or parse_trade_date(None)
 
-    entries, errors = [], []
+    entries, errors, commentary = [], [], None
     cookie = SCI99_COOKIE
     try:
         if not cookie.strip():
@@ -204,8 +204,9 @@ async def run_sci99_collection(trade_date: date | None = None,
         try:
             async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
                 # 华东区块逐市场一条（subject=市场名），单篇文章产出多条指标点
-                market_entries = await fetch_n2_morning(client, cookie, SCI99_BASE_URL,
-                                                        SCI99_MORNING_URL, target)
+                # commentary：文章级点评/关键因素/趋势预判（随当日文章一并上送落库）
+                market_entries, commentary = await fetch_n2_morning(
+                    client, cookie, SCI99_BASE_URL, SCI99_MORNING_URL, target)
                 entries.extend(market_entries)
         except Sci99Error as exc:
             errors.append({'metric': 'sci99-n2-eastchina', 'error': str(exc)[:300]})
@@ -216,7 +217,8 @@ async def run_sci99_collection(trade_date: date | None = None,
 
     finished = datetime.now(timezone.utc)
     message = build_quote_message('sci99', 'supplychain.sci99.fetched', SOURCE_NAME_SCI99, task_id,
-                                  entries, errors, trigger_type, _iso(started), _iso(finished))
+                                  entries, errors, trigger_type, _iso(started), _iso(finished),
+                                  commentary=commentary)
     published = await _push(message, task_id, '卓创')
 
     summary = {

@@ -32,7 +32,9 @@ public record CrawlerPayload(
         /** kind=news 时的资讯条目 */
         List<Map<String, Object>> items,
         /** kind=wbill/smm/sci99 时的数据点 */
-        List<Map<String, Object>> entries
+        List<Map<String, Object>> entries,
+        /** kind=sci99 时的正文文章级文本（点评/关键因素/趋势预判），其余为空 */
+        Map<String, Object> commentary
 ) {
     public static final String KIND_NEWS = "news";
     public static final String KIND_WBILL = "wbill";
