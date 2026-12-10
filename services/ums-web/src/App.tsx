@@ -73,7 +73,7 @@ export default function App() {
         <Route path="/analysis/insights" element={<InsightsListPage />} />
         <Route path="/analysis/insights/:insightId" element={<InsightDetailRoute />} />
         <Route path="/analysis/:tab" element={<AnalysisPage />} />
-        <Route path="/supply-chain" element={<Navigate to="/supply-chain/materials" replace />} />
+        <Route path="/supply-chain" element={<Navigate to="/supply-chain/board" replace />} />
         <Route path="/supply-chain/:tab" element={<SupplyChainPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/403" element={<ForbiddenPage />} />

@@ -446,6 +446,95 @@ body.theme-cool {
   max-width: 1280px;
 }
 
+/* 合并版式看板页头：eyebrow + 标题 + 副标题 + 时间切换 + 更新时间 */
+.sc-board-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+
+.sc-board-head .title-block .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+
+.sc-board-head .title-block .eyebrow::before {
+  content: '';
+  width: 14px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--sc-m1);
+}
+
+.sc-board-head .title-block h1 {
+  font-size: 22px;
+  font-weight: 700;
+  margin: 8px 0 6px 0;
+  color: var(--ink);
+}
+
+.sc-board-head .title-block p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0;
+}
+
+.sc-board-head .header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sc-board-head .update-tag {
+  font-size: 12px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+  border-radius: 20px;
+  padding: 6px 14px;
+  box-shadow: var(--shadow-sm);
+}
+
+.sc-board-head .update-tag b {
+  color: var(--ink);
+  font-weight: 600;
+  margin-left: 2px;
+}
+
+/* 走势图例注记：页内展示曲线配色，替代图内滚动图例 */
+.sc-legend-note {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 12px;
+  max-width: 420px;
+}
+
+.sc-legend-note span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.sc-legend-note i {
+  width: 12px;
+  height: 4px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
 /* 一级区块卡：白底细边框，模块识别色左条在 .sc-section + nth 定制 */
 .sc-section {
   background: var(--surface-raised);
@@ -566,7 +655,7 @@ body.theme-cool {
   margin-left: 4px;
 }
 
-/* ---------- SC-002 仓单日报 / 排产双列小表 ---------- */
+/* ---------- SC-002 供需与库存小表 ---------- */
 
 /* 库存合计统计行（图表上方） */
 .sc-inv-stat {
@@ -613,7 +702,7 @@ body.theme-cool {
   }
 }
 
-/* 仓单日报 / 排产表内的涨跌数字色（红涨绿跌，与 .ind-chip 同语义） */
+/* 排产表内的涨跌数字色（红涨绿跌，与 .ind-chip 同语义） */
 .sc-up {
   color: var(--trend-up);
   font-variant-numeric: tabular-nums;

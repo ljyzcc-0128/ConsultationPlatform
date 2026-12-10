@@ -20,14 +20,13 @@ import {
 } from '../../api/supplyChain';
 
 /**
- * 供应链看板（资讯来源汇总 v0.1 · 操作手册 3.5）：自上而下三大区块
- * SC-001 原材料市场：KPI 卡（核心指标 / 监测品类 / 价格上行 / 30 日区间）
- *        + 价格指数走势折线（基期=100）+ 涨跌分布环形图 + 核心品类明细表（分组筛选）
- * SC-002 供需与库存：KPI 卡（社会库存 / 仓单 / 供给 / 供需缺口）+ 供需库存堆叠走势
- *        + 库存环节占比环形图 + 仓单日报 / 月度供给 / 供需平衡与进口明细表
+ * 供应链看板（合并版式）：单页自上而下
+ * 页头（标题 + 时间切换 + 更新时间）
+ * + KPI 卡（核心指标 / 监测品类 / 价格上行 / 30 日区间）
+ * + 价格指数走势（基期=100）+ 涨跌分布环形图
+ * + 核心品类监测明细表（分组筛选）
+ * + 供需与库存：库存堆叠走势 / 环节占比 / 供给与平衡明细
  * SC-004 供应商档案：搜索选择供应商 → 单供应商完整档案
- *        （工商信用档案 / 司法风险 / 股权穿透 / 上市供应商财报区）
- *        数据规划来自天眼查 API（1002 周度 · 455/1035 月度），后端拉取后落库
  */
 
 /** 数值展示：小数值（如 0.34 元/Wh）保留 3 位小数，其余 2 位 */
@@ -46,7 +45,7 @@ function matchText(i: IndicatorSeries): string {
   return `${i.code} ${i.name}`;
 }
 
-/** 仓单类指标（广期所每日数据）→ 渲染进供需与库存区块的仓单日报表 */
+/** 仓单类指标：不计入价格看板（价格走势 / 明细表过滤掉） */
 function isWarehouseIndicator(i: IndicatorSeries): boolean {
   return /仓单/.test(matchText(i));
 }
@@ -69,11 +68,10 @@ function groupLabel(i: IndicatorSeries): string {
 
 const GROUP_ORDER = ['锂电原料', '大宗金属', '钢材', '工业气体', '其他指标'];
 
-/** 更新频率：优先取接口 frequency 字段，缺失时按来源渠道推断（对应需求表的频率约定） */
+/** 更新频率：优先取接口 frequency 字段，缺失时按来源渠道推断 */
 function frequencyOf(i: IndicatorSeries): string {
   if (i.frequency) return i.frequency;
   const s = i.sourceName || '';
-  if (/广期所/.test(s)) return '每日';
   if (/卓创/.test(s)) return '每日早间价';
   if (/内部/.test(s)) return '内部数据';
   return '周度 / 月度';
@@ -111,7 +109,7 @@ function normalizeIndexPoints(
   return win.map((p) => [p.date, Number(((p.value / base) * 100).toFixed(1))]);
 }
 
-/** 价格指数走势：多品类归一化到基期=100 的多线对比 */
+/** 价格指数走势：多品类归一化到基期=100 的多线对比（图例以页内 chip 形式展示） */
 function priceIndexOption(
   list: { name: string; points: { date: string; value: number }[] }[],
   days: number,
@@ -131,15 +129,9 @@ function priceIndexOption(
     .filter((s) => s.data.length >= 2);
 
   return {
-    grid: { left: 44, right: 16, top: 18, bottom: 46 },
+    grid: { left: 44, right: 16, top: 18, bottom: 28 },
     tooltip: { trigger: 'axis', valueFormatter: (v: number) => Number(v).toFixed(1) },
-    legend: {
-      type: 'scroll',
-      bottom: 0,
-      itemWidth: 12,
-      textStyle: { color: palette.label, fontSize: 11 },
-      data: series.map((s) => s.name),
-    },
+    legend: { show: false },
     xAxis: {
       type: 'time',
       ...commonAxis(palette),
@@ -265,14 +257,7 @@ function inventoryOption(block: InventoryBlock, palette: ChartPalette) {
   };
 }
 
-/* ---------------- SC-001 原材料市场：KPI 卡 + 价格指数走势 + 明细表 ---------------- */
-
-/** 表格行：指标数据行，或跨全表的分组头行 */
-interface MatRow {
-  key: string;
-  ind?: IndicatorSeries;
-  group?: { label: string; freq: string };
-}
+/* ---------------- 通用小组件 ---------------- */
 
 function ChangeChip({ value }: { value: number | null | undefined }) {
   const { text, cls } = fmtChange(value);
@@ -341,22 +326,29 @@ function pickIndexSeries(
   return chosen;
 }
 
-function MaterialsSection({ indicators }: { indicators: IndicatorSeries[] | null }) {
+/* ---------------- SC-001 原材料市场：合并版式（KPI + 走势/分布 + 明细表） ---------------- */
+
+/** 表格行：指标数据行，或跨全表的分组头行 */
+interface MatRow {
+  key: string;
+  ind?: IndicatorSeries;
+  group?: { label: string; freq: string };
+}
+
+function MaterialsBoard({ prices, windowDays }: { prices: IndicatorSeries[]; windowDays: number }) {
   const { theme } = useTheme();
   const palette = moduleChartPalette(theme, 1);
   const [groupFilter, setGroupFilter] = useState('all');
-  const [windowDays, setWindowDays] = useState(30);
 
   // 核心指标：碳酸锂价格优先，否则取第一项
   const focus = useMemo(() => {
-    if (!indicators || indicators.length === 0) return null;
+    if (prices.length === 0) return null;
     return (
-      indicators.find((i) => /碳酸锂/.test(matchText(i)) && !isWarehouseIndicator(i) && !isSupplyIndicator(i)) ??
-      indicators[0]
+      prices.find((i) => /碳酸锂/.test(matchText(i))) ?? prices[0]
     );
-  }, [indicators]);
+  }, [prices]);
 
-  // 核心指标近 30 日高 / 低点（时序缺失时不渲染）
+  // 核心指标窗口内高 / 低点
   const focusRange = useMemo(() => {
     if (!focus) return null;
     const vals = focus.points.map((p) => p.value).filter((v): v is number => v != null);
@@ -366,31 +358,28 @@ function MaterialsSection({ indicators }: { indicators: IndicatorSeries[] | null
 
   // 按品类月环比归类涨跌分布
   const stats = useMemo(() => {
-    if (!indicators) return null;
     let up = 0;
     let down = 0;
     let flat = 0;
-    for (const i of indicators) {
+    for (const i of prices) {
       const c = i.momChange;
       if (c == null || Math.abs(c) < 0.05) flat += 1;
       else if (c > 0) up += 1;
       else down += 1;
     }
-    const groups = new Set(indicators.map(groupLabel));
-    return { up, down, flat, count: indicators.length, groupCount: groups.size };
-  }, [indicators]);
+    const groups = new Set(prices.map(groupLabel));
+    return { up, down, flat, count: prices.length, groupCount: groups.size };
+  }, [prices]);
 
   // 分组选项：GROUP_ORDER 排序，附带未归类分组
   const groupsPresent = useMemo(() => {
-    if (!indicators) return [];
-    const all = [...new Set(indicators.map(groupLabel))];
+    const all = [...new Set(prices.map(groupLabel))];
     return all.sort((a, b) => groupOrder(a) - groupOrder(b));
-  }, [indicators]);
+  }, [prices]);
 
   const dataSource = useMemo<MatRow[]>(() => {
-    if (!indicators) return [];
     const groups = new Map<string, IndicatorSeries[]>();
-    for (const ind of indicators) {
+    for (const ind of prices) {
       const label = groupLabel(ind);
       groups.set(label, [...(groups.get(label) ?? []), ind]);
     }
@@ -403,12 +392,9 @@ function MaterialsSection({ indicators }: { indicators: IndicatorSeries[] | null
       for (const m of members) rows.push({ key: m.code, ind: m });
     }
     return rows;
-  }, [indicators, groupFilter]);
+  }, [prices, groupFilter]);
 
-  const indexSeries = useMemo(
-    () => (indicators ? pickIndexSeries(indicators, focus) : []),
-    [indicators, focus],
-  );
+  const indexSeries = useMemo(() => pickIndexSeries(prices, focus), [prices, focus]);
 
   const indexOption = useMemo(
     () => (indexSeries.length > 0 ? priceIndexOption(indexSeries, windowDays, palette) : null),
@@ -417,17 +403,25 @@ function MaterialsSection({ indicators }: { indicators: IndicatorSeries[] | null
 
   const pieOption = useMemo(
     () =>
-      stats
-        ? distPieOption(
-            [
-              { name: '上涨', value: stats.up },
-              { name: '下跌', value: stats.down },
-              { name: '持平', value: stats.flat },
-            ],
-            palette,
-          )
-        : null,
+      distPieOption(
+        [
+          { name: '上涨', value: stats.up },
+          { name: '下跌', value: stats.down },
+          { name: '持平', value: stats.flat },
+        ],
+        palette,
+      ),
     [stats, palette],
+  );
+
+  // 走势图例 chip：序号与 priceIndexOption 的配色一致
+  const legendItems = useMemo(
+    () =>
+      indexSeries.map((s, i) => ({
+        name: s.name,
+        color: palette.colors[i % palette.colors.length],
+      })),
+    [indexSeries, palette],
   );
 
   const hideOnGroup = (r: MatRow) => ({ colSpan: r.group ? 0 : 1 });
@@ -438,7 +432,7 @@ function MaterialsSection({ indicators }: { indicators: IndicatorSeries[] | null
 
   const columns: ColumnsType<MatRow> = [
     {
-      title: '指标',
+      title: '原材料',
       onCell: (r) => ({ colSpan: r.group ? 5 : 1 }),
       render: (_, r) =>
         r.group ? (
@@ -454,10 +448,10 @@ function MaterialsSection({ indicators }: { indicators: IndicatorSeries[] | null
       title: '来源',
       width: 110,
       onCell: hideOnGroup,
-      render: withInd((ind) => ind.sourceName),
+      render: withInd((ind) => ind.sourceName ?? '--'),
     },
     {
-      title: '最新价',
+      title: '最新报价',
       width: 140,
       onCell: hideOnGroup,
       render: withInd((ind) => (
@@ -487,157 +481,109 @@ function MaterialsSection({ indicators }: { indicators: IndicatorSeries[] | null
   ];
 
   return (
-    <div data-testid="sc-materials">
-      <div className="page-head">
-        <div>
-          <h1>原材料市场</h1>
-          <div className="sub">核心品类价格监测 · 指标以基期=100 归一化对比近 {windowDays} 天走势</div>
-        </div>
+    <>
+      <div className="sc-kpi-grid" data-testid="sc-kpi">
+        {focus && (
+          <KpiCard
+            label={`核心指标 · ${focus.name}`}
+            dot={palette.colors[0]}
+            value={focus.latestValue != null ? fmtValue(focus.latestValue) : '--'}
+            unit={focus.unit}
+          >
+            <ChangeChip value={focus.momChange} />
+            <span>月环比</span>
+          </KpiCard>
+        )}
+        <KpiCard label="监测品类" dot={palette.colors[1]} value={stats.count} unit="个">
+          <span>覆盖 {stats.groupCount} 个分组</span>
+        </KpiCard>
+        <KpiCard label="价格上行" dot={palette.colors[2]} value={stats.up} unit="个">
+          <span>下跌 {stats.down} · 持平 {stats.flat}</span>
+        </KpiCard>
+        {focusRange && (
+          <KpiCard
+            label="30 日区间"
+            dot={palette.colors[3]}
+            value={`${fmtValue(focusRange.lo)}–${fmtValue(focusRange.hi)}`}
+            unit={focus?.unit}
+          >
+            <span>最低 / 最高</span>
+          </KpiCard>
+        )}
       </div>
-      {!indicators ? (
-        <SectionSpin />
-      ) : indicators.length === 0 ? (
-        <EmptyState title="暂无指标数据" description="采集链路写入指标后此处展示市场行情。" />
-      ) : (
-        <>
-          <div className="sc-kpi-grid" data-testid="sc-kpi">
-            {focus && (
-              <KpiCard
-                label={`核心指标 · ${focus.name}`}
-                dot={palette.colors[0]}
-                value={focus.latestValue != null ? fmtValue(focus.latestValue) : '--'}
-                unit={focus.unit}
-              >
-                <ChangeChip value={focus.momChange} />
-                <span>月环比</span>
-              </KpiCard>
-            )}
-            <KpiCard label="监测品类" dot={palette.colors[1]} value={stats?.count ?? 0} unit="个">
-              <span>覆盖 {stats?.groupCount ?? 0} 个分组</span>
-            </KpiCard>
-            <KpiCard label="价格上行" dot={palette.colors[2]} value={stats?.up ?? 0} unit="个">
-              <span>下跌 {stats?.down ?? 0} · 持平 {stats?.flat ?? 0}</span>
-            </KpiCard>
-            {focusRange && (
-              <KpiCard
-                label="30 日区间"
-                dot={palette.colors[3]}
-                value={`${fmtValue(focusRange.lo)}–${fmtValue(focusRange.hi)}`}
-                unit={focus?.unit}
-              >
-                <span>最低 / 最高</span>
-              </KpiCard>
-            )}
-          </div>
 
-          <div className="sc-split">
-            <div className="sc-panel">
-              <div className="sc-panel-head">
-                <div>
-                  <h3>价格指数走势</h3>
-                  <div className="sc-panel-sub">按首个数据点归一为 100，展示核心与各分组代表品类</div>
-                </div>
-                <div className="pill-tabs sc-filter">
-                  {[7, 30].map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      className={`pill ${windowDays === d ? 'active' : ''}`}
-                      onClick={() => setWindowDays(d)}
-                    >
-                      近 {d} 天
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {indexOption ? (
-                <LazyChart height={320} option={indexOption} />
-              ) : (
-                <EmptyState title="暂无走势数据" description="价格时序写入后此处展示指数走势。" />
-              )}
+      <div className="sc-split">
+        <div className="sc-panel">
+          <div className="sc-panel-head">
+            <div>
+              <h3>原材料价格指数走势</h3>
+              <div className="sc-panel-sub">基期=100 · 近 {windowDays} 天，展示核心与各分组代表品类</div>
             </div>
-            <div className="sc-panel">
-              <div className="sc-panel-head">
-                <div>
-                  <h3>涨跌分布</h3>
-                  <div className="sc-panel-sub">按品类月环比归类</div>
-                </div>
-              </div>
-              {pieOption ? (
-                <LazyChart height={320} option={pieOption} />
-              ) : (
-                <EmptyState title="暂无分布数据" description="指标就绪后此处展示涨跌分布。" />
-              )}
-            </div>
-          </div>
-
-          <div className="sc-panel">
-            <div className="sc-panel-head">
-              <div>
-                <h3>核心品类监测明细</h3>
-                <div className="sc-panel-sub">最新价、周环比与月环比一览</div>
-              </div>
-              <div className="pill-tabs sc-filter">
-                {filters.map((f) => (
-                  <button
-                    key={f.key}
-                    type="button"
-                    className={`pill ${groupFilter === f.key ? 'active' : ''}`}
-                    onClick={() => setGroupFilter(f.key)}
-                  >
-                    {f.label}
-                  </button>
+            {legendItems.length > 0 && (
+              <div className="sc-legend-note">
+                {legendItems.map((l) => (
+                  <span key={l.name}>
+                    <i style={{ background: l.color }} />
+                    {l.name}
+                  </span>
                 ))}
               </div>
-            </div>
-            <Table<MatRow>
-              size="middle"
-              rowKey="key"
-              columns={columns}
-              dataSource={dataSource}
-              pagination={false}
-              onRow={(r) => ({ className: r.group ? 'sc-group-row-tr' : '' })}
-            />
+            )}
           </div>
-        </>
-      )}
-    </div>
+          {indexOption ? (
+            <LazyChart height={320} option={indexOption} />
+          ) : (
+            <EmptyState title="暂无走势数据" description="价格时序写入后此处展示指数走势。" />
+          )}
+        </div>
+        <div className="sc-panel">
+          <div className="sc-panel-head">
+            <div>
+              <h3>涨跌分布</h3>
+              <div className="sc-panel-sub">按品类月环比归类</div>
+            </div>
+          </div>
+          {pieOption ? (
+            <LazyChart height={320} option={pieOption} />
+          ) : (
+            <EmptyState title="暂无分布数据" description="指标就绪后此处展示涨跌分布。" />
+          )}
+        </div>
+      </div>
+
+      <div className="sc-panel">
+        <div className="sc-panel-head">
+          <div>
+            <h3>核心品类监测明细</h3>
+            <div className="sc-panel-sub">最新报价、周环比与月环比一览</div>
+          </div>
+          <div className="pill-tabs sc-filter">
+            {filters.map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                className={`pill ${groupFilter === f.key ? 'active' : ''}`}
+                onClick={() => setGroupFilter(f.key)}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <Table<MatRow>
+          size="middle"
+          rowKey="key"
+          columns={columns}
+          dataSource={dataSource}
+          pagination={false}
+          onRow={(r) => ({ className: r.group ? 'sc-group-row-tr' : '' })}
+        />
+      </div>
+    </>
   );
 }
 
 /* ---------------- SC-002 供需与库存 ---------------- */
-
-/** 广期所仓单日报：由仓单指标的每日时序派生（日期 / 仓单量 / 日变化） */
-function WarehouseTable({ ind }: { ind: IndicatorSeries }) {
-  const pts = ind.points.slice(-5);
-  // 取展示窗口的前一日：slice(-(k+1), -1) 与 pts 一一错位对齐（k = pts.length）
-  const prev = ind.points.slice(-(pts.length + 1), -1);
-  interface Row { date: string; value: number; change: number | null }
-  const dataSource: Row[] = pts.map((p, i) => ({
-    date: p.date.slice(5),
-    value: p.value,
-    change: prev[i] != null ? Number((p.value - prev[i].value).toFixed(2)) : null,
-  }));
-  const columns: ColumnsType<Row> = [
-    { title: '日期', dataIndex: 'date', width: 70 },
-    { title: `仓单量（${ind.unit}）`, dataIndex: 'value', render: (v: number) => v.toLocaleString() },
-    {
-      title: '日变化',
-      dataIndex: 'change',
-      width: 90,
-      render: (v: number | null) => {
-        if (v == null) return '--';
-        return <span className={v >= 0 ? 'sc-up' : 'sc-down'}>{v > 0 ? '+' : ''}{v.toLocaleString()}</span>;
-      },
-    },
-  ];
-  return (
-    <div>
-      <div className="sc-subhead">广期所仓单日报（每日更新）</div>
-      <Table<Row> size="small" rowKey="date" columns={columns} dataSource={dataSource} pagination={false} />
-    </div>
-  );
-}
 
 /** 月度指标小表：由月度时序派生（月份 / 数值 / 环比），用于锂产品进口等 */
 function MonthlyTable({ ind, title, label }: { ind: IndicatorSeries; title: string; label: string }) {
@@ -740,13 +686,7 @@ function BalanceTable({ sup, dem }: { sup: IndicatorSeries; dem: IndicatorSeries
   );
 }
 
-function InventorySection({
-  warehouse,
-  supply,
-}: {
-  warehouse: IndicatorSeries | null;
-  supply: IndicatorSeries[];
-}) {
+function InventorySection({ supply, embedded }: { supply: IndicatorSeries[]; embedded?: boolean }) {
   const { theme } = useTheme();
   const palette = moduleChartPalette(theme, 2);
   const [block, setBlock] = useState<InventoryBlock | null>(null);
@@ -798,16 +738,6 @@ function InventorySection({
     return distPieOption(data, palette);
   }, [block, palette]);
 
-  // 广期所仓单最新值 + 日变化
-  const whStat = useMemo(() => {
-    if (!warehouse || warehouse.points.length === 0) return null;
-    const latest = warehouse.points.at(-1);
-    const prev = warehouse.points.at(-2);
-    if (!latest) return null;
-    const diff = prev ? Number((latest.value - prev.value).toFixed(2)) : null;
-    return { value: latest.value, unit: warehouse.unit, diff };
-  }, [warehouse]);
-
   // 碳酸锂供给最新值 + 月环比
   const supplyStat = useMemo(() => {
     if (!balanceSup || balanceSup.latestValue == null) return null;
@@ -824,21 +754,32 @@ function InventorySection({
   }, [balanceSup, balanceDem]);
 
   const hasTables =
-    !!warehouse || supplyRows.length > 0 || (!!balanceSup && !!balanceDem) || !!importInd;
+    supplyRows.length > 0 || (!!balanceSup && !!balanceDem) || !!importInd;
 
   return (
     <div data-testid="sc-inventory">
-      <div className="page-head">
-        <div>
-          <h1>供需与库存</h1>
-          <div className="sub">社会库存堆叠走势 · 仓单、排产与供需平衡明细</div>
+      {embedded ? (
+        <div className="section-head">
+          <h3 className="section-title">供需与库存</h3>
+          <div className="sc-badges">
+            {badges.map((s) => (
+              <Tag key={s} style={{ fontSize: 11 }}>{s}</Tag>
+            ))}
+          </div>
         </div>
-        <div className="sc-badges">
-          {badges.map((s) => (
-            <Tag key={s} style={{ fontSize: 11 }}>{s}</Tag>
-          ))}
+      ) : (
+        <div className="page-head">
+          <div>
+            <h1>供需与库存</h1>
+            <div className="sub">社会库存堆叠走势 · 排产与供需平衡明细</div>
+          </div>
+          <div className="sc-badges">
+            {badges.map((s) => (
+              <Tag key={s} style={{ fontSize: 11 }}>{s}</Tag>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
       {error ? (
         <EmptyState title="库存数据加载失败" description={error} />
       ) : !block ? (
@@ -855,21 +796,6 @@ function InventorySection({
               >
                 <ChangeChip value={invStat.wow} />
                 <span>较上周</span>
-              </KpiCard>
-            )}
-            {whStat && (
-              <KpiCard
-                label="广期所仓单"
-                dot={palette.colors[1]}
-                value={Math.round(whStat.value).toLocaleString('zh-CN')}
-                unit={whStat.unit}
-              >
-                <span className={whStat.diff != null && whStat.diff < 0 ? 'sc-down' : 'sc-up'}>
-                  {whStat.diff == null
-                    ? '--'
-                    : `${whStat.diff > 0 ? '+' : ''}${whStat.diff.toLocaleString('zh-CN')}`}
-                </span>
-                <span>较前日</span>
               </KpiCard>
             )}
             {supplyStat && (
@@ -900,7 +826,7 @@ function InventorySection({
               <div className="sc-panel-head">
                 <div>
                   <h3>供需与库存走势</h3>
-                  <div className="sc-panel-sub">同环节堆叠展示，库存与仓单叠加对比</div>
+                  <div className="sc-panel-sub">同环节堆叠展示，库存与供给叠加对比</div>
                 </div>
               </div>
               {option ? (
@@ -927,13 +853,12 @@ function InventorySection({
               <div className="sc-panel-head">
                 <div>
                   <h3>供需与库存明细</h3>
-                  <div className="sc-panel-sub">仓单日报 / 月度供给 / 供需平衡与进口</div>
+                  <div className="sc-panel-sub">月度供给 / 供需平衡与进口</div>
                 </div>
               </div>
-              {(warehouse || supplyRows.length > 0) && (
+              {supplyRows.length > 0 && (
                 <div className="sc-duo">
-                  {warehouse && <WarehouseTable ind={warehouse} />}
-                  {supplyRows.length > 0 && <SupplyTable inds={supplyRows} />}
+                  <SupplyTable inds={supplyRows} />
                 </div>
               )}
               {((balanceSup && balanceDem) || importInd) && (
@@ -1297,18 +1222,17 @@ function SuppliersSection() {
 /* ---------------- 页面入口 ---------------- */
 
 /** 子页 key（导航在侧边栏第二列，路由 /supply-chain/:tab 驱动） */
-const SC_TAB_KEYS = ['materials', 'inventory', 'suppliers'] as const;
+const SC_TAB_KEYS = ['board', 'suppliers'] as const;
 
 export type SupplyChainTab = (typeof SC_TAB_KEYS)[number];
 
 export function SupplyChainPage() {
   const { tab } = useParams();
-  if (tab === 'inventory') return <InventoryPage />;
   if (tab === 'suppliers') return <SuppliersPage />;
-  return <MaterialsPage />;
+  return <BoardPage />;
 }
 
-/** 原材料市场 / 供需与库存共用：原材料指标列表（含仓单与供给类，按区块二次拆分） */
+/** 原材料 / 供需与库存共用：原材料指标列表（含仓单与供给类，按区块二次拆分） */
 function useMaterials() {
   const [indicators, setIndicators] = useState<IndicatorSeries[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1324,38 +1248,73 @@ function useMaterials() {
   return { indicators, error };
 }
 
-/** SC-001 原材料市场子页 */
-function MaterialsPage() {
+/** 合并版式看板：页头 + 原材料合并版式 + 供需库存区块 */
+function BoardPage() {
   const { indicators, error } = useMaterials();
-  // 价格类指标（仓单 / 供给类归入供需与库存子页）
-  const prices = indicators
-    ? indicators.filter((i) => !isWarehouseIndicator(i) && !isSupplyIndicator(i))
-    : null;
+  const [windowDays, setWindowDays] = useState(30);
+
+  // 价格类指标（仓单 / 供给类归入供需与库存区块）
+  const prices = useMemo(
+    () => (indicators ? indicators.filter((i) => !isWarehouseIndicator(i) && !isSupplyIndicator(i)) : null),
+    [indicators],
+  );
+  const supply = useMemo(
+    () => (indicators ? indicators.filter(isSupplyIndicator) : []),
+    [indicators],
+  );
+
+  // 数据更新时间：所有指标时序中的最新日期
+  const updateTime = useMemo(() => {
+    if (!indicators) return '--';
+    let latest = '';
+    for (const ind of indicators) {
+      for (const p of ind.points) {
+        if (p.date && p.date > latest) latest = p.date;
+      }
+    }
+    return latest || '--';
+  }, [indicators]);
 
   return (
     <div className="page sc-page" data-testid="supply-chain-page">
+      <header className="sc-board-head">
+        <div className="title-block">
+          <div className="eyebrow">SUPPLY CHAIN ANALYTICS</div>
+          <h1>供应链原材料 · 供需库存分析看板</h1>
+          <p>价格指标以基期=100 归一化对比；走势、分布与明细均来自采集链路真实数据</p>
+        </div>
+        <div className="header-actions">
+          <div className="pill-tabs sc-filter">
+            {[7, 30].map((d) => (
+              <button
+                key={d}
+                type="button"
+                className={`pill ${windowDays === d ? 'active' : ''}`}
+                onClick={() => setWindowDays(d)}
+              >
+                近 {d} 天
+              </button>
+            ))}
+          </div>
+          <div className="update-tag">
+            数据更新：<b>{updateTime}</b>
+          </div>
+        </div>
+      </header>
+
       {error ? (
         <EmptyState title="原材料数据加载失败" description={error} />
+      ) : !prices ? (
+        <SectionSpin />
       ) : (
-        <MaterialsSection indicators={prices} />
-      )}
-    </div>
-  );
-}
-
-/** SC-002 供需与库存子页 */
-function InventoryPage() {
-  const { indicators, error } = useMaterials();
-  // 仓单 / 供给类指标归入本页
-  const warehouse = indicators?.find(isWarehouseIndicator) ?? null;
-  const supply = indicators ? indicators.filter(isSupplyIndicator) : [];
-
-  return (
-    <div className="page sc-page">
-      {error ? (
-        <EmptyState title="供需与库存数据加载失败" description={error} />
-      ) : (
-        <InventorySection warehouse={warehouse} supply={supply} />
+        <>
+          {prices.length === 0 ? (
+            <EmptyState title="暂无指标数据" description="采集链路写入指标后此处展示市场行情。" />
+          ) : (
+            <MaterialsBoard prices={prices} windowDays={windowDays} />
+          )}
+          <InventorySection supply={supply} embedded />
+        </>
       )}
     </div>
   );

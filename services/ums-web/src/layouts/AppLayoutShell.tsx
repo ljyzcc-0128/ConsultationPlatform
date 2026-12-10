@@ -44,8 +44,7 @@ const ANALYSIS_SUB_ITEMS: readonly NavChild[] = [
 
 /** 供应链子项（与 /supply-chain/:tab 路由对应） */
 const SUPPLY_SUB_ITEMS: readonly NavChild[] = [
-  { key: '/supply-chain/materials', label: '原材料市场', icon: <ClusterOutlined /> },
-  { key: '/supply-chain/inventory', label: '供需与库存', icon: <AppstoreOutlined /> },
+  { key: '/supply-chain/board', label: '原材料 · 供需库存', icon: <ClusterOutlined /> },
   { key: '/supply-chain/suppliers', label: '供应商档案', icon: <ShopOutlined /> },
 ];
 

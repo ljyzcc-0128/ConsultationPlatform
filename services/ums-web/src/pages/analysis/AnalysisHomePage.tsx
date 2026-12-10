@@ -94,10 +94,13 @@ const LOGO_META: Record<string, { text: string; bg: string; color: string; radiu
 
 /** 预测机构排序：后端按机构名字典序分组取色，绿=SMM（最乐观）/ 蓝=中信证券 / 橙=高工研 */
 
-/** 价格类指标：剔除仓单/供给类（与原材料市场子页口径一致） */
+/** 价格类指标：剔除供给类（与原材料市场子页口径一致） */
 const isWarehouseIndicator = (i: IndicatorSeries) => /仓单/.test(`${i.code} ${i.name}`);
 const isSupplyIndicator = (i: IndicatorSeries) =>
   /排产|产量|开工率|产能|供给|需求|进口/.test(`${i.code} ${i.name}`);
+
+/** 机构预测表现中不展示的机构（对外口径统一后保留历史快照，前端隐藏） */
+const HIDDEN_ORGS = new Set(['广期所']);
 
 /** 价格数值展示：<1 保留 3 位小数，其余 2 位 */
 function fmtPrice(v: number): string {
@@ -169,7 +172,7 @@ export function AnalysisHomePage() {
   const navigate = useNavigate();
   const [data, setData] = useState<HomeOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** 原材料市场指标（SMM / 卓创资讯 / 广期所，与供应链模块同一数据源） */
+  /** 原材料市场指标（与供应链模块同一数据源） */
   const [materials, setMaterials] = useState<IndicatorSeries[] | null>(null);
   /** 锂价图时间窗口（视觉筛选，默认近90天对齐设计稿） */
   const [priceRange, setPriceRange] = useState('近90天');
@@ -188,7 +191,7 @@ export function AnalysisHomePage() {
     return () => { cancelled = true; };
   }, []);
 
-  /** 所选品类序列：数据来自原材料市场接口（SMM/卓创资讯/广期所）；接口缺失时回退总览锂价历史 */
+  /** 所选品类序列：数据来自原材料市场接口；接口缺失时回退总览锂价历史 */
   const selected: IndicatorSeries | null = useMemo(() => {
     if (!data) return null;
     const fallback: IndicatorSeries = {
@@ -223,10 +226,12 @@ export function AnalysisHomePage() {
       : null;
     const shown = points.filter((p) => p.value != null && (!from || p.date >= from));
 
-    // 预测机构排序：与"机构预测表现"表一致（SMM / 广期所 / 卓创），取色 绿/蓝/黄
-    const accOrder = (data?.forecastAccuracy ?? []).map((r) => r.orgName);
+    // 预测机构排序：与"机构预测表现"表一致，取色 绿/蓝/黄
+    const accOrder = (data?.forecastAccuracy ?? [])
+      .filter((r) => !HIDDEN_ORGS.has(r.orgName))
+      .map((r) => r.orgName);
     const allForecasts = (selected?.code === 'lic-lc' ? data?.lithium.forecasts ?? [] : [])
-      .slice()
+      .filter((f) => !HIDDEN_ORGS.has(f.org))
       .sort((a, b) => {
         const ia = accOrder.indexOf(a.org);
         const ib = accOrder.indexOf(b.org);
@@ -275,7 +280,7 @@ export function AnalysisHomePage() {
       seriesOf,
       lastDate,
       hasForecasts: forecasts.length > 0,
-      // 图例名：真实机构（SMM / 广期所 / 卓创，与预测表现表顺序一致）
+      // 图例名：真实机构（与预测表现表顺序一致）
       forecastLabels: forecasts.map((f) => f.org),
     };
   }, [selected, data, priceRange]);
@@ -293,6 +298,9 @@ export function AnalysisHomePage() {
 
   const { kpis, outlook, lithium } = data;
   const isLithium = selected?.code === 'lic-lc';
+
+  /** 机构预测表现：隐藏不展示的机构后渲染 */
+  const visibleAccuracy = data.forecastAccuracy.filter((r) => !HIDDEN_ORGS.has(r.orgName));
 
   /** 品类下拉选项：原材料市场价格类指标（label 带来源平台）；接口缺失时兜底碳酸锂 */
   const priceMaterials = (materials ?? []).filter((i) => !isWarehouseIndicator(i) && !isSupplyIndicator(i));
@@ -522,7 +530,7 @@ export function AnalysisHomePage() {
             <span className="cp-section-icon"><LineChartOutlined /></span>
             <h3>供应链动态 · 碳酸锂价格与机构预测</h3>
             <span className="cp-flex" />
-            <button type="button" className="cp-link" onClick={() => navigate('/supply-chain/materials')}>
+            <button type="button" className="cp-link" onClick={() => navigate('/supply-chain/board')}>
               更多物料 →
             </button>
           </div>
@@ -538,7 +546,7 @@ export function AnalysisHomePage() {
                     onChange={(v) => setMaterialCode(String(v))}
                     options={categoryOptions}
                   />
-                  <p className="cp-price-source">数据来源：SMM / 卓创资讯 / 广期所</p>
+                  <p className="cp-price-source">数据来源：SMM / 卓创资讯</p>
                   <p className="cp-price-side-label">最新现货均价</p>
                   <p className="cp-price-now">
                     {selLatest == null ? '-'
@@ -578,7 +586,7 @@ export function AnalysisHomePage() {
             )}
           </div>
 
-          {/* 机构预测表现（SMM / 广期所 / 卓创，卡内子块） */}
+          {/* 机构预测表现（卡内子块） */}
           <div className="cp-acc-block" data-testid="home-forecast-accuracy">
             <div className="cp-acc-title-row">
               <h4>机构预测表现</h4>
@@ -588,7 +596,7 @@ export function AnalysisHomePage() {
               <div className="cp-acc-head">
                 <span>机构</span><span>最新观点（未来30日）</span><span>正确 / 错误</span><span>历史准确率 ⓘ</span>
               </div>
-              {data.forecastAccuracy.map((r, i) => (
+              {visibleAccuracy.map((r, i) => (
                 <div key={r.orgName} className="cp-acc-row" data-testid="forecast-accuracy-row">
                   <span className="cp-cell-strong">
                     <span className="cp-acc-medal">{['🥇', '🥈', '🥉'][i] ?? ''}</span>
@@ -606,7 +614,7 @@ export function AnalysisHomePage() {
                   </span>
                 </div>
               ))}
-              {data.forecastAccuracy.length === 0 && (
+              {visibleAccuracy.length === 0 && (
                 <p className="cp-empty-note">暂无机构预测表现数据。</p>
               )}
             </div>

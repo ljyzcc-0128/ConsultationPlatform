@@ -127,12 +127,10 @@ const HOME_OVERVIEW: HomeOverview = {
     ],
     forecasts: [
       { org: 'SMM', points: [{ date: '2026-12-01', value: 8.1 }, { date: '2027-01-01', value: 8.45 }] },
-      { org: '广期所', points: [{ date: '2026-12-01', value: 8.05 }, { date: '2027-01-01', value: 8.15 }] },
     ],
   },
   forecastAccuracy: [
     { orgName: 'SMM', stance: '看涨', correctCount: 21, wrongCount: 4, accuracyPct: 84.0, evalPeriod: '近12个月', isDemo: true },
-    { orgName: '广期所', stance: '看涨', correctCount: 19, wrongCount: 5, accuracyPct: 79.2, evalPeriod: '近12个月', isDemo: true },
     { orgName: '卓创', stance: '看跌', correctCount: 18, wrongCount: 6, accuracyPct: 75.0, evalPeriod: '近12个月', isDemo: true },
   ],
   policyChanges: [
@@ -395,7 +393,7 @@ describe('分析中心首页（全球储能产业态势总览）', () => {
     expect((await screen.findAllByText('看涨')).length).toBeGreaterThan(0);
     expect(screen.getAllByText('看跌').length).toBeGreaterThan(0);
     expect(screen.getByText('21 / 4')).toBeInTheDocument();
-    expect(screen.getAllByText('79.2%').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('84.0%').length).toBeGreaterThan(0);
   });
 
   it('接口失败时显示错误空态', async () => {

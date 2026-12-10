@@ -29,7 +29,7 @@ export interface IndicatorSeries {
   code: string;
   name: string;
   unit: string;
-  /** 数据口径（如 SMM / 广期所 / 内部采购系统），用于图表上方徽标 */
+  /** 数据口径（如 SMM / 内部采购系统），用于图表上方徽标 */
   dataScope: string | null;
   sourceName: string | null;
   latestValue: number | null;
