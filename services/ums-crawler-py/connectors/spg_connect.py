@@ -26,6 +26,7 @@ from aiolimiter import AsyncLimiter
 from parsel import Selector
 from tenacity import retry, stop_after_attempt, wait_exponential
 
+from core.alert import alert_credential
 from parsing.date_parser import parse_publish_time
 from .base import Connector, ItemRef, RawItemDraft
 from .web_page import WebPageConnector, _clean_text
@@ -66,11 +67,23 @@ class SpgConnectConnector(Connector):
         if self._jar is None:
             path = os.environ.get('UMS_SPG_STATE') or self.cfg.get('state_path') or _DEFAULT_STATE
             if not os.path.exists(path):
+                alert_credential(
+                    'S&P Global Connect', '会话文件缺失',
+                    detail=f'未找到会话文件 {path}',
+                    hint='请在本机手动登录后以 storage_state 覆盖该文件，或用 UMS_SPG_STATE 指定路径')
                 raise RuntimeError(
                     f'未找到 S&P Global 会话文件 {path}（本机手动登录后以其 storage_state 覆盖，'
                     f'或用环境变量 UMS_SPG_STATE 指定路径）')
             self._jar = _load_cookies(path)
         return self._jar
+
+    def _alert_if_auth_error(self, resp: httpx.Response) -> None:
+        """接口 401/403 视为会员登录态失效，触发登录态告警（去重由告警通道负责）"""
+        if resp.status_code in (401, 403):
+            alert_credential(
+                'S&P Global Connect', '登录态失效/无权限',
+                detail=f'{resp.status_code} {resp.reason_phrase} {resp.request.url}',
+                hint='会话已失效，请重新登录生成新的 storage_state 覆盖 UMS_SPG_STATE 指向文件')
 
     def _headers(self, with_json: bool = False) -> dict:
         headers = {
@@ -90,6 +103,7 @@ class SpgConnectConnector(Connector):
             resp = await client.post(PROXY_BASE + path, json=body,
                                      headers=self._headers(with_json=True),
                                      timeout=self.cfg.get('request_timeout_sec', 30))
+            self._alert_if_auth_error(resp)
             resp.raise_for_status()
             return resp.json()
 
@@ -98,6 +112,7 @@ class SpgConnectConnector(Connector):
         async with self.limiter:
             resp = await client.get(PROXY_BASE + path, params=params, headers=self._headers(),
                                     timeout=self.cfg.get('request_timeout_sec', 30))
+            self._alert_if_auth_error(resp)
             resp.raise_for_status()
             return resp.json()
 

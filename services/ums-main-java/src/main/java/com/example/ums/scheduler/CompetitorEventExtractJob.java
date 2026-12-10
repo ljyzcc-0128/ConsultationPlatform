@@ -2,6 +2,7 @@ package com.example.ums.scheduler;
 
 import com.example.ums.content.service.CompetitorEventExtractionService;
 import com.example.ums.content.service.CompetitorEventExtractionService.ExtractionReport;
+import com.example.ums.common.alert.AlertService;
 import com.xxl.job.core.context.XxlJobHelper;
 import com.xxl.job.core.handler.annotation.XxlJob;
 import org.slf4j.Logger;
@@ -26,6 +27,7 @@ public class CompetitorEventExtractJob {
     private static final Logger log = LoggerFactory.getLogger(CompetitorEventExtractJob.class);
 
     private final CompetitorEventExtractionService extractionService;
+    private final AlertService alertService;
 
     @XxlJob("competitorEventExtractJob")
     public void execute() {
@@ -34,6 +36,7 @@ public class CompetitorEventExtractJob {
             if (r.skipped()) {
                 String msg = "竞对事件抽取跳过：" + String.join("；", r.messages());
                 log.warn(msg);
+                alertService.alertTaskFailure("competitorEventExtractJob", msg);
                 XxlJobHelper.handleFail(msg);
                 return;
             }
@@ -47,6 +50,7 @@ public class CompetitorEventExtractJob {
             XxlJobHelper.handleSuccess(msg.toString());
         } catch (Exception e) {
             log.error("竞对事件抽取任务异常", e);
+            alertService.alertTaskFailure("competitorEventExtractJob", "任务异常：" + e.getMessage());
             XxlJobHelper.handleFail("任务异常：" + e.getMessage());
         }
     }

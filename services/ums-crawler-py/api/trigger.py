@@ -8,10 +8,16 @@ from pydantic import BaseModel
 
 from parsing.date_parser import parse_range_bound
 from runner import run_source
-from supplychain.service import parse_trade_date, run_gfex_collection, run_sci99_collection, run_smm_collection
+from supplychain.service import (check_credentials, parse_trade_date, run_gfex_collection,
+                                 run_sci99_collection, run_smm_collection)
 
 logging.basicConfig(level=logging.INFO,
                     format='%(asctime)s %(levelname)s %(name)s %(message)s')
+
+# 挂载 ERROR 日志告警到 root logger（UMS_ALERT_ENABLED=true 时生效；异步、限流、去重）
+from core.alert import install  # noqa: E402  （需在 basicConfig 之后）
+
+install()
 
 app = FastAPI(title='ums-crawler', version='1.0.0')
 
@@ -33,6 +39,16 @@ class SupplyChainTriggerBody(BaseModel):
 @app.get('/healthz')
 async def healthz():
     return {'status': 'healthy', 'service': 'ums-crawler'}
+
+
+@app.post('/internal/health/credential')
+async def health_credential():
+    """信源登录态巡检：卓创 / S&P 会话有效期 + SMM 轻量登录探测，临期或失效即发钉钉告警。
+
+    建议由 Java 侧定时任务（XXL-JOB）定期调用，实现「主动临期预警」，
+    与采集失败时的「被动失效即报」互补。
+    """
+    return await check_credentials()
 
 
 @app.post('/internal/trigger/{source_code}')

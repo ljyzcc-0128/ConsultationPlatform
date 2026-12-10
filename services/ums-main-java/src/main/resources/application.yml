@@ -67,6 +67,18 @@ ums:
   scheduler:
     trigger-limit: 10
 
+  # 统一钉钉群告警通道（ERROR 日志 / 定时任务失败；信源登录态由 Python 侧上报）
+  # 投递目标为钉钉群「自定义机器人 Webhook」（加签方式），与爬虫服务共用同一 webhook
+  alert:
+    enabled: ${UMS_ALERT_ENABLED:false}      # prod 开启，dev/local 关闭
+    webhook: ${UMS_ALERT_WEBHOOK:}           # 群机器人 Webhook 地址（仅环境变量）
+    secret: ${UMS_ALERT_SECRET:}             # 加签密钥（仅环境变量）
+    level: ${UMS_ALERT_LEVEL:ERROR}          # 触发级别
+    rate-limit-per-minute: 15                # 全局每分钟上限（钉钉限 20/min）
+    dedup-window-seconds: 60                 # 相同指纹去重窗口
+    stack-lines: 15                          # 堆栈截断行数
+    timeout-seconds: 5                       # 发送超时
+
   jingcai:
     enabled: false
     timeout-seconds: 10

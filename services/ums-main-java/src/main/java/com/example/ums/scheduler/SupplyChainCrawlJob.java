@@ -1,6 +1,7 @@
 package com.example.ums.scheduler;
 
 import com.example.ums.scheduler.CrawlerProperties;
+import com.example.ums.common.alert.AlertService;
 import com.xxl.job.core.context.XxlJobHelper;
 import com.xxl.job.core.handler.annotation.XxlJob;
 import org.slf4j.Logger;
@@ -29,10 +30,12 @@ public class SupplyChainCrawlJob {
     private static final Logger log = LoggerFactory.getLogger(SupplyChainCrawlJob.class);
 
     private final CrawlerProperties props;
+    private final AlertService alertService;
     private final RestClient restClient;
 
-    public SupplyChainCrawlJob(CrawlerProperties props) {
+    public SupplyChainCrawlJob(CrawlerProperties props, AlertService alertService) {
         this.props = props;
+        this.alertService = alertService;
         org.springframework.http.client.SimpleClientHttpRequestFactory factory =
                 new org.springframework.http.client.SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(props.getConnectTimeoutSeconds() * 1000);
@@ -66,6 +69,7 @@ public class SupplyChainCrawlJob {
             triggerCrawler("/internal/trigger/supplychain/smm", "供应链SMM报价采集",
                     Map.of("trigger_type", "SCHEDULED"));
         } else {
+            alertService.alertTaskFailure("supplyChainSmmJob", "不支持的任务参数: " + trimmed);
             XxlJobHelper.handleFail("不支持的任务参数: " + trimmed
                     + "（应为空 / daily / weekly / monthly / yyyy-MM-dd）");
         }
@@ -86,6 +90,7 @@ public class SupplyChainCrawlJob {
     private void triggerCrawler(String path, String taskLabel, Map<String, Object> bodyOverride) {
         String base = props.getBaseUrl();
         if (base == null || base.isBlank()) {
+            alertService.alertTaskFailure(taskLabel, "未配置爬虫地址 ums.crawler.base-url");
             XxlJobHelper.handleFail("未配置爬虫地址 ums.crawler.base-url（环境变量 UMS_CRAWLER_BASEURL）");
             return;
         }
@@ -111,6 +116,7 @@ public class SupplyChainCrawlJob {
             XxlJobHelper.log(taskLabel + "触发成功: " + response);
         } catch (RestClientException e) {
             log.warn("{}触发失败: {}", taskLabel, e.getMessage(), e);
+            alertService.alertTaskFailure(taskLabel, "触发失败: " + e.getMessage());
             XxlJobHelper.handleFail("触发失败: " + e.getMessage());
         }
     }

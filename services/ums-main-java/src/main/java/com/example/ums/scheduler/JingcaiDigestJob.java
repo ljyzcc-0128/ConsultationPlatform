@@ -2,6 +2,7 @@ package com.example.ums.scheduler;
 
 import com.example.ums.push.jingcai.JingcaiDepartmentPushService;
 import com.example.ums.push.jingcai.JingcaiProperties;
+import com.example.ums.common.alert.AlertService;
 import com.xxl.job.core.context.XxlJobHelper;
 import com.xxl.job.core.handler.annotation.XxlJob;
 import org.slf4j.Logger;
@@ -30,10 +31,12 @@ public class JingcaiDigestJob {
 
     private final JingcaiDepartmentPushService departmentPushService;
     private final JingcaiProperties jingcaiProperties;
+    private final AlertService alertService;
 
     @XxlJob("jingcaiDigestJob")
     public void execute() {
         if (!jingcaiProperties.isEnabled()) {
+            alertService.alertTaskFailure("jingcaiDigestJob", "晶彩推送未启用（UMS_JINGCAI_ENABLED=false）");
             XxlJobHelper.handleFail("晶彩推送未启用（UMS_JINGCAI_ENABLED=false），跳过");
             return;
         }
@@ -42,6 +45,7 @@ public class JingcaiDigestJob {
             if (report.taskIds().isEmpty()) {
                 String msg = "无分组发起推送：各组接收人为空（或用户部门未补全）、或当日无资讯内容";
                 log.warn(msg);
+                alertService.alertTaskFailure("jingcaiDigestJob", msg);
                 XxlJobHelper.handleFail(msg);
                 return;
             }
@@ -53,6 +57,7 @@ public class JingcaiDigestJob {
             XxlJobHelper.handleSuccess(msg.toString());
         } catch (Exception e) {
             log.error("晶彩卡片部门分组推送失败", e);
+            alertService.alertTaskFailure("jingcaiDigestJob", "推送失败：" + e.getMessage());
             XxlJobHelper.handleFail("推送失败：" + e.getMessage());
         }
     }

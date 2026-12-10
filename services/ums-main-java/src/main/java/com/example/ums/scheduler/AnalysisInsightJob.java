@@ -1,6 +1,7 @@
 package com.example.ums.scheduler;
 
 import com.example.ums.content.service.AnalysisInsightService;
+import com.example.ums.common.alert.AlertService;
 import com.xxl.job.core.context.XxlJobHelper;
 import com.xxl.job.core.handler.annotation.XxlJob;
 import org.slf4j.Logger;
@@ -28,6 +29,7 @@ public class AnalysisInsightJob {
     private static final Logger log = LoggerFactory.getLogger(AnalysisInsightJob.class);
 
     private final AnalysisInsightService analysisInsightService;
+    private final AlertService alertService;
 
     @XxlJob("analysisInsightJob")
     public void execute() {
@@ -37,6 +39,7 @@ public class AnalysisInsightJob {
             if (report.skipped()) {
                 String msg = "卡片 AI 分析任务跳过：" + String.join("；", report.messages());
                 log.warn(msg);
+                alertService.alertTaskFailure("analysisInsightJob", msg);
                 XxlJobHelper.handleFail(msg);
                 return;
             }
@@ -49,6 +52,7 @@ public class AnalysisInsightJob {
             XxlJobHelper.handleSuccess(msg.toString());
         } catch (Exception e) {
             log.error("卡片 AI 分析任务异常", e);
+            alertService.alertTaskFailure("analysisInsightJob", "任务异常：" + e.getMessage());
             XxlJobHelper.handleFail("任务异常：" + e.getMessage());
         }
     }

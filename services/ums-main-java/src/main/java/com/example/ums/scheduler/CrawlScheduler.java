@@ -3,6 +3,7 @@ package com.example.ums.scheduler;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.ums.admin.mapper.AdminSourceMapper;
 import com.example.ums.admin.model.CpSource;
+import com.example.ums.common.alert.AlertService;
 import com.xxl.job.core.context.XxlJobHelper;
 import com.xxl.job.core.handler.annotation.XxlJob;
 import org.slf4j.Logger;
@@ -35,6 +36,7 @@ public class CrawlScheduler {
     private final AdminSourceMapper sourceMapper;
     private final CrawlTriggerClient triggerClient;
     private final SchedulerProperties properties;
+    private final AlertService alertService;
 
     /** XXL-JOB 任务入口：触发所有到期信源。任务参数（可选）：覆盖单次抓取条数 limit。 */
     @XxlJob("crawlScheduledJob")
@@ -64,7 +66,9 @@ public class CrawlScheduler {
         }
         XxlJobHelper.log("执行完成：成功 {} / 失败 {}", success, failed);
         if (failed > 0 && success == 0) {
-            XxlJobHelper.handleFail("全部触发失败（爬虫不可达？）");
+            String msg = "全部触发失败（爬虫不可达？）";
+            alertService.alertTaskFailure("crawlScheduledJob", msg + "，失败 " + failed + " 个信源");
+            XxlJobHelper.handleFail(msg);
         } else {
             XxlJobHelper.handleSuccess();
         }

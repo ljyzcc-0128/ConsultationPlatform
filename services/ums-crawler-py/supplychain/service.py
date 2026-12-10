@@ -2,23 +2,32 @@
 
 只采集与推送，不落库（数据加工在 Java /internal/ingest：校验→upsert→异动事件→采集日志）。
 """
+import json
 import logging
+import os
+import time
 import uuid
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 import httpx
 
+from core.alert import alert_credential, credential_warn_hours
 from ingest_client import push_ingest
 from settings import (GFEX_BACKFILL_DAYS, GFEX_BASE_URL, GFEX_VARIETIES,
                       SCI99_BASE_URL, SCI99_COOKIE, SCI99_MORNING_URL,
-                      SCI99_PASSWORD, SCI99_USERNAME,
+                      SCI99_PASSWORD, SCI99_STORAGE_FILE, SCI99_USERNAME,
                       SMM_COOKIE, SMM_PASSWORD, SMM_USERNAME)
 from supplychain.gfex import fetch_wbill
 from supplychain.message import build_message, build_quote_message
-from supplychain.sci99 import Sci99Error, fetch_n2_morning, login_cookie
+from supplychain.sci99 import (Sci99Error, _auth_token_expiry, _fmt_ts,
+                               fetch_n2_morning, login_cookie)
 from supplychain.smm import SmmLoginError, build_session, fetch_metric, METRICS
 
 log = logging.getLogger(__name__)
+
+# S&P Global Connect 会话文件（与 connectors/spg_connect.py 保持一致）
+_SPG_STATE_DEFAULT = '/tmp/spg_state.json'
 
 SOURCE_NAME_SMM = 'SMM上海有色网'
 SOURCE_NAME_SCI99 = '卓创资讯'
@@ -129,6 +138,11 @@ async def run_smm_collection(trade_date: date | None = None,
     async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
         session = await build_session(client, SMM_USERNAME, SMM_PASSWORD, SMM_COOKIE)
         errors.extend({'metric': '', 'error': w} for w in session.warnings)
+        if session.warnings:
+            alert_credential(
+                SOURCE_NAME_SMM, '登录态异常',
+                detail='；'.join(str(w) for w in session.warnings)[:300],
+                hint='请重新登录 SMM 刷新 Cookie（SMM_COOKIE），或核对 SMM_USERNAME/SMM_PASSWORD')
 
         for code in wanted:
             metric = METRICS[code]
@@ -138,6 +152,10 @@ async def run_smm_collection(trade_date: date | None = None,
                 # 登录墙/10066 设备超限影响全部指标，直接终止本轮
                 errors.append({'metric': code, 'error': str(exc)[:300]})
                 log.warning('[smm-%s] 取数终止: %s', code, exc)
+                alert_credential(
+                    SOURCE_NAME_SMM, '登录失效/设备超限',
+                    detail=str(exc)[:300],
+                    hint='10060=登录过期 / 10066=设备超限：请重新登录刷新 SMM_COOKIE')
                 break
             except Exception as exc:
                 errors.append({'metric': code, 'error': str(exc)[:300]})
@@ -192,6 +210,10 @@ async def run_sci99_collection(trade_date: date | None = None,
     except Sci99Error as exc:
         errors.append({'metric': 'sci99-login', 'error': str(exc)[:300]})
         log.warning('[sci99] 自动登录失败: %s', exc)
+        alert_credential(
+            SOURCE_NAME_SCI99, '登录失效',
+            detail=str(exc)[:300],
+            hint='请重新登录刷新卓创登录态（SCI99_STORAGE_FILE），或更新 SCI99_COOKIE')
     except Exception as exc:
         errors.append({'metric': 'sci99-login', 'error': str(exc)[:300]})
         log.warning('[sci99] 自动登录异常: %s', exc)
@@ -200,6 +222,10 @@ async def run_sci99_collection(trade_date: date | None = None,
         if not errors:
             errors.append({'metric': '', 'error': '未配置 SCI99_COOKIE/SCI99_USERNAME，'
                                                   '无法建立卓创登录态'})
+            alert_credential(
+                SOURCE_NAME_SCI99, '未配置登录态',
+                detail='未配置 SCI99_COOKIE / SCI99_USERNAME',
+                hint='请注入 SCI99_COOKIE，或配置账号密码以自动登录')
     else:
         try:
             async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
@@ -211,6 +237,10 @@ async def run_sci99_collection(trade_date: date | None = None,
         except Sci99Error as exc:
             errors.append({'metric': 'sci99-n2-eastchina', 'error': str(exc)[:300]})
             log.warning('[sci99] 抓取失败: %s', exc)
+            alert_credential(
+                SOURCE_NAME_SCI99, '登录态失效或栏目结构变化',
+                detail=str(exc)[:300],
+                hint='请更新 SCI99_COOKIE 或重新登录刷新登录态；并核对栏目路径 SCI99_MORNING_URL')
         except Exception as exc:
             errors.append({'metric': 'sci99-n2-eastchina', 'error': str(exc)[:300]})
             log.warning('[sci99] 抓取异常: %s', exc)
@@ -249,3 +279,83 @@ async def _push(message: dict, task_id: str, label: str) -> int:
     except Exception as exc:
         log.exception('[%s] 采集结果推送 Java 失败 task_id=%s', label, task_id)
         return 0
+
+
+# ---- 登录态巡检（主动临期预警）----
+
+def _credential_warn_seconds() -> float:
+    return credential_warn_hours() * 3600.0
+
+
+def _check_state_expiry(label: str, path: str, storage_kind: str) -> dict:
+    """读取 Playwright storage_state，返回会话到期状态并对临期/过期发起告警。
+
+    storage_kind='sci99'：取 auth 会话 JWT 的 exp；
+    storage_kind='spg'：取各 cookie expires 的最小正值（最早到期者决定会话寿命）。
+    """
+    p = Path(path)
+    if not p.exists():
+        return {'source': label, 'status': 'missing', 'path': path}
+    try:
+        state = json.loads(p.read_text(encoding='utf-8'))
+    except Exception as exc:
+        return {'source': label, 'status': 'unreadable', 'error': str(exc)[:200], 'path': path}
+    cookies = state.get('cookies') or []
+    if storage_kind == 'sci99':
+        expiry = _auth_token_expiry(cookies)
+    else:
+        expiries = [float(c['expires']) for c in cookies
+                    if isinstance(c.get('expires'), (int, float))
+                    and float(c.get('expires') or 0) > 0]
+        expiry = min(expiries) if expiries else None
+    if expiry is None:
+        return {'source': label, 'status': 'unknown', 'path': path}
+    remaining = expiry - time.time()
+    warn_seconds = _credential_warn_seconds()
+    if remaining <= 0:
+        alert_credential(label, '登录态已过期',
+                         detail=f'{path} 会话已于 {_fmt_ts(expiry)} 过期',
+                         hint='请重新登录并覆盖会话文件')
+        return {'source': label, 'status': 'expired', 'expires_at': _fmt_ts(expiry), 'path': path}
+    if remaining <= warn_seconds:
+        alert_credential(label, '登录态临期',
+                         detail=f'{path} 会话将于 {_fmt_ts(expiry)} 过期'
+                                f'（剩余 {remaining / 3600:.1f} 小时）',
+                         hint='请在过期前重新登录刷新会话文件')
+        return {'source': label, 'status': 'expiring', 'expires_at': _fmt_ts(expiry),
+                'remaining_hours': round(remaining / 3600, 1), 'path': path}
+    return {'source': label, 'status': 'ok', 'expires_at': _fmt_ts(expiry),
+            'remaining_hours': round(remaining / 3600, 1), 'path': path}
+
+
+async def check_credentials() -> dict:
+    """巡检信源登录态：卓创 / S&P 会话文件有效期 + SMM 轻量登录探测，临期或失效即告警。
+
+    供定时任务调用（POST /internal/health/credential）主动预警，
+    与「被动失效即报」互补，避免登录态静默过期导致采集中断。
+    """
+    results = []
+    # 卓创 SCI99：会话文件 JWT exp
+    results.append(_check_state_expiry(SOURCE_NAME_SCI99, str(SCI99_STORAGE_FILE), 'sci99'))
+    # S&P Global Connect：会话文件 cookie expires（与 connectors/spg_connect.py 同源）
+    spg_path = os.environ.get('UMS_SPG_STATE') or _SPG_STATE_DEFAULT
+    results.append(_check_state_expiry('S&P Global Connect', spg_path, 'spg'))
+    # SMM：轻量登录探测
+    if not ((SMM_COOKIE or '').strip() or ((SMM_USERNAME or '').strip() and (SMM_PASSWORD or '').strip())):
+        results.append({'source': SOURCE_NAME_SMM, 'status': 'unconfigured'})
+    else:
+        try:
+            async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
+                session = await build_session(client, SMM_USERNAME, SMM_PASSWORD, SMM_COOKIE)
+            if session.warnings:
+                detail = '；'.join(str(w) for w in session.warnings)[:300]
+                results.append({'source': SOURCE_NAME_SMM, 'status': 'warning', 'detail': detail})
+                alert_credential(SOURCE_NAME_SMM, '登录态异常', detail=detail,
+                                 hint='请重新登录 SMM 刷新 Cookie（SMM_COOKIE）')
+            else:
+                results.append({'source': SOURCE_NAME_SMM, 'status': 'ok'})
+        except Exception as exc:
+            results.append({'source': SOURCE_NAME_SMM, 'status': 'error', 'error': str(exc)[:200]})
+            alert_credential(SOURCE_NAME_SMM, '登录探测失败', detail=str(exc)[:300],
+                             hint='请检查 SMM_COOKIE / 账号密码与网络')
+    return {'checked_at': _iso(datetime.now(timezone.utc)), 'results': results}

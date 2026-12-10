@@ -81,6 +81,10 @@ ums:
     admin-addresses: ${UMS_XXL_ADMIN}
     access-token: ${UMS_XXL_TOKEN}
 
+  # 统一告警通道：生产开启（UMS_ALERT_ENABLED=true），webhook / 加签密钥仅走环境变量
+  alert:
+    env: prod
+
 logging:
   level:
     com.example.ums: INFO

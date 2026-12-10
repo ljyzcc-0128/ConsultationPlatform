@@ -1,6 +1,7 @@
 package com.example.ums.scheduler;
 
 import com.example.ums.content.service.DimensionDailyBriefService;
+import com.example.ums.common.alert.AlertService;
 import com.xxl.job.core.context.XxlJobHelper;
 import com.xxl.job.core.handler.annotation.XxlJob;
 import org.slf4j.Logger;
@@ -29,6 +30,7 @@ public class DimensionBriefJob {
     private static final Logger log = LoggerFactory.getLogger(DimensionBriefJob.class);
 
     private final DimensionDailyBriefService dimensionDailyBriefService;
+    private final AlertService alertService;
 
     @XxlJob("dimensionBriefJob")
     public void execute() {
@@ -38,6 +40,7 @@ public class DimensionBriefJob {
             if (report.skipped()) {
                 String msg = "维度综述任务跳过：" + String.join("；", report.messages());
                 log.warn(msg);
+                alertService.alertTaskFailure("dimensionBriefJob", msg);
                 XxlJobHelper.handleFail(msg);
                 return;
             }
@@ -50,6 +53,7 @@ public class DimensionBriefJob {
             XxlJobHelper.handleSuccess(msg.toString());
         } catch (Exception e) {
             log.error("维度每日综述任务异常", e);
+            alertService.alertTaskFailure("dimensionBriefJob", "任务异常：" + e.getMessage());
             XxlJobHelper.handleFail("任务异常：" + e.getMessage());
         }
     }
