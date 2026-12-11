@@ -8,7 +8,7 @@ import java.util.List;
  * 「报告/数据集→结构化指标」LLM 抽取通道配置（ums.analysis.market-metric）。
  *
  * <p>依赖 ums.llm 配置（前置条件）；未配置 LLM 或 enabled=false 时抽取任务跳过，
- * 装机趋势/市场规模预测卡回退演示数据口径。
+ * 装机趋势/市场规模卡在真实指标抽取完成前为空（无演示兜底）。
  */
 @ConfigurationProperties(prefix = "ums.analysis.market-metric")
 public class MarketMetricExtractionProperties {

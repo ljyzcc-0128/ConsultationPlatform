@@ -29,8 +29,8 @@ import { fetchMaterials, type IndicatorSeries } from '../../api/supplyChain';
 /**
  * 分析中心·首页（挂载在 /analysis，对齐设计稿"全球储能产业态势总览"）。
  * 布局：
- * 1. 页头一行：图标+标题+副标题 | 示例数据 + 数据更新时间
- * 2. KPI ×5（横卡：图标在左，标签/大数值/涨幅在右；竞对/政策=真实统计，其余示例）
+ * 1. 页头一行：图标+标题+副标题 | 数据更新时间
+ * 2. KPI ×5（横卡：图标在左，标签/大数值/涨幅在右；全部为每日信源真实统计）
  * 3. 产业态势研判（AI）整行横条：左标题 | 研判文本 | 查看完整研判→
  * 4. 左 8fr 供应链动态·碳酸锂价格与机构预测（品类/时间筛选+最新均价竖排+图表）| 右 4fr 堆叠：
  *    政策与合规·关键变化（类型胶囊+标题+日期）、行业与竞品·核心竞对异动（logo+类型胶囊+摘要）
@@ -457,13 +457,12 @@ export function AnalysisHomePage() {
 
   return (
     <div className="cp-page cp-home" data-testid="home-page">
-      {/* 页头一行：图标 + 标题 + 副标题 | 示例数据 + 数据更新时间 */}
+      {/* 页头一行：图标 + 标题 + 副标题 | 数据更新时间 */}
       <div className="cp-home-head">
         <span className="cp-title-icon"><GlobalOutlined /></span>
         <h2>全球储能产业态势总览</h2>
         <p className="cp-sub">聚合政策、市场、竞争、项目与供应链的产业情报与趋势研判</p>
         <span className="cp-flex" />
-        <span className="cp-demo-tag">示例数据</span>
         <span className="cp-updated-at">数据更新：{data.generatedAt}</span>
       </div>
 
@@ -472,7 +471,7 @@ export function AnalysisHomePage() {
         <KpiCard
           icon={<BarChartOutlined />}
           label="全球储能市场规模（2026E）"
-          value={kpis.marketSize.value.toLocaleString()}
+          value={kpis.marketSize.value == null ? '-' : kpis.marketSize.value.toLocaleString()}
           unit={kpis.marketSize.unit}
           trend={kpis.marketSize.yoyPct}
         />
@@ -714,6 +713,9 @@ export function AnalysisHomePage() {
             </button>
           </div>
           <div className="cp-spark-cards">
+            {data.growthSignals.length === 0 && (
+              <p className="cp-empty-note">暂无增长信号数据，待真实指标采集后更新。</p>
+            )}
             {data.growthSignals.map((s) => {
               const meta = GROWTH_META[s.code] ?? { category: '增长信号', title: s.name };
               return (

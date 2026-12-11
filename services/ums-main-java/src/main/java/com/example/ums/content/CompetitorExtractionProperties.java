@@ -6,7 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * 竞对事件 AI 自动抽取管道配置（ums.analysis.competitor-extraction）。
  *
  * <p>依赖 ums.llm 配置（前置条件）；未配置 LLM 或 enabled=false 时抽取任务跳过，
- * 竞品页与首页 KPI 回退演示数据口径。
+ * 竞品页与首页竞对 KPI 在真实事件抽取完成前为空（无演示兜底）。
  */
 @ConfigurationProperties(prefix = "ums.analysis.competitor-extraction")
 public class CompetitorExtractionProperties {

@@ -13,7 +13,7 @@ import java.util.Map;
  * 竞品页统计聚合（cp_competitor / cp_competitor_event / cp_shipment_stat / cp_product_spec）。
  *
  * <p>所有查询以 Map 行返回（别名列），由 CompetitorQueryService 组装为 DTO；
- * 查询同时命中真实数据与演示数据（is_demo），前端统一标注演示来源。
+ * 口径为每日信源爬取的真实数据（事件抽取产物 is_demo=0）。
  */
 @Mapper
 public interface CompetitorMapper {

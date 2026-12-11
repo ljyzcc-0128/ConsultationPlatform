@@ -6,7 +6,6 @@ import {
   GlobalOutlined,
   LineChartOutlined,
   PieChartOutlined,
-  RiseOutlined,
   RobotOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -551,7 +550,6 @@ export function MarketSizePage() {
   }, [products, segments]);
 
   const empty = !data || (regions.length === 0 && categories.length === 0);
-  const hasDemoData = data?.isDemo ?? false;
 
   return (
     <div className="cp-page mkt-page" data-testid="market-page">
@@ -592,10 +590,6 @@ export function MarketSizePage() {
               onChange={setSegment}
               options={[ALL, ...SEGMENT_ORDER].map((v) => ({ value: v, label: v }))}
             />
-          </span>
-          <span className={`mkt-pill${hasDemoData ? ' is-demo' : ''}`}>
-            <RiseOutlined />
-            {hasDemoData ? '含示例数据' : '真实数据'}
           </span>
         </div>
       </div>

@@ -30,7 +30,7 @@ import {
  * 3. 主体上下分栏：上=竞争格局概览（签约/订单容量份额环形图+图例 | 签约/订单容量柱图）；
  *    下=产品与技术对标分析（按容量段分组 + 技术路线/卖点/解决痛点）
  * 数据源 GET /api/v1/analysis/competitor/overview（服务端一次聚合，支持 region 入参），
- * 含 is_demo 演示数据时统一标注「含示例数据」。
+ * 全部为每日信源爬取的真实数据（cp_competitor_event，is_demo=0）。
  */
 
 /** 环形图配色（绿系 + 灰=其他） */
@@ -62,7 +62,7 @@ const OTHER_LABEL = '其他';
 const LANDSCAPE_FALLBACK =
   '当前窗口内竞争格局数据积累中，暂无法生成 AI 研判。可在更长时间范围或切换细分市场后，查看头部企业签约/订单容量分布与技术对标。';
 
-/** 产品缩略图（储能集装箱实拍风格，演示数据统一占位图） */
+/** 产品缩略图（储能集装箱实拍风格占位图） */
 const THUMB_IMG =
   'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=' +
   encodeURIComponent(
@@ -125,7 +125,7 @@ export function CompetitorPage() {
     return [...scoped].sort((a, b) => b.trackCount - a.trackCount).slice(0, 4);
   }, [data, marketTab]);
 
-  /** 竞对卡最新动态要点来源：区域筛选（仅约束 AI 抽取事件，演示数据为总体示意口径） */
+  /** 竞对卡最新动态要点来源：区域筛选（仅约束 AI 抽取事件） */
   const events = useMemo(
     () => (data?.events ?? []).filter(
       (e) => !(region !== '全球' && e.newsId && (e.region ?? '') !== region),
@@ -181,13 +181,6 @@ export function CompetitorPage() {
     }
     return [...map.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t);
   }, [newProducts]);
-
-  /** 是否含演示数据（数据口径标注：演示口径未替换完时提示"含示例数据"） */
-  const hasDemoData = useMemo(() =>
-    (data?.markets ?? []).some((m) => [...m.shares, ...m.shipments].some((x) => x.isDemo))
-    || (data?.products ?? []).some((p) => p.isDemo)
-    || (data?.events ?? []).some((e) => e.isDemo),
-  [data]);
 
   /** 细分 Tab 切换：重置容量段（容量段选项随细分变化） */
   const changeMarketTab = (t: string) => {
@@ -344,8 +337,6 @@ export function CompetitorPage() {
         <span>统计口径：{rangeText}信源事件聚合 · 按企业×细分×区域</span>
         <span className="cp-meta-sep" />
         <span>动态口径：{rangeText} · 周更</span>
-        <span className="cp-flex" />
-        <span className="cp-demo-tag">{hasDemoData ? '含示例数据' : '真实数据'}</span>
       </div>
 
       {/* 核心竞对情报（浅绿面板 + 白色卡片；页面唯一动态落点） */}

@@ -12,9 +12,9 @@ import java.util.Map;
  * 分析中心·首页统计聚合（首页总览接口专用，聚合既有表 + V10 新表）。
  *
  * <p>所有查询以 Map 行返回（别名列），由 AnalysisHomeQueryService 组装为 DTO。
- * 真实口径：cp_competitor_event / cp_news+cp_news_analysis / cp_analysis_daily /
- * cp_industry_insight；演示口径：cp_indicator_point（lic-lc 增长序列）/
- * cp_forecast_accuracy / cp_project。
+ * 口径全部为每日信源爬取的真实数据：cp_competitor_event / cp_news+cp_news_analysis /
+ * cp_analysis_daily / cp_industry_insight / cp_forecast_accuracy / cp_project /
+ * cp_market_metric；无真实数据的区块返回空（不再以演示种子兜底）。
  */
 @Mapper
 public interface AnalysisHomeMapper {
@@ -92,12 +92,13 @@ public interface AnalysisHomeMapper {
             """)
     List<Map<String, Object>> selectLithiumForecasts();
 
-    /** 机构预测表现（近 12 个月方向预测：观点/正错/准确率） */
+    /** 机构预测表现（近 12 个月方向预测：观点/正错/准确率，真实数据） */
     @Select("""
             SELECT org_name AS orgName, stance AS stance, correct_count AS correctCount,
                    wrong_count AS wrongCount, accuracy_pct AS accuracyPct,
                    eval_period AS evalPeriod, is_demo AS isDemo
             FROM cp_forecast_accuracy
+            WHERE is_demo = 0
             ORDER BY accuracy_pct DESC, org_name, id
             """)
     List<Map<String, Object>> selectForecastAccuracy();
@@ -128,37 +129,29 @@ public interface AnalysisHomeMapper {
             """)
     List<Map<String, Object>> selectCompetitorMoves(@Param("limit") int limit);
 
-    /** 增长信号序列元数据（V10 三条演示序列） */
+    /** 全球新增装机（KPI"全球储能市场规模"）：cp_market_metric 真实年度值（含预测） */
     @Select("""
-            SELECT code AS code, name AS name
-            FROM cp_indicator_series
-            WHERE code IN ('growth-mena', 'growth-aidc', 'growth-cube')
-            ORDER BY code
+            SELECT period AS period, value AS value, unit AS unit, is_forecast AS isForecast
+            FROM cp_market_metric
+            WHERE metric_code = 'installed_gwh' AND region = 'global' AND segment = ''
+              AND is_demo = 0
+            ORDER BY period
             """)
-    List<Map<String, Object>> selectGrowthSeries();
+    List<Map<String, Object>> selectGlobalInstalledGwh();
 
-    /** 增长信号趋势点（月度） */
-    @Select("""
-            SELECT series_code AS seriesCode, point_date AS pointDate, value AS value
-            FROM cp_indicator_point
-            WHERE series_code IN ('growth-mena', 'growth-aidc', 'growth-cube')
-              AND subject = '' AND value_type = 'ACTUAL'
-            ORDER BY series_code, point_date
-            """)
-    List<Map<String, Object>> selectGrowthPoints();
-
-    /** 重点机会表：关注度倒序最新 N 条 */
+    /** 重点机会表：关注度倒序最新 N 条（真实数据） */
     @Select("""
             SELECT project_name AS projectName, country AS country, scenario AS scenario,
                    capacity_mwh AS capacityMwh, stage AS stage, attention AS attention,
                    event_date AS eventDate, is_demo AS isDemo
             FROM cp_project
+            WHERE is_demo = 0
             ORDER BY attention DESC, event_date DESC, id DESC
             LIMIT #{limit}
             """)
     List<Map<String, Object>> selectTopProjects(@Param("limit") int limit);
 
-    /** 项目机会总数（KPI"项目机会数"） */
-    @Select("SELECT COUNT(*) FROM cp_project")
+    /** 项目机会总数（KPI"项目机会数"，真实数据） */
+    @Select("SELECT COUNT(*) FROM cp_project WHERE is_demo = 0")
     long countProjects();
 }

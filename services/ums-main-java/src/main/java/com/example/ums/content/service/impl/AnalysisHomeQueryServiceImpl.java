@@ -5,7 +5,6 @@ import com.example.ums.content.dto.HomeOverviewDto;
 import com.example.ums.content.dto.HomeOverviewDto.CompetitorMoveItem;
 import com.example.ums.content.dto.HomeOverviewDto.ForecastAccuracyItem;
 import com.example.ums.content.dto.HomeOverviewDto.GrowthSignal;
-import com.example.ums.content.dto.HomeOverviewDto.GrowthSignal.GrowthPoint;
 import com.example.ums.content.dto.HomeOverviewDto.InsightItem;
 import com.example.ums.content.dto.HomeOverviewDto.Kpis;
 import com.example.ums.content.dto.HomeOverviewDto.Kpis.CountKpi;
@@ -36,9 +35,9 @@ import java.util.Map;
 /**
  * 分析中心·首页聚合实现：AnalysisHomeMapper 聚合行（Map 别名列）→ 类型化 DTO。
  *
- * <p>KPI 市场规模为演示常量（isDemo=true）；锂价周环比/月环比由服务层按
- * 历史点计算（周环比=相邻两点，月环比=约 30 天前最近一点）；AI 研判、
- * 政策变化、竞对异动为真实管道数据；锂价/预测表现/增长信号/项目机会为演示种子。
+ * <p>KPI 市场规模取 cp_market_metric 真实年度装机（无数据返回 null，前端展示「—」）；
+ * 锂价周环比/月环比由服务层按历史点计算（周环比=相邻两点，月环比=约 30 天前最近一点）；
+ * 全部图块均为每日信源爬取的真实数据，无演示兜底。
  */
 @Slf4j
 @Service
@@ -47,12 +46,8 @@ public class AnalysisHomeQueryServiceImpl implements AnalysisHomeQueryService {
 
     /** 碳酸锂指标单位（lic-lc 序列元数据口径；KPI 卡按元/吨展示由前端换算） */
     private static final String LITHIUM_UNIT = "万元/吨";
-    /** KPI 市场规模演示常量：2026E 全球储能市场规模（GWh 新增装机口径）+ 同比 */
-    private static final double MARKET_SIZE_VALUE = 435.2;
+    /** 市场规模 KPI 默认单位（cp_market_metric.unit 缺省兜底） */
     private static final String MARKET_SIZE_UNIT = "GWh";
-    private static final double MARKET_SIZE_YOY_PCT = 28.6;
-    /** KPI 项目机会数同比（演示常量） */
-    private static final double PROJECTS_YOY_PCT = 12.4;
     /** 政策关键变化 / 供应链 AI 观点取条数 / 竞对异动取条数 / 重点机会表取条数 */
     private static final int POLICY_CHANGES_LIMIT = 2;
     private static final int SUPPLY_CHAIN_VIEWS_LIMIT = 3;
@@ -104,12 +99,32 @@ public class AnalysisHomeQueryServiceImpl implements AnalysisHomeQueryService {
         Double wowPct = pctChange(history, 1);
         Double momPct = pctChange(history, 30);
 
+        // 全球储能市场规模：cp_market_metric 真实年度装机（取最新期；同比对上一期）；无数据返回 null
+        Double marketSize = null;
+        Double marketYoy = null;
+        String marketUnit = MARKET_SIZE_UNIT;
+        List<Map<String, Object>> installed = mapper.selectGlobalInstalledGwh();
+        if (!installed.isEmpty()) {
+            Map<String, Object> latestRow = installed.get(installed.size() - 1);
+            marketSize = toDouble(latestRow.get("value"));
+            String unit = (String) latestRow.get("unit");
+            if (unit != null && !unit.isBlank()) {
+                marketUnit = unit;
+            }
+            if (marketSize != null && installed.size() >= 2) {
+                Double prev = toDouble(installed.get(installed.size() - 2).get("value"));
+                if (prev != null && prev != 0) {
+                    marketYoy = round1((marketSize - prev) / prev * 100);
+                }
+            }
+        }
+
         return new Kpis(
                 new EventKpi(competitorCount, competitorP1, false),
                 new CountKpi(policyCount, null, false),
-                new MarketKpi(MARKET_SIZE_VALUE, MARKET_SIZE_UNIT, MARKET_SIZE_YOY_PCT, true),
-                new CountKpi(mapper.countProjects(), PROJECTS_YOY_PCT, true),
-                new PriceKpi(lithiumValue, LITHIUM_UNIT, wowPct, momPct, true));
+                new MarketKpi(marketSize, marketUnit, marketYoy, false),
+                new CountKpi(mapper.countProjects(), null, false),
+                new PriceKpi(lithiumValue, LITHIUM_UNIT, wowPct, momPct, false));
     }
 
     /* ---------------- 产业态势研判 ---------------- */
@@ -244,21 +259,9 @@ public class AnalysisHomeQueryServiceImpl implements AnalysisHomeQueryService {
 
     /* ---------------- 市场规模·关键增长信号 ---------------- */
 
+    /** 增长信号：历史为演示口径序列（已清理），暂无真实采集通道，返回空列表由前端隐藏该区块 */
     private List<GrowthSignal> buildGrowthSignals() {
-        // 按序列分组（查询已按 series_code + date 排序）
-        Map<String, List<GrowthPoint>> pointsByCode = new LinkedHashMap<>();
-        for (Map<String, Object> row : mapper.selectGrowthPoints()) {
-            pointsByCode.computeIfAbsent((String) row.get("seriesCode"), k -> new ArrayList<>())
-                    .add(new GrowthPoint(toDateString(row.get("pointDate")), toDouble(row.get("value"))));
-        }
-        List<GrowthSignal> signals = new ArrayList<>();
-        for (Map<String, Object> row : mapper.selectGrowthSeries()) {
-            String code = (String) row.get("code");
-            List<GrowthPoint> points = pointsByCode.getOrDefault(code, List.of());
-            Double latest = points.isEmpty() ? null : points.get(points.size() - 1).pct();
-            signals.add(new GrowthSignal(code, (String) row.get("name"), latest, points));
-        }
-        return signals;
+        return List.of();
     }
 
     /* ---------------- 项目与机会 ---------------- */

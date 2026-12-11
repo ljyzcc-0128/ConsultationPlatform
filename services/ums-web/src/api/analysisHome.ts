@@ -5,8 +5,7 @@ import { api } from './client';
  * 数据源 GET /api/v1/analysis/home/overview：KPI 行 / AI 产业态势研判 /
  * 供应链锂价图 / 机构预测表现 / 政策关键变化 / 核心竞对异动 /
  * 增长信号 / 重点项目机会，服务端一次聚合返回。
- * 真实口径（竞对计数/政策计数/AI 综述/政策变化/竞对异动）与
- * 演示口径（锂价/预测表现/增长信号/项目机会）并存，isDemo 区分标注。
+ * 全部为每日信源爬取的真实数据，无数据区块返回空；isDemo 为兼容字段恒为 false。
  */
 
 /** KPI 行（五张卡） */
@@ -15,9 +14,9 @@ export interface HomeKpis {
   competitorEvents: { count: number; p1Count: number; isDemo: boolean };
   /** 重要政策更新（近 30 天，真实统计） */
   policyUpdates: { count: number; isDemo: boolean };
-  /** 市场规模（演示常量 + 同比，2026E GWh 口径） */
-  marketSize: { value: number; unit: string; yoyPct: number | null; isDemo: boolean };
-  /** 项目机会数（cp_project count + 同比，演示） */
+  /** 市场规模（cp_market_metric 真实值 + 同比；无数据为 null） */
+  marketSize: { value: number | null; unit: string; yoyPct: number | null; isDemo: boolean };
+  /** 项目机会数（cp_project 实时计数，真实数据） */
   projects: { count: number; yoyPct: number | null; isDemo: boolean };
   /** 碳酸锂均价（最新值 + 周环比/月环比） */
   lithiumPrice: {

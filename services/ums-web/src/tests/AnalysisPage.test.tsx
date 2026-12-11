@@ -100,7 +100,7 @@ const INSIGHTS: InsightListItem[] = [
   },
 ];
 
-/** 分析中心首页聚合数据（态势总览，演示口径） */
+/** 分析中心首页聚合数据（态势总览） */
 const HOME_OVERVIEW: HomeOverview = {
   generatedAt: '2026-11-25 08:00',
   kpis: {
@@ -361,7 +361,7 @@ beforeEach(() => {
 });
 
 describe('分析中心首页（全球储能产业态势总览）', () => {
-  it('渲染 KPI 行与全部区块：真实统计与演示数据并带标注', async () => {
+  it('渲染 KPI 行与全部区块：均为每日信源真实统计', async () => {
     renderAt('/analysis');
 
     // 页头与 KPI 关键数值（市场规模 GWh 口径 / 锂价元/吨口径）
@@ -383,8 +383,6 @@ describe('分析中心首页（全球储能产业态势总览）', () => {
     expect(screen.getAllByText(/6.25MWh 储能系统/).length).toBeGreaterThan(0);
     expect(screen.getByText('+40.5%')).toBeInTheDocument();
     expect(screen.getByText('沙特 Redstone 独立储能一期')).toBeInTheDocument();
-    // 演示标注
-    expect(screen.getAllByText('示例数据').length).toBeGreaterThan(0);
   });
 
   it('机构预测表现表展示看涨/看跌观点与准确率进度', async () => {
@@ -454,10 +452,9 @@ describe('维度子页（每日综述 + 事件情报）', () => {
     vi.mocked(fetchCompetitorOverview).mockResolvedValue(COMPETITOR_OVERVIEW);
     renderAt('/analysis/industry');
 
-    // 竞对卡（跟踪条数 + 重点动态数）与动态示例数据标注（含演示口径时显示"含示例数据"）
+    // 竞对卡（跟踪条数 + 重点动态数）
     expect(await screen.findByTestId('competitor-cards')).toBeInTheDocument();
     expect(screen.getByText(/本期跟踪/)).toBeInTheDocument();
-    expect(screen.getAllByText('含示例数据').length).toBeGreaterThan(0);
     // 竞争格局（左图）/ 产品对标（右文）分区
     expect(screen.getByTestId('competitor-landscape')).toBeInTheDocument();
     expect(screen.getByTestId('competitor-products')).toBeInTheDocument();
@@ -481,10 +478,9 @@ describe('维度子页（每日综述 + 事件情报）', () => {
   it('market 维度渲染市场规模页：KPI/市场规模概览/区域/市场结构/产品/趋势/观察', async () => {
     renderAt('/analysis/market');
 
-    // 页头与数据口径标注（真实数据）
+    // 页头
     expect(await screen.findByTestId('market-page')).toBeInTheDocument();
     expect(screen.getByText('分析中心 / 市场规模与趋势')).toBeInTheDocument();
-    expect(screen.getByText('真实数据')).toBeInTheDocument();
     // KPI（签约/中标容量 GWh 口径 + 重点区域）
     expect(screen.getByTestId('market-kpis').textContent).toContain('9.73');
     expect(screen.getByTestId('market-kpis').textContent).toContain('沙特阿拉伯');

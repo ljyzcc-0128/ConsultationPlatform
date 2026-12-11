@@ -7,8 +7,8 @@ import java.util.List;
  *
  * <p>一次返回首页全部图块数据：KPI 行 / AI 产业态势研判 / 供应链锂价图 /
  * 机构预测表现 / 政策关键变化 / 核心竞对异动 / 增长信号 / 重点项目机会。
- * 真实口径（竞对计数、政策计数、AI 综述、政策变化、竞对异动）与
- * 演示口径（锂价、预测准确率、增长信号、项目机会）并存，isDemo 区分标注。
+ * 真实口径（竞对计数、政策计数、AI 综述、政策变化、竞对异动、市场规模、项目机会）
+ * 统一来自每日信源爬取的真实数据，无数据区块返回空；isDemo 为兼容字段，恒为 false。
  */
 public record HomeOverviewDto(
         /** 数据生成时间（ISO 字符串，取 AI 综述生成时间与接口当前时间的较新者口径展示） */
@@ -32,7 +32,7 @@ public record HomeOverviewDto(
         /** 项目与机会·最新重点机会表 */
         List<ProjectItem> projects) {
 
-    /** KPI 行：五张卡，各自带 isDemo 演示标注 */
+    /** KPI 行：五张卡（全部真实统计；isDemo 为兼容字段，恒为 false） */
     public record Kpis(
             EventKpi competitorEvents,
             CountKpi policyUpdates,
@@ -48,7 +48,7 @@ public record HomeOverviewDto(
         public record CountKpi(long count, Double yoyPct, boolean isDemo) {
         }
 
-        /** 市场规模 KPI（演示常量 + 同比） */
+        /** 市场规模 KPI（cp_market_metric 真实值 + 同比；无数据 value/yoyPct 为 null） */
         public record MarketKpi(Double value, String unit, Double yoyPct, boolean isDemo) {
         }
 
@@ -120,7 +120,7 @@ public record HomeOverviewDto(
             boolean isDemo) {
     }
 
-    /** 关键增长信号迷你卡（最新同比增速 + 近 12 期趋势） */
+    /** 关键增长信号迷你卡（最新同比增速 + 近 12 期趋势；暂无真实采集通道，恒为空列表） */
     public record GrowthSignal(
             String code,
             String name,

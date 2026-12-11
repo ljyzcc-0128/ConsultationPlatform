@@ -73,18 +73,18 @@ export interface CompetitorEventItem {
   id: number;
   companyName: string;
   eventType: string;
-  /** AI 抽取六类原类目（签约/订单/出货/新品/扩产/中标），演示数据为 null */
+  /** AI 抽取六类原类目（签约/订单/出货/新品/扩产/中标），无则为 null */
   eventCategory: string | null;
-  /** AI 细分归类（大储/工商储/户储），演示数据为 null */
+  /** AI 细分归类（大储/工商储/户储），无则为 null */
   segment: string | null;
-  /** 事件区域（AI 抽取，演示数据为 null） */
+  /** 事件区域（AI 抽取，无则为 null） */
   region: string | null;
   title: string;
   summary: string | null;
   importance: string;
   eventDate: string | null;
   isDemo: boolean;
-  /** 关联资讯原文 id（AI 抽取溯源，可点击跳转资讯详情），演示数据为 null */
+  /** 关联资讯原文 id（AI 抽取溯源，可点击跳转资讯详情），无则为 null */
   newsId: string | null;
 }
 
