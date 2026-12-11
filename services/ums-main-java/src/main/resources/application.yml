@@ -149,6 +149,27 @@ ums:
       # 标题相似度去重回溯窗口（天）
       dedup-window-days: 90
 
+    market-metric:
+      # 「报告/数据集→结构化指标」AI 抽取管道（排期#13；依赖 ums.llm 配置；按 news_id 幂等，重复触发零 token）
+      enabled: ${UMS_MARKET_METRIC_EXTRACTION_ENABLED:true}
+      # 抽取来源信源编码（F 层研究/数据集源：IRENA/SPE/S&P/WoodMac/Rystad/PV Tech/Baringa/Infolink/Nord Pool）
+      sources:
+        - INT-11
+        - INT-13
+        - INT-14
+        - INT-18
+        - P-09
+        - P-10
+        - P-15
+        - P-16
+        - P-18
+      # 单次任务最多处理资讯条数（超出部分下轮触发续跑）
+      max-news-per-run: 30
+      # 单次 LLM 调用打包资讯条数上限
+      news-per-call: 6
+      # prompt 中单条正文截断（字符）
+      max-body-chars: 2000
+
   xxl-job:
     enabled: false
     appname: ums-main-executor

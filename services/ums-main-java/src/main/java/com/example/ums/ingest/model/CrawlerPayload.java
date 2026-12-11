@@ -8,9 +8,10 @@ import java.util.Map;
 /**
  * 爬虫推送的采集结果统一请求体（POST /internal/ingest，替代原 RabbitMQ 消息契约）。
  *
- * kind 区分四类任务：
+ * kind 区分五类任务：
  * - news：items 为资讯条目（对齐原 raw.item.fetched.item 字段）
  * - wbill / smm / sci99：entries 为供应链数据点（对齐原 supplychain.*.fetched 消息体）
+ * - market_metric：entries 为分析中心市场指标（r_market_metric，落 cp_market_metric）
  * 字段保持爬虫侧 snake_case 口径；时间为 UTC ISO 8601。
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -40,4 +41,5 @@ public record CrawlerPayload(
     public static final String KIND_WBILL = "wbill";
     public static final String KIND_SMM = "smm";
     public static final String KIND_SCI99 = "sci99";
+    public static final String KIND_MARKET_METRIC = "market_metric";
 }

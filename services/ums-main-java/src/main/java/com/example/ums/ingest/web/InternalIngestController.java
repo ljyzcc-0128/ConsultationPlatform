@@ -4,7 +4,9 @@ import com.example.ums.admin.mapper.CrawlerLogMapper;
 import com.example.ums.admin.model.CpCrawlerLog;
 import com.example.ums.ai.async.AiEnrichExecutor;
 import com.example.ums.content.service.CompetitorEventTrigger;
+import com.example.ums.content.service.MarketMetricIngestService;
 import com.example.ums.ingest.model.CrawlerPayload;
+import com.example.ums.processing.model.MarketMetricMessage;
 import com.example.ums.processing.model.RawItemFetchedMessage;
 import com.example.ums.processing.service.NewsIngestService;
 import com.example.ums.supplychain.model.GfexWbillMessage;
@@ -46,6 +48,7 @@ public class InternalIngestController {
 
     private final NewsIngestService newsIngestService;
     private final SupplyChainIngestService supplyChainIngestService;
+    private final MarketMetricIngestService marketMetricIngestService;
     private final AiEnrichExecutor aiEnrichExecutor;
     private final CompetitorEventTrigger competitorEventTrigger;
     private final CrawlerLogMapper crawlerLogMapper;
@@ -65,6 +68,7 @@ public class InternalIngestController {
                 case CrawlerPayload.KIND_WBILL -> ingestWbill(payload, errors);
                 case CrawlerPayload.KIND_SMM -> ingestQuote(payload, errors, true);
                 case CrawlerPayload.KIND_SCI99 -> ingestQuote(payload, errors, false);
+                case CrawlerPayload.KIND_MARKET_METRIC -> ingestMarketMetric(payload, errors);
                 default -> throw new IllegalArgumentException("未知 kind: " + payload.kind());
             };
         } catch (Exception e) {
@@ -129,6 +133,12 @@ public class InternalIngestController {
         QuoteMessage message = objectMapper.convertValue(toMessageMap(payload), QuoteMessage.class);
         return smm ? supplyChainIngestService.ingestSmm(message)
                 : supplyChainIngestService.ingestSci99(message);
+    }
+
+    /** 分析中心市场指标加工（落 cp_market_metric；全部条目失败抛异常 → 5xx 重推）。 */
+    private int ingestMarketMetric(CrawlerPayload payload, List<String> errors) {
+        MarketMetricMessage message = objectMapper.convertValue(toMessageMap(payload), MarketMetricMessage.class);
+        return marketMetricIngestService.ingest(message);
     }
 
     /** payload → 原 MQ 消息契约 Map（errors 拍平为字符串列表，对齐既有 record 定义）。 */
