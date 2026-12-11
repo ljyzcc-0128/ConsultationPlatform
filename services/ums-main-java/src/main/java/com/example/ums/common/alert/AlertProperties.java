@@ -32,6 +32,18 @@ public class AlertProperties {
     /** 相同指纹去重窗口（秒）：窗口内同指纹告警只发一次 */
     private int dedupWindowSeconds = 60;
 
+    /** 任务失败上报门槛：连续失败达到该次数才告警；1=失败即报（日级任务推荐，不延迟） */
+    private int failureThreshold = 1;
+
+    /** 任务失败告警冷却（秒）：告警后冷却期内不再重复；默认 1 天，持续故障每天最多一条 */
+    private int failureCooldownSeconds = 86400;
+
+    /** 连续失败计数复位期（秒）：距上次失败超过该时长视为已恢复并清零（仅门槛>1 时生效） */
+    private int failureResetSeconds = 172800;
+
+    /** 信源抓取失败上报门槛：同一信源连续失败达到该次数才告警；默认 2（二次抓取失败即报） */
+    private int sourceFailureThreshold = 2;
+
     /** 堆栈截断行数 */
     private int stackLines = 15;
 
@@ -60,6 +72,18 @@ public class AlertProperties {
 
     public int getDedupWindowSeconds() { return dedupWindowSeconds; }
     public void setDedupWindowSeconds(int dedupWindowSeconds) { this.dedupWindowSeconds = dedupWindowSeconds; }
+
+    public int getFailureThreshold() { return failureThreshold; }
+    public void setFailureThreshold(int failureThreshold) { this.failureThreshold = failureThreshold; }
+
+    public int getFailureCooldownSeconds() { return failureCooldownSeconds; }
+    public void setFailureCooldownSeconds(int failureCooldownSeconds) { this.failureCooldownSeconds = failureCooldownSeconds; }
+
+    public int getFailureResetSeconds() { return failureResetSeconds; }
+    public void setFailureResetSeconds(int failureResetSeconds) { this.failureResetSeconds = failureResetSeconds; }
+
+    public int getSourceFailureThreshold() { return sourceFailureThreshold; }
+    public void setSourceFailureThreshold(int sourceFailureThreshold) { this.sourceFailureThreshold = sourceFailureThreshold; }
 
     public int getStackLines() { return stackLines; }
     public void setStackLines(int stackLines) { this.stackLines = stackLines; }

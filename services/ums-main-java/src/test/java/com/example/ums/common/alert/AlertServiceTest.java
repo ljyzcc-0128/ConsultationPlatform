@@ -79,4 +79,108 @@ class AlertServiceTest {
 
         verify(robotClient, never()).sendMarkdown(anyString(), anyString());
     }
+
+    /** 默认门槛为 1：任务一次失败即报（日级任务不延迟） */
+    @Test
+    void taskFailureAlertsImmediatelyByDefault() {
+        AlertProperties props = enabledProps();
+        props.setRateLimitPerMinute(15);
+        AlertService service = new AlertService(props, robotClient, environment);
+
+        service.alertTaskFailure("jobZ", "boom");
+
+        verify(robotClient, timeout(2000).times(1)).sendMarkdown(anyString(), anyString());
+    }
+
+    /** 任务连续失败未达门槛不告警，达到门槛告警一次（防抖动） */
+    @Test
+    void taskFailureAlertsOnlyAfterThreshold() {
+        AlertProperties props = enabledProps();
+        props.setRateLimitPerMinute(15);
+        props.setFailureThreshold(3);
+        AlertService service = new AlertService(props, robotClient, environment);
+
+        service.alertTaskFailure("jobX", "boom");
+        service.alertTaskFailure("jobX", "boom");
+        verify(robotClient, never()).sendMarkdown(anyString(), anyString());
+
+        service.alertTaskFailure("jobX", "boom");
+        verify(robotClient, timeout(2000).times(1)).sendMarkdown(anyString(), anyString());
+    }
+
+    /** 达到门槛告警后，冷却期内不重复告警（抑制持续故障刷屏） */
+    @Test
+    void taskFailureCooldownSuppressesRepeat() {
+        AlertProperties props = enabledProps();
+        props.setRateLimitPerMinute(15);
+        props.setFailureThreshold(1);
+        props.setFailureCooldownSeconds(1800);
+        AlertService service = new AlertService(props, robotClient, environment);
+
+        service.alertTaskFailure("jobY", "boom");
+        service.alertTaskFailure("jobY", "boom");
+        service.alertTaskFailure("jobY", "boom");
+
+        verify(robotClient, timeout(2000).times(1)).sendMarkdown(anyString(), anyString());
+    }
+
+    /** 不同任务的失败计数互不影响 */
+    @Test
+    void taskFailureCountIsPerJob() {
+        AlertProperties props = enabledProps();
+        props.setRateLimitPerMinute(15);
+        props.setFailureThreshold(2);
+        AlertService service = new AlertService(props, robotClient, environment);
+
+        service.alertTaskFailure("jobA", "boom");
+        service.alertTaskFailure("jobB", "boom");
+        service.alertTaskFailure("jobA", "boom");
+        service.alertTaskFailure("jobB", "boom");
+
+        verify(robotClient, timeout(2000).times(2)).sendMarkdown(anyString(), anyString());
+    }
+
+    /** 信源级：默认门槛 2，同一信源首次失败不报、二次连续失败才报 */
+    @Test
+    void sourceFailureAlertsOnlyAfterThreshold() {
+        AlertProperties props = enabledProps();
+        props.setRateLimitPerMinute(15);
+        AlertService service = new AlertService(props, robotClient, environment);
+
+        service.alertSourceFailure("CN-13", "全国公共资源交易平台", "fetch_list: timeout");
+        verify(robotClient, never()).sendMarkdown(anyString(), anyString());
+
+        service.alertSourceFailure("CN-13", "全国公共资源交易平台", "fetch_list: timeout");
+        verify(robotClient, timeout(2000).times(1)).sendMarkdown(anyString(), anyString());
+    }
+
+    /** 信源失败计数按信源编码隔离：两个信源各自到二次才告警，互不干扰 */
+    @Test
+    void sourceFailureCountIsPerSource() {
+        AlertProperties props = enabledProps();
+        props.setRateLimitPerMinute(15);
+        AlertService service = new AlertService(props, robotClient, environment);
+
+        service.alertSourceFailure("CN-13", null, "err");
+        service.alertSourceFailure("CN-14", null, "err");
+        service.alertSourceFailure("CN-13", null, "err");
+        service.alertSourceFailure("CN-14", null, "err");
+
+        verify(robotClient, timeout(2000).times(2)).sendMarkdown(anyString(), anyString());
+    }
+
+    /** 信源达门槛告警后，持续失败在冷却期内不重复告警 */
+    @Test
+    void sourceFailureCooldownSuppressesRepeat() {
+        AlertProperties props = enabledProps();
+        props.setRateLimitPerMinute(15);
+        props.setFailureCooldownSeconds(1800);
+        AlertService service = new AlertService(props, robotClient, environment);
+
+        for (int i = 0; i < 5; i++) {
+            service.alertSourceFailure("CN-13", null, "err");
+        }
+
+        verify(robotClient, timeout(2000).times(1)).sendMarkdown(anyString(), anyString());
+    }
 }

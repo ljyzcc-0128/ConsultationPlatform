@@ -76,6 +76,10 @@ ums:
     level: ${UMS_ALERT_LEVEL:ERROR}          # 触发级别
     rate-limit-per-minute: 15                # 全局每分钟上限（钉钉限 20/min）
     dedup-window-seconds: 60                 # 相同指纹去重窗口
+    failure-threshold: ${UMS_ALERT_FAILURE_THRESHOLD:1}                   # 任务失败上报门槛：1=失败即报（日级任务推荐）
+    failure-cooldown-seconds: ${UMS_ALERT_FAILURE_COOLDOWN_SECONDS:86400} # 任务失败告警冷却（默认1天，持续故障每天最多一条）
+    failure-reset-seconds: ${UMS_ALERT_FAILURE_RESET_SECONDS:172800}      # 连续失败计数复位期（仅门槛>1时生效）
+    source-failure-threshold: ${UMS_ALERT_SOURCE_FAILURE_THRESHOLD:2}     # 信源失败上报门槛：2=同一信源二次连续抓取失败即报
     stack-lines: 15                          # 堆栈截断行数
     timeout-seconds: 5                       # 发送超时
 

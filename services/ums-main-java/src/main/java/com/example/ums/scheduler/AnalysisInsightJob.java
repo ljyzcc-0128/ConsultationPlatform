@@ -19,8 +19,8 @@ import lombok.RequiredArgsConstructor;
  * <p>在 xxl-job 调度中心注册执行器 handler "analysisInsightJob"
  * （建议 cron `0 0 11 * * ?`，晚于维度综述，任务超时 ≥5 分钟；可加补跑）。
  *
- * <p>结果语义：整体 skipped（未启用 / LLM 未配置 / 库中无数据 / 重入）记失败便于发现配置缺失；
- * 正常执行（含部分卡片失败）记成功并携带各卡片结果。
+ * <p>结果语义：整体 skipped（未启用 / LLM 未配置 / 库中无数据 / 重入）仅记日志并标记失败，
+ * 不触发告警（多为预期状态）；正常执行（含部分卡片失败）记成功并携带各卡片结果。
  */
 @Component
 @RequiredArgsConstructor
@@ -39,7 +39,6 @@ public class AnalysisInsightJob {
             if (report.skipped()) {
                 String msg = "卡片 AI 分析任务跳过：" + String.join("；", report.messages());
                 log.warn(msg);
-                alertService.alertTaskFailure("analysisInsightJob", msg);
                 XxlJobHelper.handleFail(msg);
                 return;
             }

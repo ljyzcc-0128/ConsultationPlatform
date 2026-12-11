@@ -1,8 +1,11 @@
 package com.example.ums.ingest.web;
 
+import com.example.ums.admin.mapper.AdminSourceMapper;
 import com.example.ums.admin.mapper.CrawlerLogMapper;
 import com.example.ums.admin.model.CpCrawlerLog;
+import com.example.ums.admin.model.CpSource;
 import com.example.ums.ai.async.AiEnrichExecutor;
+import com.example.ums.common.alert.AlertService;
 import com.example.ums.content.service.CompetitorEventTrigger;
 import com.example.ums.content.service.MarketMetricIngestService;
 import com.example.ums.ingest.model.CrawlerPayload;
@@ -51,8 +54,10 @@ public class InternalIngestController {
     private final MarketMetricIngestService marketMetricIngestService;
     private final AiEnrichExecutor aiEnrichExecutor;
     private final CompetitorEventTrigger competitorEventTrigger;
+    private final AdminSourceMapper adminSourceMapper;
     private final CrawlerLogMapper crawlerLogMapper;
     private final ObjectMapper objectMapper;
+    private final AlertService alertService;
 
     @PostMapping("/ingest")
     public ResponseEntity<Map<String, Object>> ingest(@RequestBody CrawlerPayload payload) {
@@ -211,9 +216,34 @@ public class InternalIngestController {
             row.setStartedAt(parseUtc(payload.started_at()));
             row.setFinishedAt(parseUtc(payload.finished_at()));
             crawlerLogMapper.insert(row);
+            // 资讯信源：本轮零入库且报错（FAILED）→ 按信源粒度上报；连续两轮失败（默认门槛 2）才真正告警
+            if ("FAILED".equals(status) && CrawlerPayload.KIND_NEWS.equals(payload.kind())) {
+                String code = payload.source_code();
+                alertService.alertSourceFailure(code, resolveSourceName(code, payload.source_name()),
+                        errors.isEmpty() ? "抓取失败（零入库）" : errors.get(0));
+            }
         } catch (Exception e) {
             log.warn("[ingest] 爬虫日志落库失败 task_id={}: {}", payload.task_id(), e.getMessage());
         }
+    }
+
+    /** 信源显示名：优先 payload 自带名称，缺失则按 source_id 查 cp_source，仍缺失回退占位名。
+     * 保证告警标题始终同时带「名称 + 信源 id」，便于第一时间定位处理。 */
+    private String resolveSourceName(String sourceCode, String payloadName) {
+        if (payloadName != null && !payloadName.isBlank()) {
+            return payloadName;
+        }
+        if (sourceCode != null && !sourceCode.isBlank()) {
+            try {
+                CpSource source = adminSourceMapper.selectById(sourceCode);
+                if (source != null && source.getSourceName() != null && !source.getSourceName().isBlank()) {
+                    return source.getSourceName();
+                }
+            } catch (Exception e) {
+                log.warn("[ingest] 查询信源名称失败 source_id={}: {}", sourceCode, e.getMessage());
+            }
+        }
+        return "未知名称";
     }
 
     /** UTC ISO 8601 → LocalDateTime(UTC)；解析失败回退当前时间（与供应链 ingest 口径一致）。 */

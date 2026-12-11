@@ -68,6 +68,24 @@ public class AlertService {
     /** 丢弃计数（限流 / 队列满），便于观测 */
     private final AtomicLong droppedCount = new AtomicLong();
 
+    /** 任务失败连续计数与冷却状态（按任务名隔离；单实例内存态） */
+    private final ConcurrentHashMap<String, FailureState> failureStates = new ConcurrentHashMap<>();
+
+    /** 信源失败连续计数与冷却状态（按信源编码隔离；单实例内存态） */
+    private final ConcurrentHashMap<String, FailureState> sourceFailureStates = new ConcurrentHashMap<>();
+    /** 信源状态在计数表中的 key 前缀（与任务名隔离，避免同名冲突） */
+    private static final String SOURCE_STATE_PREFIX = "source:";
+
+    /** 单任务失败计数状态 */
+    private static final class FailureState {
+        /** 连续失败次数 */
+        int consecutive;
+        /** 最近一次失败时间（毫秒） */
+        long lastFailureAt;
+        /** 最近一次告警时间（毫秒），0 表示从未告警 */
+        long lastAlertAt;
+    }
+
     /**
      * 上报 ERROR 日志告警（由 {@link DingTalkAlertAppender} 调用）。
      *
@@ -101,11 +119,19 @@ public class AlertService {
     /**
      * 上报定时任务失败告警（由各 Job 失败分支显式调用）。
      *
-     * @param jobName      任务名（如 supplychain-crawl）
+     * <p>防抖动 + 冷却：连续失败达到 {@code ums.alert.failure-threshold} 次才放行；
+     * 放行后 {@code failure-cooldown-seconds} 内不再重复告警；距上次失败超过
+     * {@code failure-reset-seconds} 视为已恢复，计数清零。避免单次抖动误报与持续故障刷屏。
+     *
+     * @param jobName      任务名（如 crawlScheduledJob）
      * @param errorMessage 失败原因
      */
     public void alertTaskFailure(String jobName, String errorMessage) {
         if (!props.isEnabled()) {
+            return;
+        }
+        if (allowAlert(jobName, Math.max(1, props.getFailureThreshold()),
+                failureStates, "任务 " + jobName) == 0) {
             return;
         }
         String title = "[告警][任务失败] " + SOURCE_PREFIX + " " + nvl(jobName);
@@ -116,6 +142,73 @@ public class AlertService {
         md.append("> 失败原因: ").append(truncate(errorMessage, 500)).append("\n");
         String fingerprint = "task|" + nvl(jobName);
         send(title, md.toString(), fingerprint);
+    }
+
+    /**
+     * 上报信源抓取失败告警（信源级粒度，按信源编码隔离计数）。
+     *
+     * <p>用于「资讯信源」：同一信源连续失败达到 {@code ums.alert.source-failure-threshold}
+     * 次（默认 2，即"二次抓取失败"）才放行；放行后冷却期内不重复，避免持续故障刷屏。
+     * 与任务级 {@link #alertTaskFailure} 共用冷却 / 复位参数，但计数相互独立；
+     * 判定逐轮调用（每轮采集一次），未达门槛仅记日志。
+     *
+     * @param sourceCode   信源编码（如 CN-13）
+     * @param sourceName   信源名称（可空，缺失时仅展示编码）
+     * @param errorMessage 失败原因（取该轮首个失败明细）
+     */
+    public void alertSourceFailure(String sourceCode, String sourceName, String errorMessage) {
+        if (!props.isEnabled()) {
+            return;
+        }
+        int consecutive = allowAlert(SOURCE_STATE_PREFIX + nvl(sourceCode),
+                Math.max(1, props.getSourceFailureThreshold()), sourceFailureStates,
+                "信源 " + nvl(sourceCode));
+        if (consecutive == 0) {
+            return;
+        }
+        String name = (sourceName == null || sourceName.isBlank()) ? "未知名称" : sourceName;
+        String label = name + "(" + nvl(sourceCode) + ")";
+        String title = "[告警][信源失败] " + SOURCE_PREFIX + " " + label;
+        StringBuilder md = new StringBuilder();
+        md.append("### ").append(title).append("\n");
+        md.append("> 时间: ").append(now()).append("\n");
+        md.append("> 信源: ").append(label).append("\n");
+        md.append("> 连续失败: ").append(consecutive).append(" 轮\n");
+        md.append("> 失败原因: ").append(truncate(errorMessage, 500)).append("\n");
+        String fingerprint = "source|" + nvl(sourceCode);
+        send(title, md.toString(), fingerprint);
+    }
+
+    /**
+     * 失败告警门控（防抖动 + 冷却），任务级与信源级共用；状态按 key 隔离存于各自计数表。
+     *
+     * @return 放行时返回连续失败次数；返回 0 表示本次不告警（未达门槛 / 处于冷却期）
+     */
+    private int allowAlert(String key, int threshold,
+                           ConcurrentHashMap<String, FailureState> states, String label) {
+        long now = System.currentTimeMillis();
+        long cooldownMillis = props.getFailureCooldownSeconds() * 1000L;
+        long resetMillis = props.getFailureResetSeconds() * 1000L;
+        FailureState st = states.computeIfAbsent(key, k -> new FailureState());
+        synchronized (st) {
+            // 静默期已过：视为故障已恢复，重新计数
+            if (st.lastFailureAt > 0 && now - st.lastFailureAt > resetMillis) {
+                st.consecutive = 0;
+            }
+            st.consecutive++;
+            st.lastFailureAt = now;
+            if (st.consecutive < threshold) {
+                log.info("{} 第 {} 次连续失败（门槛 {}），暂不告警", label, st.consecutive, threshold);
+                return 0;
+            }
+            if (st.lastAlertAt > 0 && now - st.lastAlertAt < cooldownMillis) {
+                log.info("{} 连续失败 {} 次，处于告警冷却期（{}s），暂不重复告警",
+                        label, st.consecutive, props.getFailureCooldownSeconds());
+                return 0;
+            }
+            st.lastAlertAt = now;
+            return st.consecutive;
+        }
     }
 
     /**

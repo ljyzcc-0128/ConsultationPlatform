@@ -20,7 +20,7 @@ import lombok.RequiredArgsConstructor;
  * <p>分组推送（见 JingcaiDepartmentPushService）：
  * 供应链 → 供应链看板日报卡片；市场部+产品部 → 资讯每日精选卡片
  * （资讯中心/分析中心双按钮）。空分组自动跳过并在结果中报告。
- * 未启用晶彩推送（UMS_JINGCAI_ENABLED）时任务直接失败并给出原因，便于发现配置缺失。
+ * 未启用晶彩推送（UMS_JINGCAI_ENABLED）或无分组时仅记日志并标记失败，不触发告警（属预期状态）。
  */
 @Component
 @EnableConfigurationProperties(JingcaiProperties.class)
@@ -36,7 +36,7 @@ public class JingcaiDigestJob {
     @XxlJob("jingcaiDigestJob")
     public void execute() {
         if (!jingcaiProperties.isEnabled()) {
-            alertService.alertTaskFailure("jingcaiDigestJob", "晶彩推送未启用（UMS_JINGCAI_ENABLED=false）");
+            log.info("晶彩推送未启用（UMS_JINGCAI_ENABLED=false），跳过");
             XxlJobHelper.handleFail("晶彩推送未启用（UMS_JINGCAI_ENABLED=false），跳过");
             return;
         }
@@ -45,7 +45,6 @@ public class JingcaiDigestJob {
             if (report.taskIds().isEmpty()) {
                 String msg = "无分组发起推送：各组接收人为空（或用户部门未补全）、或当日无资讯内容";
                 log.warn(msg);
-                alertService.alertTaskFailure("jingcaiDigestJob", msg);
                 XxlJobHelper.handleFail(msg);
                 return;
             }

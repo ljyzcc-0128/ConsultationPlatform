@@ -20,8 +20,8 @@ import lombok.RequiredArgsConstructor;
  * （建议 cron `0 30 10 * * ?`，任务超时 ≥5 分钟；可加 15:30 补跑一次——
  * source_digest 未变时缓存命中零 token 成本）。
  *
- * <p>结果语义：整体 skipped（未启用 / LLM 未配置 / 库中无数据 / 重入）记失败
- * 便于发现配置缺失；正常执行（含部分维度失败）记成功并携带各维度结果。
+ * <p>结果语义：整体 skipped（未启用 / LLM 未配置 / 库中无数据 / 重入）仅记日志并标记失败，
+ * 不触发告警（多为预期状态）；正常执行（含部分维度失败）记成功并携带各维度结果。
  */
 @Component
 @RequiredArgsConstructor
@@ -40,7 +40,6 @@ public class DimensionBriefJob {
             if (report.skipped()) {
                 String msg = "维度综述任务跳过：" + String.join("；", report.messages());
                 log.warn(msg);
-                alertService.alertTaskFailure("dimensionBriefJob", msg);
                 XxlJobHelper.handleFail(msg);
                 return;
             }

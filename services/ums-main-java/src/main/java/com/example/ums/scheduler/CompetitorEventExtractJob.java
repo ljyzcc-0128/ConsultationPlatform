@@ -17,8 +17,8 @@ import lombok.RequiredArgsConstructor;
  * （建议 cron `0 45 10,15 * * ?`——每日情报批次与综述生成之后各跑一次；
  * 任务超时 ≥5 分钟。抽取按 news_id 幂等，重复调度零 token 成本）。
  *
- * <p>结果语义：整体 skipped（未启用 / LLM 未配置 / 无新闻 / 名单为空）记失败
- * 便于发现配置缺失；正常执行（含 LLM 单包失败）记成功并携带统计。
+ * <p>结果语义：整体 skipped（未启用 / LLM 未配置 / 无新闻 / 名单为空）仅记日志并标记失败，
+ * 不触发告警（多为预期状态）；正常执行（含 LLM 单包失败）记成功并携带统计。
  */
 @Component
 @RequiredArgsConstructor
@@ -36,7 +36,6 @@ public class CompetitorEventExtractJob {
             if (r.skipped()) {
                 String msg = "竞对事件抽取跳过：" + String.join("；", r.messages());
                 log.warn(msg);
-                alertService.alertTaskFailure("competitorEventExtractJob", msg);
                 XxlJobHelper.handleFail(msg);
                 return;
             }
