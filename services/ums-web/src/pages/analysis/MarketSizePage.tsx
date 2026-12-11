@@ -285,6 +285,8 @@ export function MarketSizePage() {
   const structures = data?.structures ?? [];
   const products = data?.products ?? [];
   const trend = data?.trend ?? [];
+  /** 全球新增装机真实年度序列（cp_market_metric；无数据为空数组，回退事件口径） */
+  const installedTrend = data?.installedTrend ?? [];
   const insights = data?.insights ?? [];
   const observations = data?.observations ?? [];
   /** AI 市场趋势研判（未生成时为 null，回退静态洞察） */
@@ -379,8 +381,21 @@ export function MarketSizePage() {
     if (p.data?.cn) setRegion(p.data.cn);
   };
 
-  /** 全球储能新增装机趋势：月度容量按年汇总（柱）+ 同比增长/环比增长折线（双 Y 轴） */
+  /**
+   * 全球储能新增装机趋势：优先 cp_market_metric 真实年度序列（含预测基线），
+   * 无真实指标时回退事件容量按月汇总（原口径）。
+   * 柱=年度新增装机（GWh）；折线=同比增长（回退口径含环比增长）。
+   */
   const yearlyTrend = useMemo(() => {
+    if (installedTrend.length > 0) {
+      return installedTrend.map((p) => ({
+        year: p.period,
+        value: Number(Number(p.value).toFixed(2)),
+        yoy: p.yoyPct,
+        mom: null as number | null,
+        forecast: p.forecast,
+      }));
+    }
     const sorted = [...trend].sort((a, b) => a.month.localeCompare(b.month));
     const byYear = new Map<string, number>();
     const momByYear = new Map<string, number[]>();
@@ -408,30 +423,77 @@ export function MarketSizePage() {
         value: Number(gwh(v)),
         yoy: prev > 0 ? Number((((v - prev) / prev) * 100).toFixed(1)) : null,
         mom: moms.length > 0 ? Number((moms.reduce((a, b) => a + b, 0) / moms.length).toFixed(1)) : null,
+        forecast: false,
       };
     });
-  }, [trend]);
+  }, [installedTrend, trend]);
 
-  /** 年度趋势组合图：新增装机柱 + 同比/环比折线（左轴 GWh，右轴 %） */
-  const trendOption = useMemo(
-    () => ({
+  /** 环比序列是否存在（真实年度序列无环比，仅回退事件口径有） */
+  const hasMom = yearlyTrend.some((t) => t.mom != null);
+
+  /** 年度趋势组合图：新增装机柱（浅色虚线=预测基线）+ 同比折线（左轴 GWh，右轴 %） */
+  const trendOption = useMemo(() => {
+    const series: Record<string, unknown>[] = [
+      {
+        name: '新增装机 (GWh)',
+        type: 'bar',
+        barWidth: 30,
+        data: yearlyTrend.map((t) => ({
+          value: t.value,
+          itemStyle: t.forecast
+            ? { color: '#86efac', borderColor: '#4ade80', borderWidth: 1, borderType: 'dashed' }
+            : { color: '#15803d' },
+        })),
+        itemStyle: { borderRadius: [4, 4, 0, 0] },
+        label: { show: true, position: 'top', fontSize: 11, color: '#14532d', fontWeight: 600 },
+      },
+      {
+        name: '同比增长',
+        type: 'line',
+        yAxisIndex: 1,
+        data: yearlyTrend.map((t) => t.yoy),
+        connectNulls: true,
+        symbol: 'circle',
+        symbolSize: 6,
+        lineStyle: { color: '#16a34a', width: 2 },
+        itemStyle: { color: '#16a34a' },
+      },
+    ];
+    if (hasMom) {
+      series.push({
+        name: '环比增长',
+        type: 'line',
+        yAxisIndex: 1,
+        data: yearlyTrend.map((t) => t.mom),
+        connectNulls: true,
+        symbol: 'circle',
+        symbolSize: 6,
+        lineStyle: { color: '#86efac', width: 2 },
+        itemStyle: { color: '#86efac' },
+      });
+    }
+    return {
       grid: { left: 6, right: 6, top: 34, bottom: 2, containLabel: true },
       tooltip: { trigger: 'axis' },
       legend: {
-        data: ['新增装机 (GWh)', '同比增长', '环比增长'],
+        data: hasMom ? ['新增装机 (GWh)', '同比增长', '环比增长'] : ['新增装机 (GWh)', '同比增长'],
         right: 0,
         top: 0,
         itemWidth: 12,
         itemHeight: 8,
         textStyle: { fontSize: 11 },
       },
-      xAxis: { type: 'category', data: yearlyTrend.map((t) => t.year), axisLabel: { fontSize: 11 } },
+      xAxis: {
+        type: 'category',
+        data: yearlyTrend.map((t) => t.year),
+        axisLabel: { fontSize: 11, formatter: (v: string, i: number) => (yearlyTrend[i]?.forecast ? `${v}(预测)` : v) },
+      },
       yAxis: [
         {
           type: 'value',
           name: 'GWh',
           nameTextStyle: { fontSize: 11 },
-          axisLabel: { formatter: (v: number) => gwh(v), fontSize: 11 },
+          axisLabel: { formatter: (v: number) => Number(v).toFixed(2), fontSize: 11 },
         },
         {
           type: 'value',
@@ -443,41 +505,9 @@ export function MarketSizePage() {
           splitLine: { show: false },
         },
       ],
-      series: [
-        {
-          name: '新增装机 (GWh)',
-          type: 'bar',
-          barWidth: 30,
-          data: yearlyTrend.map((t) => t.value),
-          itemStyle: { color: '#15803d', borderRadius: [4, 4, 0, 0] },
-          label: { show: true, position: 'top', fontSize: 11, color: '#14532d', fontWeight: 600 },
-        },
-        {
-          name: '同比增长',
-          type: 'line',
-          yAxisIndex: 1,
-          data: yearlyTrend.map((t) => t.yoy),
-          connectNulls: true,
-          symbol: 'circle',
-          symbolSize: 6,
-          lineStyle: { color: '#16a34a', width: 2 },
-          itemStyle: { color: '#16a34a' },
-        },
-        {
-          name: '环比增长',
-          type: 'line',
-          yAxisIndex: 1,
-          data: yearlyTrend.map((t) => t.mom),
-          connectNulls: true,
-          symbol: 'circle',
-          symbolSize: 6,
-          lineStyle: { color: '#86efac', width: 2 },
-          itemStyle: { color: '#86efac' },
-        },
-      ],
-    }),
-    [yearlyTrend],
-  );
+      series,
+    };
+  }, [yearlyTrend, hasMom]);
 
   /** 市场结构：事件类型 × 细分，透视成 100% 堆叠行（按合计倒序） */
   const structureRows = useMemo(() => {
@@ -802,9 +832,11 @@ export function MarketSizePage() {
               <div className="mkt-sec-head">
                 <span className="mkt-sec-icon"><LineChartOutlined /></span>
                 <h3 className="mkt-sec-title">全球储能新增装机趋势</h3>
-                <p className="mkt-sec-sub">年度新增装机与同/环比增长</p>
+                <p className="mkt-sec-sub">
+                  {installedTrend.length > 0 ? '年度新增装机与同比增长（浅色为预测基线）' : '年度新增装机与同/环比增长'}
+                </p>
               </div>
-              {trend.length > 0 ? (
+              {yearlyTrend.length > 0 ? (
                 <LazyChart option={trendOption} height={300} />
               ) : (
                 <p className="mkt-empty">当前筛选条件下暂无趋势数据。</p>

@@ -5,8 +5,9 @@ import java.util.List;
 /**
  * 市场规模与趋势页聚合数据（GET /api/v1/analysis/market/overview，登录即可访问）。
  *
- * <p>口径：全部来自信源事件聚合（cp_competitor_event，is_demo=0 且 review_status=PUBLISHED）。
+ * <p>口径：除装机趋势序列外均来自信源事件聚合（cp_competitor_event，is_demo=0 且 review_status=PUBLISHED）。
  * 主口径为「签约/中标容量（GWh）」；区域、事件类型结构、细分结构、月度趋势均由事件容量聚合；
+ * 装机趋势序列读 cp_market_metric（LLM 抽取的真实年度装机 + 预测基线）；
  * 市场结构按「事件类型 × 细分」；产品容量段读 cp_product_spec；市场观察取
  * cp_analysis_daily（市场规模与趋势维度）+ cp_industry_insight（市场规模类）。
  *
@@ -32,6 +33,8 @@ public record MarketOverviewDto(
         List<ProductItem> products,
         /** 月度趋势（近月容量 + 事件数，按时间升序） */
         List<TrendItem> trend,
+        /** 全球新增装机年度序列（cp_market_metric 真实值 + 预测基线；卡6 装机趋势，无数据为空列表） */
+        List<InstalledPoint> installedTrend,
         /** 洞察要点（服务端按当期数据动态生成，前端句首加粗） */
         List<String> insights,
         /** 市场观察（每日分析 + 事件级 insight，P1 优先、日期倒序） */
@@ -74,6 +77,10 @@ public record MarketOverviewDto(
 
     /** 月度趋势条目 */
     public record TrendItem(String month, double mwh, long cnt) {
+    }
+
+    /** 全球新增装机趋势条目（period 为年度 YYYY；yoyPct 同比；forecast=true 为预测基线值） */
+    public record InstalledPoint(String period, double value, String unit, Double yoyPct, boolean forecast) {
     }
 
     /** 市场观察条目（source：daily=每日分析，insight=事件级洞察） */

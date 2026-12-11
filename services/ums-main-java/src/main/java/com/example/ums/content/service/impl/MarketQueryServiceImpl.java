@@ -154,6 +154,8 @@ public class MarketQueryServiceImpl implements MarketQueryService {
 
         List<Kpi> kpis = buildKpis(current, regions, segments, momPct, win);
         List<TrendItem> trend = buildTrend(current);
+        // 全球新增装机年度序列（cp_market_metric 真实值 + 预测基线）：卡6「装机趋势」权威口径
+        List<MarketOverviewDto.InstalledPoint> installedTrend = buildInstalledTrend();
         List<String> insights = buildInsights(current, regions, segments, categories);
         List<Observation> observations = buildObservations();
 
@@ -179,7 +181,7 @@ public class MarketQueryServiceImpl implements MarketQueryService {
         return new MarketOverviewDto(false,
                 new MarketOverviewDto.RangeInfo(win.code(), win.label(),
                         win.from() != null ? win.from().toString() : null, win.to().toString()),
-                kpis, categories, regions, segments, structures, products, trend, insights, observations,
+                kpis, categories, regions, segments, structures, products, trend, installedTrend, insights, observations,
                 analysis, forecast, kpiAnnotations);
     }
 
@@ -281,6 +283,47 @@ public class MarketQueryServiceImpl implements MarketQueryService {
         }
         List<TrendItem> items = new ArrayList<>();
         mwh.forEach((month, v) -> items.add(new TrendItem(month, round2(v[0]), cnt.get(month)[0])));
+        return items;
+    }
+
+    /**
+     * 全球新增装机年度序列：cp_market_metric 按 period 聚合（实际值优先于预测值），
+     * 同比对上一期；无真实指标时空列表（前端回退事件口径趋势）。
+     */
+    private List<MarketOverviewDto.InstalledPoint> buildInstalledTrend() {
+        return assembleInstalledSeries(marketMapper.selectGlobalInstalledSeries());
+    }
+
+    /** 组装全球装机年度序列（包级可见便于单测）：同期间实际值优先，同比对上一期。 */
+    static List<MarketOverviewDto.InstalledPoint> assembleInstalledSeries(List<Map<String, Object>> rows) {
+        Map<String, Double> values = new TreeMap<>();
+        Map<String, Boolean> forecast = new LinkedHashMap<>();
+        String unit = null;
+        for (Map<String, Object> row : rows) {
+            String period = (String) row.get("period");
+            Double value = toDouble(row.get("value"));
+            if (period == null || value == null) {
+                continue;
+            }
+            boolean isForecast = "forecast_gwh".equals(row.get("metricCode")) || toBool(row.get("isForecast"));
+            // 同期间实际值与预测值并存时实际值优先
+            if (!values.containsKey(period) || (Boolean.TRUE.equals(forecast.get(period)) && !isForecast)) {
+                values.put(period, value);
+                forecast.put(period, isForecast);
+            }
+            String u = (String) row.get("unit");
+            if (u != null && !u.isBlank()) {
+                unit = u;
+            }
+        }
+        List<MarketOverviewDto.InstalledPoint> items = new ArrayList<>();
+        Double prev = null;
+        for (Map.Entry<String, Double> e : values.entrySet()) {
+            Double yoy = prev != null && prev != 0 ? round1((e.getValue() - prev) / prev * 100.0) : null;
+            items.add(new MarketOverviewDto.InstalledPoint(e.getKey(), round2(e.getValue()),
+                    unit == null ? "GWh" : unit, yoy, Boolean.TRUE.equals(forecast.get(e.getKey()))));
+            prev = e.getValue();
+        }
         return items;
     }
 
@@ -441,8 +484,19 @@ public class MarketQueryServiceImpl implements MarketQueryService {
         return Math.round(value * 100.0) / 100.0;
     }
 
-    private Double toDouble(Object value) {
+    private static double round1(double value) {
+        return Math.round(value * 10.0) / 10.0;
+    }
+
+    private static Double toDouble(Object value) {
         return value instanceof Number n ? n.doubleValue() : null;
+    }
+
+    private static boolean toBool(Object value) {
+        if (value instanceof Boolean b) {
+            return b;
+        }
+        return value instanceof Number n && n.intValue() != 0;
     }
 
     private LocalDate toDate(Object value) {

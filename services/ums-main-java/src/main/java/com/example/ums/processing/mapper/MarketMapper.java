@@ -54,6 +54,21 @@ public interface MarketMapper {
             """)
     Map<String, Object> selectLatestDailyBrief();
 
+    /**
+     * 全球新增装机年度序列（cp_market_metric 真实值 + 预测基线，卡6 装机趋势）。
+     * metric_code：installed_gwh 历史装机 / forecast_gwh 预测装机；region='global'、segment='' 为全球全市场口径。
+     */
+    @Select("""
+            SELECT m.period AS period, m.value AS value, m.unit AS unit,
+                   m.metric_code AS metricCode, m.is_forecast AS isForecast
+            FROM cp_market_metric m
+            WHERE m.metric_code IN ('installed_gwh', 'forecast_gwh')
+              AND m.region = 'global' AND m.segment = ''
+              AND m.is_demo = 0
+            ORDER BY m.period
+            """)
+    List<Map<String, Object>> selectGlobalInstalledSeries();
+
     /** 市场规模类事件级洞察（P1 优先、事件日期倒序，取前 N 条） */
     @Select("""
             SELECT i.title AS title, i.category AS category, i.region AS region,

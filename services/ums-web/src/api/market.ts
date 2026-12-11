@@ -72,6 +72,18 @@ export interface MarketTrend {
   cnt: number;
 }
 
+/** 全球新增装机趋势条目（cp_market_metric 真实年度序列） */
+export interface MarketInstalledPoint {
+  /** 年度 YYYY */
+  period: string;
+  value: number;
+  unit: string;
+  /** 同比增长（%）；首期无基准为 null */
+  yoyPct: number | null;
+  /** true 为预测基线值（forecast_gwh） */
+  forecast: boolean;
+}
+
 /** 市场观察条目 */
 export interface MarketObservation {
   source: 'daily' | 'insight';
@@ -160,6 +172,8 @@ export interface MarketOverview {
   structures: MarketStructure[];
   products: MarketProduct[];
   trend: MarketTrend[];
+  /** 全球新增装机年度序列（cp_market_metric 真实值 + 预测基线；无数据为空数组） */
+  installedTrend: MarketInstalledPoint[];
   insights: string[];
   observations: MarketObservation[];
   /** AI 市场趋势研判（未生成时为 null，页面回退静态洞察） */

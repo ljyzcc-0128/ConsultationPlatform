@@ -306,6 +306,11 @@ const MARKET_OVERVIEW: MarketOverview = {
     },
   ],
   trend: [{ month: '2026-11', mwh: 17974.02, cnt: 9 }],
+  installedTrend: [
+    { period: '2024', value: 120.5, unit: 'GWh', yoyPct: null, forecast: false },
+    { period: '2025', value: 168.2, unit: 'GWh', yoyPct: 39.6, forecast: false },
+    { period: '2026', value: 210.0, unit: 'GWh', yoyPct: 24.9, forecast: true },
+  ],
   insights: ['近90天**签约/中标容量 9.73 GWh**，其中签约占比最高。'],
   observations: [
     {
