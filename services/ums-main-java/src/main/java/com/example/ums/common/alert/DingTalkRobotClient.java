@@ -93,8 +93,8 @@ public class DingTalkRobotClient {
         }
     }
 
-    /** 生成带加签参数的 Webhook URL；secret 为空时不加签，直接返回原始地址 */
-    private String buildSignedUrl(String webhook, String secret) {
+    /** 生成带加签参数的 Webhook URL；secret 为空时不加签，直接返回原始地址（包级可见便于单测） */
+    String buildSignedUrl(String webhook, String secret) {
         if (secret == null || secret.isBlank()) {
             return webhook;
         }
@@ -105,8 +105,8 @@ public class DingTalkRobotClient {
         return webhook + sep + "timestamp=" + timestamp + "&sign=" + sign;
     }
 
-    /** HmacSHA256 计算摘要并 Base64 编码 */
-    private String hmacSha256Base64(String data, String secret) {
+    /** HmacSHA256 计算摘要并 Base64 编码（包级可见便于单测） */
+    String hmacSha256Base64(String data, String secret) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
