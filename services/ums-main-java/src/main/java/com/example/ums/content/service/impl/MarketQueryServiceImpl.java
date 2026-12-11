@@ -82,7 +82,53 @@ public class MarketQueryServiceImpl implements MarketQueryService {
             Map.entry("北美", "北美"),
             Map.entry("阿联酋", "阿联酋"),
             Map.entry("迪拜", "阿联酋"),
-            Map.entry("南非", "南非"));
+            Map.entry("南非", "南非"),
+            // 主要储能出海市场（C1-d 区域覆盖扩充）
+            Map.entry("加拿大", "加拿大"),
+            Map.entry("墨西哥", "墨西哥"),
+            Map.entry("波兰", "波兰"),
+            Map.entry("匈牙利", "匈牙利"),
+            Map.entry("罗马尼亚", "罗马尼亚"),
+            Map.entry("希腊", "希腊"),
+            Map.entry("瑞典", "瑞典"),
+            Map.entry("丹麦", "丹麦"),
+            Map.entry("挪威", "挪威"),
+            Map.entry("芬兰", "芬兰"),
+            Map.entry("葡萄牙", "葡萄牙"),
+            Map.entry("比利时", "比利时"),
+            Map.entry("瑞士", "瑞士"),
+            Map.entry("奥地利", "奥地利"),
+            Map.entry("爱尔兰", "爱尔兰"),
+            Map.entry("乌克兰", "乌克兰"),
+            Map.entry("马来西亚", "马来西亚"),
+            Map.entry("印度尼西亚", "印度尼西亚"),
+            Map.entry("印尼", "印度尼西亚"),
+            Map.entry("菲律宾", "菲律宾"),
+            Map.entry("新加坡", "新加坡"),
+            Map.entry("巴基斯坦", "巴基斯坦"),
+            Map.entry("乌兹别克斯坦", "乌兹别克斯坦"),
+            Map.entry("哈萨克斯坦", "哈萨克斯坦"),
+            Map.entry("埃及", "埃及"),
+            Map.entry("摩洛哥", "摩洛哥"),
+            Map.entry("肯尼亚", "肯尼亚"),
+            Map.entry("尼日利亚", "尼日利亚"),
+            Map.entry("阿根廷", "阿根廷"),
+            Map.entry("哥伦比亚", "哥伦比亚"),
+            Map.entry("秘鲁", "秘鲁"),
+            Map.entry("中东", "中东"),
+            Map.entry("东南亚", "东南亚"),
+            Map.entry("亚太", "亚太"),
+            Map.entry("拉美", "拉美"),
+            Map.entry("南美", "拉美"),
+            Map.entry("非洲", "非洲"),
+            Map.entry("中亚", "中亚"),
+            Map.entry("东欧", "东欧"));
+    /** 国家/地区别名匹配顺序（按别名长度降序，避免「印度」误命中「印度尼西亚」等短词包含） */
+    private static final List<Map.Entry<String, String>> COUNTRY_ALIAS_ORDERED =
+            COUNTRY_ALIAS.entrySet().stream()
+                    .sorted(Comparator.comparingInt(
+                            (Map.Entry<String, String> e) -> e.getKey().length()).reversed())
+                    .toList();
 
     private static final DateTimeFormatter MONTH_FMT = DateTimeFormatter.ofPattern("yyyy-MM");
 
@@ -368,7 +414,7 @@ public class MarketQueryServiceImpl implements MarketQueryService {
                 return "中国";
             }
         }
-        for (Map.Entry<String, String> e : COUNTRY_ALIAS.entrySet()) {
+        for (Map.Entry<String, String> e : COUNTRY_ALIAS_ORDERED) {
             if (s.contains(e.getKey())) {
                 return e.getValue();
             }

@@ -3,6 +3,7 @@ package com.example.ums.processing.mapper;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -53,14 +54,18 @@ public interface CompetitorMapper {
             """)
     List<Map<String, Object>> selectEvents(@Param("dateFrom") LocalDate dateFrom);
 
-    /** 抽取管道用：跟踪中企业名单（id/名称，供 LLM prompt 上下文与公司名消歧） */
+    /** 抽取管道用：跟踪中企业名单（id/名称/别名，供 LLM prompt 上下文与公司名消歧） */
     @Select("""
-            SELECT id AS id, name AS name
+            SELECT id AS id, name AS name, aliases AS aliases
             FROM cp_competitor
             WHERE status = 'ACTIVE'
             ORDER BY is_key DESC, name
             """)
     List<Map<String, Object>> selectActiveCompetitors();
+
+    /** 抽取管道用：回写从正文自动学习到的企业别名（JSON 数组字符串） */
+    @Update("UPDATE cp_competitor SET aliases = #{aliases} WHERE id = #{id}")
+    int updateAliases(@Param("id") Long id, @Param("aliases") String aliases);
 
     /** 最新有数据的统计年度（无数据返回 null） */
     @Select("SELECT MAX(stat_year) FROM cp_shipment_stat")

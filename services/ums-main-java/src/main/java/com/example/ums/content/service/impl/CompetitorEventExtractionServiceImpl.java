@@ -35,6 +35,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -74,6 +75,10 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
 
     /** 归一化时剔除的分隔符/标点（保留中英文与数字） */
     private static final Pattern NON_WORD = Pattern.compile("[^\\p{L}\\p{N}]+");
+
+    /** 容量「数值 + 单位」识别（GWh/MWh/kWh，含中文单位；LLM 漏抽时从标题/摘要兜底） */
+    private static final Pattern CAPACITY_PATTERN = Pattern.compile(
+            "(\\d+(?:\\.\\d+)?)\\s*(GWh|MWh|kWh|吉瓦时|兆瓦时|千瓦时)", Pattern.CASE_INSENSITIVE);
 
     private final NewsMapper newsMapper;
     private final NewsContentMapper newsContentMapper;
@@ -160,11 +165,16 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
             return new ExtractionReport(latest, true, 0, 0, 0, 0, 0, 0, 0,
                     List.of("当日新闻均已抽取过，缓存跳过"));
         }
-        // ② 竞对名单上下文（仅抽取名单内公司，控制误报）
-        List<Map<String, Object>> watchlist = competitorMapper.selectActiveCompetitors();
+        // ② 竞对名单上下文（仅抽取名单内公司，控制误报）；拷贝为可变 Map 以便本轮内学习到的别名即时生效
+        List<Map<String, Object>> watchlist = new ArrayList<>();
+        for (Map<String, Object> c : competitorMapper.selectActiveCompetitors()) {
+            watchlist.add(new HashMap<>(c));
+        }
         if (watchlist.isEmpty()) {
             return skipped("竞对名单为空（cp_competitor 无 ACTIVE 记录）");
         }
+        // 本轮从正文学习到新别名的企业 id（任务尾统一回写 cp_competitor.aliases）
+        Set<Long> dirtyAliasCompanies = new java.util.HashSet<>();
         // 正文批量加载（1:1 共享主键）
         Map<String, String> bodies = loadBodies(pendingNews);
         // ⑥ 质量控制：去重基准 = 近 N 天已入库标题（拷贝为可变列表：发布成功的新标题需加入）
@@ -195,7 +205,7 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
             }
             List<ExtractedEvent> events = result != null ? result.events() : null;
             for (ExtractedEvent ev : events == null ? List.<ExtractedEvent>of() : events) {
-                InsertOutcome outcome = saveEvent(ev, watchlist, recentTitles, latest);
+                InsertOutcome outcome = saveEvent(ev, watchlist, recentTitles, latest, dirtyAliasCompanies);
                 switch (outcome.kind()) {
                     case INSERTED -> {
                         inserted++;
@@ -219,6 +229,8 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
             }
         }
 
+        // 别名学习结果回写（真实数据：raw 正文里出现的新写法沉淀回竞对名单，提升后续命中）
+        flushLearnedAliases(watchlist, dirtyAliasCompanies);
         recordLog(inserted > 0 || failedCalls == 0 ? "SUCCESS" : "FAILED",
                 inputDigest(pendingNews), failedCalls > 0 ? "failedCalls=" + failedCalls : null);
         log.info("[competitor-extract] 完成 date={} scanned={} inserted={} products={} pending={} dup={} noCompany={} failedCalls={}",
@@ -236,7 +248,7 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
     }
 
     private InsertOutcome saveEvent(ExtractedEvent ev, List<Map<String, Object>> watchlist,
-                                    List<String> recentTitles, LocalDate latest) {
+                                    List<String> recentTitles, LocalDate latest, Set<Long> dirtyAliasCompanies) {
         // 结构校验：必要字段（公司名/类型/标题）缺失即丢弃
         if (ev == null || ev.companyName() == null || ev.companyName().isBlank()
                 || ev.title() == null || ev.title().isBlank()) {
@@ -250,6 +262,8 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
         if (company == null) {
             return InsertOutcome.of(OutcomeKind.NO_COMPANY);
         }
+        // 别名自动学习：正文新写法沉淀到该企业别名（本轮内即时生效，任务尾回写 DB）
+        learnAliases(company, ev.companyAliases(), dirtyAliasCompanies);
         String title = ev.title().trim();
         // ⑥ 标题相似度去重（跨源同事件防重复入库）
         if (isDuplicateTitle(title, recentTitles)) {
@@ -267,7 +281,12 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
         row.setEventDate(latest);
         row.setNewsId(ev.newsId());
         row.setIsDemo(0);
-        row.setSegment(classifySegment(ev));
+        // ④ 细分归类：容量归一阈值优先 → LLM 上下文 → 文本关键词 → 企业覆盖细分兜底（MOU 无容量）
+        String segment = classifySegment(ev);
+        if (segment == null) {
+            segment = companyDefaultSegment(company);
+        }
+        row.setSegment(segment != null ? segment : "大储");
         row.setScenario(normalizeScenario(ev.scenario()));
         // 区域归一：自由文本 region 归一为国家/地区（省市→中国、国名变体归一），复用市场规模页口径；空值不落库
         String rawRegion = blank(ev.region()).trim();
@@ -275,11 +294,10 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
                 : truncate(MarketQueryServiceImpl.normalizeRegion(rawRegion), 64));
         row.setConfidence(BigDecimal.valueOf(confidence).setScale(3, RoundingMode.HALF_UP));
         row.setReviewStatus(confidence < props.getMinConfidence() ? "PENDING" : "PUBLISHED");
-        // 事件容量落库（供竞品页「竞争格局概览」聚合）：优先 MWh，否则 kWh 换算；仅正数落库
-        double capacity = ev.capacityMwh() != null ? ev.capacityMwh()
-                : (ev.capacityKwh() != null ? ev.capacityKwh() / 1000.0 : 0.0);
-        if (capacity > 0) {
-            row.setCapacityMwh(BigDecimal.valueOf(capacity).setScale(3, RoundingMode.HALF_UP));
+        // 事件容量落库（供竞品页「竞争格局概览」聚合）：MWh/GWh/kWh 归一为 MWh（LLM 优先、原文兜底）；仅正数落库
+        Double capacityMwh = capacityMwhOf(ev);
+        if (capacityMwh != null && capacityMwh > 0) {
+            row.setCapacityMwh(BigDecimal.valueOf(capacityMwh).setScale(3, RoundingMode.HALF_UP));
         }
         // 溯源：来源名称 = 新闻信源
         CpNews source = newsById(ev.newsId());
@@ -374,22 +392,212 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
     }
 
     /**
-     * ④ 细分市场自动归类：容量阈值规则优先（≥5MWh 大储 / 20-300kWh 工商储 / &lt;20kWh 户储；
-     * 300kWh-5MWh 归工商储大规格延伸口径），无容量数字时采信 LLM 上下文判断。
+     * ④ 细分市场自动归类：容量阈值规则优先（≥5MWh 大储 / 20kWh-5MWh 工商储 / &lt;20kWh 户储），
+     * 无容量数字时依次采信 LLM 上下文判断、事件文本关键词；仍无法判断返回 null（由企业覆盖细分兜底）。
      */
     static String classifySegment(ExtractedEvent ev) {
-        if (ev.capacityMwh() != null && ev.capacityMwh() > 0) {
-            return ev.capacityMwh() >= 5 ? "大储" : "工商储";
-        }
-        if (ev.capacityKwh() != null && ev.capacityKwh() > 0) {
-            if (ev.capacityKwh() >= 5000) {
-                return "大储"; // ≥5000kWh（5MWh）与大储下限对齐
+        Double mwh = capacityMwhOf(ev);
+        if (mwh != null && mwh > 0) {
+            if (mwh >= 5) {
+                return "大储";
             }
-            // 20-300kWh 为工商储标准区间；300kWh-5MWh 归工商储大规格延伸口径（口径缺口归工商业侧）
-            return ev.capacityKwh() < 20 ? "户储" : "工商储";
+            // 20kWh（0.02MWh）为户储上限；0.02-5MWh 归工商储（含大规格延伸口径）
+            return mwh < 0.02 ? "户储" : "工商储";
         }
         String llm = ev.segment();
-        return llm != null && SEGMENTS.contains(llm.trim()) ? llm.trim() : null;
+        if (llm != null && SEGMENTS.contains(llm.trim())) {
+            return llm.trim();
+        }
+        return segmentFromText(blank(ev.title()) + " " + blank(ev.summary()));
+    }
+
+    /**
+     * 容量归一为 MWh：LLM 字段优先（MWh &gt; GWh &gt; kWh），均缺失时用原文「数值+单位」正则兜底，
+     * 无法识别返回 null；命中率提升主通道（C1-b）。
+     */
+    static Double capacityMwhOf(ExtractedEvent ev) {
+        if (ev.capacityMwh() != null && ev.capacityMwh() > 0) {
+            return ev.capacityMwh();
+        }
+        if (ev.capacityGwh() != null && ev.capacityGwh() > 0) {
+            return ev.capacityGwh() * 1000.0;
+        }
+        if (ev.capacityKwh() != null && ev.capacityKwh() > 0) {
+            return ev.capacityKwh() / 1000.0;
+        }
+        return extractCapacityMwh(blank(ev.title()) + " " + blank(ev.summary()));
+    }
+
+    /** 从自由文本识别首个「数值+单位」容量并归一为 MWh（GWh×1000 / MWh / kWh÷1000），无匹配返回 null */
+    static Double extractCapacityMwh(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        Matcher m = CAPACITY_PATTERN.matcher(text);
+        while (m.find()) {
+            double value;
+            try {
+                value = Double.parseDouble(m.group(1));
+            } catch (NumberFormatException e) {
+                continue;
+            }
+            if (value <= 0) {
+                continue;
+            }
+            String unit = m.group(2).toLowerCase(Locale.ROOT);
+            return switch (unit) {
+                case "gwh", "吉瓦时" -> value * 1000.0;
+                case "kwh", "千瓦时" -> value / 1000.0;
+                default -> value; // mwh / 兆瓦时
+            };
+        }
+        return null;
+    }
+
+    /** 细分市场关键词兜底：户储/工商储/大储，无法判断返回 null */
+    static String segmentFromText(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        String s = text.toLowerCase(Locale.ROOT);
+        if (s.contains("户用") || s.contains("户储") || s.contains("家用") || s.contains("家储")
+                || s.contains("家庭") || s.contains("住宅")) {
+            return "户储";
+        }
+        if (s.contains("工商业") || s.contains("工商储") || s.contains("园区") || s.contains("备电")
+                || s.contains("微电网") || s.contains("一体柜")) {
+            return "工商储";
+        }
+        if (s.contains("电网侧") || s.contains("表前") || s.contains("独立储能") || s.contains("大储")
+                || s.contains("gwh")) {
+            return "大储";
+        }
+        return null;
+    }
+
+    /** 企业覆盖细分兜底（MOU/框架协议等无容量事件）：取 cp_competitor.segments 首个合法细分，无则 null */
+    private String companyDefaultSegment(Map<String, Object> company) {
+        for (String seg : parseJsonArray(company.get("segments"))) {
+            if (SEGMENTS.contains(seg)) {
+                return seg;
+            }
+        }
+        return null;
+    }
+
+    /** 解析 JSON 字符串数组（["a","b"]）或已反序列化的 List 为字符串列表；非法返回空列表 */
+    static List<String> parseJsonArray(Object raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (raw instanceof List<?> list) {
+            List<String> out = new ArrayList<>();
+            for (Object o : list) {
+                if (o != null && !o.toString().isBlank()) {
+                    out.add(o.toString().trim());
+                }
+            }
+            return out;
+        }
+        String s = String.valueOf(raw).trim();
+        if (s.isEmpty() || "null".equalsIgnoreCase(s)) {
+            return List.of();
+        }
+        if (s.startsWith("[")) {
+            s = s.substring(1);
+        }
+        if (s.endsWith("]")) {
+            s = s.substring(0, s.length() - 1);
+        }
+        List<String> out = new ArrayList<>();
+        for (String part : s.split(",")) {
+            String a = part.trim().replaceAll("^\"|\"$", "");
+            if (!a.isEmpty()) {
+                out.add(a);
+            }
+        }
+        return out;
+    }
+
+    /** 企业别名列表（cp_competitor.aliases JSON 数组） */
+    static List<String> aliasesOf(Map<String, Object> competitor) {
+        return parseJsonArray(competitor.get("aliases"));
+    }
+
+    /**
+     * 别名自动学习：把 LLM 从真实正文识别出的该企业其他写法并入 aliases
+     * （归一去重、长度与数量受限），仅在本轮名单副本上生效；变更的企业 id 记入 dirty 供任务尾回写。
+     */
+    private void learnAliases(Map<String, Object> company, List<String> candidates, Set<Long> dirty) {
+        if (company == null || candidates == null || candidates.isEmpty()) {
+            return;
+        }
+        Long id = toLong(company.get("id"));
+        if (id == null) {
+            return;
+        }
+        String nameNorm = normalize(blank((String) company.get("name")));
+        List<String> aliases = new ArrayList<>(aliasesOf(company));
+        Set<String> seen = new java.util.HashSet<>();
+        for (String a : aliases) {
+            seen.add(normalize(a));
+        }
+        boolean changed = false;
+        for (String raw : candidates) {
+            String alias = raw == null ? "" : raw.trim();
+            if (alias.isEmpty() || alias.length() > 32) {
+                continue;
+            }
+            String norm = normalize(alias);
+            // 过短/与标准名相同/已存在 → 跳过；单企业别名上限 10 个
+            if (norm.length() < 2 || norm.equals(nameNorm) || seen.contains(norm)) {
+                continue;
+            }
+            if (aliases.size() >= 10) {
+                break;
+            }
+            aliases.add(alias);
+            seen.add(norm);
+            changed = true;
+        }
+        if (changed) {
+            company.put("aliases", toJsonArray(aliases));
+            dirty.add(id);
+        }
+    }
+
+    /** 任务尾回写本轮学习到的别名（失败仅告警，不影响抽取结果） */
+    private void flushLearnedAliases(List<Map<String, Object>> watchlist, Set<Long> dirty) {
+        if (dirty == null || dirty.isEmpty()) {
+            return;
+        }
+        for (Map<String, Object> c : watchlist) {
+            Long id = toLong(c.get("id"));
+            if (id == null || !dirty.contains(id)) {
+                continue;
+            }
+            try {
+                competitorMapper.updateAliases(id, String.valueOf(c.get("aliases")));
+            } catch (Exception e) {
+                log.warn("[competitor-extract] 别名回写失败 id={}", id, e);
+            }
+        }
+    }
+
+    /** 字符串列表 → JSON 数组字符串（别名仅含简单 token，转义双引号即可） */
+    private static String toJsonArray(List<String> values) {
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < values.size(); i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append('"').append(values.get(i).replace("\"", "")).append('"');
+        }
+        return sb.append(']').toString();
+    }
+
+    private static Long toLong(Object v) {
+        return v instanceof Number n ? n.longValue() : null;
     }
 
     /**
@@ -445,7 +653,8 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
         if (s.contains("出货") || s.contains("交付")) {
             return "出货";
         }
-        if (s.contains("新品") || s.contains("发布") || s.contains("产品")) {
+        if (s.contains("新品") || s.contains("发布") || s.contains("产品")
+                || s.contains("迭代") || s.contains("升级") || s.contains("改版") || s.contains("换代")) {
             return "新品";
         }
         if (s.contains("扩产") || s.contains("产能") || s.contains("投产") || s.contains("开工")) {
@@ -463,15 +672,34 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
         if (target.isEmpty()) {
             return null;
         }
+        // ① 名称精确命中
         for (Map<String, Object> c : watchlist) {
-            if (normalize((String) c.get("name")).equals(target)) {
+            if (normalize(blank((String) c.get("name"))).equals(target)) {
                 return c;
             }
         }
+        // ② 别名精确命中（如 宁德时代/CATL、特斯拉/Tesla、思格新能源/Sigenergy）
         for (Map<String, Object> c : watchlist) {
-            String name = normalize((String) c.get("name"));
+            for (String alias : aliasesOf(c)) {
+                if (normalize(alias).equals(target)) {
+                    return c;
+                }
+            }
+        }
+        // ③ 名称互为包含（短名 ≥4 字才参与，防误伤）
+        for (Map<String, Object> c : watchlist) {
+            String name = normalize(blank((String) c.get("name")));
             if (name.length() >= 4 && (target.contains(name) || name.contains(target))) {
                 return c;
+            }
+        }
+        // ④ 别名互为包含（短别名 ≥2 字，如 BYD/思格）
+        for (Map<String, Object> c : watchlist) {
+            for (String alias : aliasesOf(c)) {
+                String a = normalize(alias);
+                if (a.length() >= 2 && (target.contains(a) || a.contains(target))) {
+                    return c;
+                }
             }
         }
         return null;
@@ -520,11 +748,14 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
             String summary,
             Double capacityMwh,
             Double capacityKwh,
+            Double capacityGwh,
             String region,
             String segment,
             String scenario,
             String importance,
-            Double confidence) {
+            Double confidence,
+            /** 本次新闻中该企业出现的其他写法/简称/英文名/股票代码（供别名自动学习） */
+            List<String> companyAliases) {
     }
 
     /** LLM 抽取的产品/技术对标契约（产品与技术对标表数据源，容忍未知字段） */
@@ -552,7 +783,12 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
     private String systemPrompt(List<Map<String, Object>> watchlist) {
         StringBuilder names = new StringBuilder();
         for (Map<String, Object> c : watchlist) {
-            names.append("- ").append(c.get("name")).append('\n');
+            names.append("- ").append(c.get("name"));
+            List<String> aliases = aliasesOf(c);
+            if (!aliases.isEmpty()) {
+                names.append("（别名/简称：").append(String.join("、", aliases)).append("）");
+            }
+            names.append('\n');
         }
         return """
                 你是一名资深的储能行业情报分析师，任务是从新闻列表中识别「竞对动态」。
@@ -564,18 +800,19 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
                 - 订单：获得供货订单、采购意向、中标外的商业合同
                 - 中标：在招标/集采/竞标中获选
                 - 出货：产品出货、批量交付、出货指引或业绩中的出货数据
-                - 新品：新产品/新系统发布、产品迭代
+                - 新品：新产品/新系统发布、产品迭代/升级/改版/换代（迭代类也归此类目）
                 - 扩产：产能建设、工厂投产、基地开工、产能扩建
 
                 判断规则：
                 - 仅抽取与名单内公司直接相关的动态；与名单无关的新闻返回空数组 events: []
                 - 一条新闻可抽取 0 到多条事件；不确定是否名单公司动态时宁可返回空
                 - title 用不超过 40 字概括事件本身；summary 60-150 字基于原文事实撰写，禁止编造
-                - capacityMwh/capacityKwh：原文明确提到项目/产品/产能容量数值时换算填入（MWh 用大写兆瓦时口径，kWh 用千瓦时口径），未提到填 null；两个单位只填其一
-                - segment：无容量数字时按上下文判断细分（大储=电网侧/表前大型储能，工商储=工商业表后储能，户储=家庭储能），无法判断填 null
+                - capacityMwh/capacityGwh/capacityKwh：原文明确提到项目/产品/产能容量数值时，按原单位填入对应字段（GWh=吉瓦时、MWh=兆瓦时、kWh=千瓦时），未提到填 null；三者只填其一（后端会统一归一为 MWh）
+                - segment：有容量时后端按容量阈值归类；无容量数字时按上下文判断细分（大储=电网侧/表前大型储能，工商储=工商业表后储能，户储=家庭储能），签约/MOU/框架协议无容量时也尽量按上下文判断，实在无法判断填 null
                 - scenario：该事件的应用场景（独立储能|光伏配储|风电配储|微电网|备电|AIDC|其他），无法判断填 null
                 - importance：P1=重大战略级动态（大额订单/重大发布/重大扩产），P2=较重要，P3=一般动态
                 - confidence：判断该条确实是名单公司动态的置信度（0-1）
+                - companyAliases：本次新闻中该名单公司出现的其他写法/简称/英文名/股票代码（如正文写"CATL""宁德时代新能源"，则 ["CATL","宁德时代新能源"]）；companyName 仍必须填名单内标准名；没有则填 []
 
                 政府采购 / 招投标中标公告专项规则（如"中国政府采购网""公共资源交易中心""××中标公告/成交公告/竞得公示"）：
                 - 相关性与降噪：只保留储能相关标的（储能系统/电池舱/储能电池/PCS/升压变流/储能 EPC 等）；医疗设备、建筑工程、办公采购等非储能标的直接忽略，返回空数组
@@ -604,12 +841,14 @@ public class CompetitorEventExtractionServiceImpl implements CompetitorEventExtr
                   "title": "不超过40字的事件标题",
                   "summary": "60-150字事件摘要",
                   "capacityMwh": null,
+                  "capacityGwh": null,
                   "capacityKwh": null,
                   "region": "事件所在区域，未知填 null",
                   "segment": "大储|工商储|户储|null",
                   "scenario": "独立储能|光伏配储|风电配储|微电网|备电|AIDC|其他|null",
                   "importance": "P1|P2|P3",
-                  "confidence": 0.9
+                  "confidence": 0.9,
+                  "companyAliases": []
                 }],
                  "products": [{
                   "newsId": "照抄输入块中的 newsId 原文",
