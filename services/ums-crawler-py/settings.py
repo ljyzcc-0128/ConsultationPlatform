@@ -11,6 +11,9 @@ INTERNAL_API_BASE_URL = os.environ.get('INTERNAL_API_BASE_URL', '')
 
 SELECTORS_DIR = Path(os.environ.get('SELECTORS_DIR', BASE_DIR / 'selectors'))
 
+# 采集监控状态持久化目录（排期 #22：每源运行状态 / 健康看板 / 次日重试清单；默认 var/）
+CRAWLER_STATE_DIR = Path(os.environ.get('CRAWLER_STATE_DIR', BASE_DIR / 'var'))
+
 # 供应链采集（广期所仓单日报）：公开 JSON 接口，POST 表单按品种+交易日查询
 GFEX_BASE_URL = os.environ.get('GFEX_BASE_URL', 'http://www.gfex.com.cn')
 # 广期所仓单采集品种清单（2026-11-10 按客户要求只采集碳酸锂 lc）。

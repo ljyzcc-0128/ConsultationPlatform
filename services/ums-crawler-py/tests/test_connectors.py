@@ -348,7 +348,7 @@ def test_cn12_list_golden_sample():
 
 
 def test_cn12_detail_golden_sample():
-    """CN-12 政策详情：meta 标题/日期 + TRS_Editor 正文 + 附件 PDF 链接识别"""
+    """CN-12 政策详情：meta 标题/日期 + TRS_Editor 正文 + 附件（PDF/OFD）链接识别"""
     conn = make_connector('CN-12')
     result = conn._parse_detail_html(
         load_fixture('CN-12_detail.html'),
@@ -360,8 +360,10 @@ def test_cn12_detail_golden_sample():
     atts = conn._parse_attachment_links(
         load_fixture('CN-12_detail.html'),
         'https://www.ndrc.gov.cn/xxgk/zcfb/tz/202612/t20261201_1409184.html')
-    assert atts and all(u.endswith('.pdf') for u in atts), 'CN-12 附件 PDF 链接识别异常'
+    # 排期 #20：CN-12 attachment_extensions 增加 .ofd，附件链接应同时识别 .pdf 与 .ofd
+    assert atts and all(u.endswith(('.pdf', '.ofd')) for u in atts), 'CN-12 附件链接识别异常'
     assert any('P020261201566463383756.pdf' in u for u in atts)
+    assert any(u.endswith('.ofd') for u in atts), 'CN-12 .ofd 版式附件链接未识别'
 
 
 # ---------- 表格/附件能力（2026-12-07）：纯解析单元断言，不发请求 ----------

@@ -4,7 +4,7 @@
 #     <ul><li>，若用 ul.u-list li 会误匹配到嵌套条目）；收尾 <span> 为发布日期（"2026/12/01"）。
 #   详情：meta[name=ArticleTitle] 标题、meta[name=PubDate] 发布时间（"2026-12-01 15:24:47"）、
 #     div.TRS_Editor 正文；正文底部 div.attachment 挂附件（.pdf/.ofd），follow_attachments 跟采
-#     PDF 正文（.ofd 版式文件本期不解析，自动跳过）。
+#     PDF 正文；.ofd 版式文件按排期 #20 已接入解析（取各页 TextCode 文本）。
 #   价值：能源/电力政策原文（如《虚拟电厂参与电力市场交易工作指引》发改办能源〔2026〕814号），
 #     直接支撑「市场规模与趋势」主口径与政策预测基准（装机目标/配储比例多在附件 PDF 内）。
 #   合规：仅采公开页面，不绕墙、不做反爬对抗。
@@ -28,6 +28,7 @@ follow_attachments: true
 max_attachments: 2
 attachment_extensions:
   - '.pdf'
+  - '.ofd'
 
 list_item_selector: 'ul.u-list > li'
 detail_link_selector: 'a::attr(href)'

@@ -14,6 +14,7 @@ from aiolimiter import AsyncLimiter
 from parsel import Selector
 from tenacity import retry, stop_after_attempt, wait_exponential
 
+from parsing import office
 from parsing.date_parser import in_date_range, parse_publish_time
 from parsing.fallback import extract_main_text
 from parsing.url_utils import normalize_url
@@ -420,7 +421,8 @@ class WebPageConnector(Connector):
     async def _collect_attachments(self, client: httpx.AsyncClient, html: str,
                                    base_url: str) -> list[dict]:
         """跟采详情页附件 → 结构化 [{name, url, ext, text}]：PDF 走 pypdf、CSV/TXT 直接解码；
-        其他二进制定式（.ofd/.xlsx/.doc）本期不解析（跳过），解析失败记日志不中断"""
+        办公/版式文件（.ofd/.xlsx/.doc/.docx）走 parsing.office 抽取，未知类型跳过；
+        解析失败记日志不中断"""
         result: list[dict] = []
         for url in self._parse_attachment_links(html, base_url):
             try:
@@ -432,7 +434,10 @@ class WebPageConnector(Connector):
                 elif url.split('?')[0].lower().endswith(('.csv', '.tsv', '.txt')):
                     text = _clean_text(data.decode(errors='replace'))
                 else:
-                    continue
+                    raw_text = office.extract_office_text(data, name)
+                    if not raw_text:
+                        continue
+                    text = _clean_text(raw_text)
             except Exception as exc:
                 log.warning('[%s] 附件解析失败 %s: %s', self.cfg.get('source_code'), url, exc)
                 continue

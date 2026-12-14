@@ -8,6 +8,8 @@ import httpx
 import yaml
 
 from connectors.registry import build_connector
+from core import monitor
+from core.dedup import dedup_items, dedup_refs
 from ingest_client import push_ingest
 from parsing.date_parser import in_date_range
 from settings import (DEFAULT_REQUEST_INTERVAL_SEC, INTERNAL_API_BASE_URL, RANGE_MAX_PAGES,
@@ -91,8 +93,11 @@ async def run_source(source_code: str, since: datetime | None = None,
     items: list[dict] = []
     refs: list = []
     filtered = 0
+    duplicates = 0
     try:
         refs = await connector.fetch_list(cfg, since, until)
+        refs, dup_refs = dedup_refs(refs)   # #21 页内去重：列表重复链接先剔重，避免重复抓详情
+        duplicates += dup_refs
         if limit:
             refs = refs[:limit]
         for ref in refs:
@@ -112,6 +117,8 @@ async def run_source(source_code: str, since: datetime | None = None,
         log.exception('[%s] 列表抓取失败', source_code)
 
     # 整批推送 Java 入库（空批次也推送，保证 Java 侧落 cp_crawler_log 采集日志）
+    items, dup_items = dedup_items(items)   # #21 页内去重：同一文章多 URL 归一后仅留首条
+    duplicates += dup_items
     finished = datetime.now(timezone.utc)
     payload = {
         'kind': 'news',
@@ -146,8 +153,13 @@ async def run_source(source_code: str, since: datetime | None = None,
         'published': published,
         'failed': len(errors),
         'filtered': filtered,
+        'duplicates': duplicates,
         'errors': errors[:20],
         'mode': 'http' if INTERNAL_API_BASE_URL else 'stdout',
     }
     log.info('[%s] 采集完成: %s', source_code, summary)
+    try:                                    # #22 记录运行状态并触发失败告警（失败不影响返回）
+        monitor.record_run(summary)
+    except Exception:
+        log.exception('[%s] 记录采集监控状态失败', source_code)
     return summary

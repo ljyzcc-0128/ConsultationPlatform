@@ -142,6 +142,21 @@ class DingTalkAlertHandler(logging.Handler):
         fingerprint = f'credential|{source}|{reason}'
         self.push(title, md, fingerprint)
 
+    def alert_crawl_failure(self, source: str, reason: str, detail: str = '',
+                            hint: str = '') -> None:
+        """信源采集失败告警（列表/推送失败，或失败占比超阈值）。"""
+        title = f'[告警][采集失败] {self.prefix} {source}'
+        md = (
+            f'### {title}\n'
+            f'> 时间: {_now_str()}\n'
+            f'> 信源: {source}\n'
+            f'> 原因: {reason}\n'
+            f'> 详情: {detail or "-"}\n'
+            f'> 处理建议: {hint or "-"}'
+        )
+        fingerprint = f'crawl_failure|{source}|{reason}'
+        self.push(title, md, fingerprint)
+
     # ---------- 内部 ----------
     def _format_error(self, record: logging.LogRecord, message: str) -> str:
         summary = _truncate(message.split('\n', 1)[0], _SUMMARY_LEN) or '(无消息)'
@@ -269,3 +284,13 @@ def alert_credential(source: str, reason: str, detail: str = '', hint: str = '')
                  source, reason, detail)
         return
     handler.alert_credential(source, reason, detail, hint)
+
+
+def alert_crawl_failure(source: str, reason: str, detail: str = '', hint: str = '') -> None:
+    """上报信源采集失败告警（未启用或未安装时安全 no-op）。"""
+    handler = _handler
+    if handler is None:
+        log.info('[alert] 未启用告警通道，采集失败告警仅记日志: %s / %s / %s',
+                 source, reason, detail)
+        return
+    handler.alert_crawl_failure(source, reason, detail, hint)

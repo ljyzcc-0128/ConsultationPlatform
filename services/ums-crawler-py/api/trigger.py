@@ -6,7 +6,7 @@ from datetime import datetime
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-from core import login_state, waf
+from core import login_state, monitor, waf
 from parsing.date_parser import parse_range_bound
 from runner import run_source
 from settings import SELECTORS_DIR
@@ -52,6 +52,18 @@ async def waf_plan():
         'login_state': login_state.check_credentials(),
         'restricted_sources': login_state.restricted_sources(),
     }
+
+
+@app.get('/internal/health/dashboard')
+async def health_dashboard():
+    """采集健康看板（只读）：每源最近运行状态与总体统计；不触发抓取。"""
+    return monitor.dashboard()
+
+
+@app.get('/internal/retry/plan')
+async def retry_plan():
+    """次日重试清单（只读）：列出失败/疑似异常的源及其触发端点，供 Java/XXL-JOB 次日重跑。"""
+    return monitor.retry_plan()
 
 
 @app.post('/internal/health/credential')

@@ -7,6 +7,9 @@ trafilatura>=2.2
 dateparser>=1.4
 PyYAML>=6.0
 pypdf>=5.0               # 公开 PDF 报告正文抽取（2026-12 决策：公开可下载 PDF 入正文库）
+openpyxl>=3.1            # 表格附件（.xlsx）正文抽取（排期 #20）
+python-docx>=1.1         # Word 附件（.docx）正文/表格抽取（排期 #20）
+olefile>=0.47            # 旧版二进制 .doc（OLE）正文尽力抽取（排期 #20）
 langdetect>=1.0.9
 playwright==1.40.0      # 锁定版本：Dockerfile 基础镜像内置 1.40.0 浏览器，勿随意外升
 pycryptodome>=3.20      # SMM 数据中台取数报文 AES-CBC 加解密（Crypto.Cipher.AES）
