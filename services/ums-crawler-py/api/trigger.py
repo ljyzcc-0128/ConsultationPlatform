@@ -6,8 +6,10 @@ from datetime import datetime
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
+from core import login_state, waf
 from parsing.date_parser import parse_range_bound
 from runner import run_source
+from settings import SELECTORS_DIR
 from supplychain.service import (check_credentials, parse_trade_date, run_gfex_collection,
                                  run_sci99_collection, run_smm_collection)
 
@@ -39,6 +41,17 @@ class SupplyChainTriggerBody(BaseModel):
 @app.get('/healthz')
 async def healthz():
     return {'status': 'healthy', 'service': 'ums-crawler'}
+
+
+@app.get('/internal/waf-plan')
+async def waf_plan():
+    """WAF 分级对抗策略 + 登录态登记（只读）：汇总选择器目录审计与凭据可用性，
+    供运维/合规核对与 Java 侧展示；不触发任何抓取、不发起登录、不回显任何凭据值。"""
+    return {
+        'waf': waf.audit(SELECTORS_DIR),
+        'login_state': login_state.check_credentials(),
+        'restricted_sources': login_state.restricted_sources(),
+    }
 
 
 @app.post('/internal/health/credential')
