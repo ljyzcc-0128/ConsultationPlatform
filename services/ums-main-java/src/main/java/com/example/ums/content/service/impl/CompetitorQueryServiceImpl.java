@@ -1,6 +1,10 @@
 package com.example.ums.content.service.impl;
 
 import com.example.ums.content.dto.AnalysisInsightDto;
+import com.example.ums.content.dto.CompetitorDetailDto;
+import com.example.ums.content.dto.CompetitorDetailDto.DetailEvent;
+import com.example.ums.content.dto.CompetitorDetailDto.MonthlyCapacity;
+import com.example.ums.content.dto.CompetitorDetailDto.RegionRank;
 import com.example.ums.content.dto.CompetitorOverviewDto;
 import com.example.ums.content.dto.CompetitorOverviewDto.CompetitorCard;
 import com.example.ums.content.dto.CompetitorOverviewDto.EventItem;
@@ -293,5 +297,126 @@ public class CompetitorQueryServiceImpl implements CompetitorQueryService {
 
     private boolean toBool(Object value) {
         return value instanceof Number n && n.longValue() == 1;
+    }
+
+    // ---------------- 企业详情（查看详情抽屉） ----------------
+
+    @Override
+    public CompetitorDetailDto detail(long id) {
+        Map<String, Object> row = competitorMapper.selectCompetitorById(id);
+        if (row == null) {
+            return null;
+        }
+        List<String> segments = parseSegments((String) row.get("segments"));
+        List<String> aliases = parseSegments((String) row.get("aliases"));
+
+        CompetitorDetailDto.CompetitorProfile profile = new CompetitorDetailDto.CompetitorProfile(
+                toLong(row.get("id")),
+                (String) row.get("name"),
+                (String) row.get("logoUrl"),
+                toBool(row.get("isKey")),
+                segments,
+                (String) row.get("status"),
+                aliases,
+                (String) row.get("note"),
+                (String) row.get("sourceName"),
+                toBool(row.get("isDemo")));
+
+        // 区域竞品位次（名单底档按企业名+别名匹配；无位次数据返回空列表）
+        List<RegionRank> ranks = matchRegionRanks((String) row.get("name"), aliases,
+                competitorMapper.selectRegionBrandRanks());
+
+        // 全部已发布动态时间线（不分时间窗口，日期倒序；带溯源与容量/置信度）
+        List<DetailEvent> events = new ArrayList<>();
+        for (Map<String, Object> e : competitorMapper.selectEventsByCompany(id)) {
+            events.add(new DetailEvent(
+                    toLong(e.get("id")),
+                    (String) e.get("eventType"),
+                    (String) e.get("eventCategory"),
+                    (String) e.get("segment"),
+                    (String) e.get("region"),
+                    (String) e.get("scenario"),
+                    (String) e.get("title"),
+                    (String) e.get("summary"),
+                    (String) e.get("importance"),
+                    toDateString(e.get("eventDate")),
+                    toDouble(e.get("capacityMwh")),
+                    toDouble(e.get("confidence")),
+                    (String) e.get("newsId"),
+                    (String) e.get("sourceName"),
+                    toBool(e.get("isDemo"))));
+        }
+
+        // 月度容量聚合（签约/订单/中标/出货类，按月升序供柱图）
+        List<MonthlyCapacity> monthly = new ArrayList<>();
+        for (Map<String, Object> m : competitorMapper.selectMonthlyCapacity(id)) {
+            Double mwh = toDouble(m.get("mwh"));
+            monthly.add(new MonthlyCapacity(String.valueOf(m.get("month")), mwh != null ? mwh : 0.0));
+        }
+
+        // 产品规格（companyName 用主档名，结构复用竞品页产品行）
+        String name = (String) row.get("name");
+        List<CompetitorOverviewDto.ProductItem> products = new ArrayList<>();
+        for (Map<String, Object> p : competitorMapper.selectProductsByCompany(id)) {
+            products.add(new CompetitorOverviewDto.ProductItem(
+                    name,
+                    (String) p.get("productName"),
+                    (String) p.get("productType"),
+                    (String) p.get("segment"),
+                    toDouble(p.get("capacityValue")),
+                    (String) p.get("capacityUnit"),
+                    toDouble(p.get("efficiencyPct")),
+                    toDouble(p.get("pricePerWh")),
+                    (String) p.get("priceNote"),
+                    (String) p.get("techRoute"),
+                    (String) p.get("safetyPlan"),
+                    (String) p.get("sellingPoint"),
+                    (String) p.get("painPoint"),
+                    (String) p.get("overallSolution"),
+                    (String) p.get("valuePositioning"),
+                    toBool(p.get("isDemo"))));
+        }
+
+        // AI 企业研判（competitor_company_{id} 卡片；未生成时为 null，前端展示占位说明）
+        AnalysisInsightDto insight = analysisInsightReader.getLatest(
+                AnalysisInsightInputBuilder.CARD_COMPANY_PREFIX + id);
+
+        return new CompetitorDetailDto(profile, ranks, events, monthly, products, insight);
+    }
+
+    /**
+     * 区域竞品位次匹配：cp_competitor_region_brand.brand_name 为名单原名（中英文混用，
+     * 如 阳光/宁德/Goodwe），与主档 name/aliases 归一化（小写去标点）后相等或互为包含
+     * （短侧 ≥2 字防误伤）即命中。公共静态方法：企业详情与管理抽屉共用。
+     */
+    public static List<RegionRank> matchRegionRanks(String name, List<String> aliases,
+                                                    List<Map<String, Object>> allRanks) {
+        List<RegionRank> result = new ArrayList<>();
+        if (name == null || name.isBlank() || allRanks == null || allRanks.isEmpty()) {
+            return result;
+        }
+        List<String> keys = new ArrayList<>();
+        keys.add(name);
+        if (aliases != null) {
+            keys.addAll(aliases);
+        }
+        List<String> normKeys = keys.stream()
+                .filter(k -> k != null && !k.isBlank())
+                .map(CompetitorEventExtractionServiceImpl::normalize)
+                .toList();
+        for (Map<String, Object> row : allRanks) {
+            String brand = CompetitorEventExtractionServiceImpl.normalize((String) row.get("brandName"));
+            boolean hit = normKeys.stream().anyMatch(k -> !k.isEmpty() && (brand.equals(k)
+                    || (Math.min(brand.length(), k.length()) >= 2
+                        && (brand.contains(k) || k.contains(brand)))));
+            if (hit) {
+                result.add(new RegionRank(
+                        (String) row.get("segment"),
+                        (String) row.get("region"),
+                        ((Number) row.get("rankNo")).intValue(),
+                        row.get("isKey") instanceof Number n && n.longValue() == 1));
+            }
+        }
+        return result;
     }
 }

@@ -10,6 +10,7 @@ import com.example.ums.content.service.impl.AnalysisInsightInputBuilder.InsightI
 import com.example.ums.llm.LlmAdapter;
 import com.example.ums.llm.LlmProperties;
 import com.example.ums.processing.mapper.AnalysisInsightMapper;
+import com.example.ums.processing.mapper.CompetitorMapper;
 import com.example.ums.processing.mapper.NewsMapper;
 import com.example.ums.processing.model.CpAnalysisInsight;
 import com.example.ums.processing.model.CpNews;
@@ -52,6 +53,9 @@ public class AnalysisInsightServiceImpl implements AnalysisInsightService {
             "market_trend", "market_forecast", "market_kpi_annotation",
             "competitor_landscape");
 
+    /** 企业级研判卡单批上限（近窗口内有动态的企业，按动态条数降序取前 N 家，控制 token 成本） */
+    private static final int MAX_COMPANY_CARDS_PER_RUN = 12;
+
     private static final String OP_INSIGHT = "analysis_insight";
     private static final int ERROR_CHARS = 500;
     private static final int HEADLINE_CHARS = 128;
@@ -73,6 +77,7 @@ public class AnalysisInsightServiceImpl implements AnalysisInsightService {
     private final AnalysisInsightMapper analysisInsightMapper;
     private final AnalysisInsightInputBuilder inputBuilder;
     private final NewsMapper newsMapper;
+    private final CompetitorMapper competitorMapper;
     private final AiLogMapper aiLogMapper;
     private final LlmAdapter llmAdapter;
     private final LlmProperties llmProperties;
@@ -89,7 +94,9 @@ public class AnalysisInsightServiceImpl implements AnalysisInsightService {
 
     @Override
     public GenerationReport generateForCard(String cardKey, boolean force) {
-        if (cardKey == null || !CARD_KEYS.contains(cardKey)) {
+        // 企业级研判卡（competitor_company_{id}）为动态卡片，不在静态 CARD_KEYS 内，按前缀放行
+        if (cardKey == null || (!CARD_KEYS.contains(cardKey)
+                && !AnalysisInsightInputBuilder.isCompanyCard(cardKey))) {
             return new GenerationReport(null, true, 0, 0, 0, List.of("未知卡片标识：" + cardKey));
         }
         return runGuarded(force, cardKey);
@@ -145,9 +152,55 @@ public class AnalysisInsightServiceImpl implements AnalysisInsightService {
                 }
             }
         }
+
+        // 企业级研判卡（competitor_company_{id}）：近窗口内有动态的竞对企业逐家生成，
+        // 单企业失败不中断其余企业；仅整批生成时执行（单卡触发不走此分支）
+        if (onlyCard == null) {
+            LocalDate companyFrom = LocalDate.now().minusDays(resolveWindowDays(
+                    insightProperties.getCompetitorRange()));
+            List<Long> companyIds = competitorMapper.selectCompetitorIdsWithEventsSince(
+                    companyFrom, MAX_COMPANY_CARDS_PER_RUN);
+            for (Long companyId : companyIds) {
+                String cardKey = AnalysisInsightInputBuilder.CARD_COMPANY_PREFIX + companyId;
+                try {
+                    boolean hit = generateOne(cardKey, statDate, force);
+                    if (hit) {
+                        cached++;
+                        messages.add(cardKey + "：输入未变化，缓存命中");
+                    } else {
+                        generated++;
+                        messages.add(cardKey + "：已生成");
+                    }
+                } catch (Exception e) {
+                    failed++;
+                    String error = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                    messages.add(cardKey + "：生成失败 - " + error);
+                    log.warn("企业 AI 研判生成失败 date={} cardKey={}", statDate, cardKey, e);
+                    recordLog("FAILED", null, error);
+                    CpAnalysisInsight existing = analysisInsightMapper.selectByCardDate(cardKey, statDate);
+                    if (existing == null) {
+                        upsert(failedRow(cardKey, statDate, error));
+                    }
+                }
+            }
+        }
+
         log.info("卡片 AI 分析完成 date={} force={} onlyCard={} generated={} cached={} failed={}",
                 statDate, force, onlyCard, generated, cached, failed);
         return new GenerationReport(statDate, false, generated, cached, failed, messages);
+    }
+
+    /** 窗口字符串（1d/7d/30d/90d）→ 天数（非法回退 30） */
+    private static int resolveWindowDays(String range) {
+        if (range == null) {
+            return 30;
+        }
+        return switch (range) {
+            case "1d" -> 1;
+            case "7d" -> 7;
+            case "90d" -> 90;
+            default -> 30;
+        };
     }
 
     /** 单卡片：缓存判据 → LLM 生成 → 校验 → upsert SUCCESS + 记日志。返回是否缓存命中 */

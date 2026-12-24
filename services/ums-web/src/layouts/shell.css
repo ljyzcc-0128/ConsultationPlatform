@@ -335,6 +335,194 @@
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
+/* ---------- 资讯中心：设计稿布局（01 今日简报 / 02 简报文章双栏 / 03 深度报告） ---------- */
+/* 区块标题行：编号（深色块）+ 中文 + 英文 + 口径说明 */
+.nf-sec-head { display: flex; align-items: baseline; gap: 10px; margin: 24px 0 12px; }
+.nf-sec-no {
+  font-size: 12px; font-weight: 800; color: #fff; background: #17233d;
+  border-radius: 6px; padding: 3px 9px; letter-spacing: .5px; align-self: center;
+}
+.nf-sec-head h2 { font-size: 17px; margin: 0; color: #17233d; }
+.nf-sec-en { font-size: 11px; color: #8a97ad; letter-spacing: 2px; }
+.nf-sec-note { margin-left: auto; font-size: 12px; color: #8a97ad; }
+
+/* 01 今日简报头条：kicker 标签行 + 标题 + 综述 + 要点（圆点标记）+ 签发脚注 */
+.nf-hero { background: #fff; border: 1px solid #e5e9f0; border-radius: 14px; padding: 20px 24px; }
+.nf-hero-tags { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.nf-hero-issue { font-size: 12px; color: #8a97ad; margin-left: auto; font-variant-numeric: tabular-nums; }
+.nf-hero-title { font-size: 19px; font-weight: 700; color: #17233d; margin: 0 0 10px; line-height: 1.4; }
+.nf-hero-summary { font-size: 13.5px; line-height: 1.9; color: #334155; margin: 0 0 14px; }
+.nf-hero-points { display: grid; gap: 7px; margin: 0 0 14px; }
+.nf-point { display: flex; gap: 8px; font-size: 12.5px; color: #2b3a55; line-height: 1.7; }
+.nf-point i {
+  flex: none; width: 5px; height: 5px; border-radius: 50%;
+  background: #16a34a; margin-top: 8px;
+}
+.nf-point b { color: #17233d; }
+.nf-hero-foot {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding-top: 12px; border-top: 1px dashed #e5e9f0; font-size: 11.5px; color: #8a97ad;
+}
+.nf-btn {
+  margin-left: auto; background: #17233d; color: #fff; border-radius: 7px;
+  padding: 6px 16px; font-size: 12.5px; font-weight: 600; white-space: nowrap;
+  border: 0; cursor: pointer;
+}
+.nf-btn:hover { background: #2f6bff; color: #fff; }
+.nf-hero-empty { border-style: dashed; }
+.nf-hero-empty .nf-hero-summary { margin: 0; color: #64748b; }
+
+/* 今日简报「阅读全文」抽屉（对齐设计稿全文结构）：版本头 / 研判小节 / 建议动作卡 */
+.nf-rd-meta {
+  font-size: 11.5px; color: #8a97ad; line-height: 1.8;
+  padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px dashed #e5e9f0;
+}
+.nf-rd-title { font-size: 18px; font-weight: 700; color: #17233d; margin: 0 0 10px; line-height: 1.45; }
+.nf-rd-text { font-size: 13.5px; line-height: 1.9; color: #334155; margin: 0; }
+.nf-rd-sec { margin-top: 16px; }
+.nf-rd-sec-t {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12.5px; font-weight: 700; color: #17233d; margin: 0 0 8px;
+}
+.nf-rd-label { font-size: 12px; font-weight: 600; color: #64748b; margin: 0 0 6px; }
+.nf-rd-card {
+  border: 1px solid #e5e9f0; border-radius: 10px; background: #f8fafc;
+  padding: 12px 14px; margin-top: 16px;
+}
+.nf-rd-fail {
+  font-size: 12.5px; color: #d5393c; background: #fdeee2;
+  border-radius: 8px; padding: 10px 12px; margin-top: 12px; line-height: 1.7;
+}
+
+/* 02 简报文章双栏：左列表容器内滚动（高度=右栏自然高度），右栏三卡 */
+.nf-grid { display: grid; grid-template-columns: 1.55fr 1fr; gap: 18px; align-items: stretch; }
+.nf-listwrap { position: relative; min-height: 480px; }
+.nf-list {
+  position: absolute; inset: 0; overflow-y: auto; padding-right: 6px;
+  scrollbar-width: thin; scrollbar-color: #c3cedd #eef1f6;
+}
+.nf-list::-webkit-scrollbar { width: 6px; }
+.nf-list::-webkit-scrollbar-thumb { background: #c3cedd; border-radius: 3px; }
+.nf-list::-webkit-scrollbar-track { background: #eef1f6; border-radius: 3px; }
+
+/* 文章卡（对齐设计稿 .article）：无缩略图，徽标行 / 标题 / 摘要 / chips / 溯源脚注 */
+.nf-article {
+  background: #fff; border: 1px solid #e5e9f0; border-radius: 12px;
+  padding: 15px 17px; margin-bottom: 13px; cursor: pointer;
+  transition: border-color .15s, box-shadow .15s;
+}
+.nf-article:hover { border-color: #b9c8e6; box-shadow: 0 3px 12px rgba(23, 35, 61, .07); }
+.nf-art-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.nf-art-time { margin-left: auto; font-size: 11px; color: #8a97ad; font-variant-numeric: tabular-nums; }
+.nf-art-hot { font-size: 11px; color: #d5393c; background: #fdeee2; border-radius: 4px; padding: 1px 8px; font-weight: 700; }
+.nf-art-title { font-size: 15.5px; font-weight: 700; color: #17233d; line-height: 1.45; margin: 0 0 7px; }
+.nf-art-sum {
+  font-size: 12.8px; color: #33445f; line-height: 1.75; margin: 0;
+  overflow: hidden; text-overflow: ellipsis; display: -webkit-box;
+  -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+}
+.nf-art-chips { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.nf-chip {
+  font-size: 11.5px; color: #17233d; background: #eef2f7;
+  border-radius: 6px; padding: 3px 9px; font-weight: 600;
+}
+.nf-art-foot { margin-top: 10px; display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: #8a97ad; }
+.nf-art-read { margin-left: auto; color: #2f6bff; font-weight: 600; }
+
+/* 右栏卡片 */
+.nf-side { display: flex; flex-direction: column; gap: 14px; align-self: start; }
+.nf-card { background: #fff; border: 1px solid #e5e9f0; border-radius: 12px; padding: 14px 16px; }
+.nf-side-head { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: #17233d; margin-bottom: 2px; }
+.nf-side-en { font-size: 10.5px; color: #8a97ad; font-weight: 400; letter-spacing: 1.5px; }
+.nf-side-text { font-size: 11.5px; line-height: 1.8; color: #8a97ad; margin: 6px 0 2px; }
+.nf-side-note { font-size: 11px; color: #a5b0c2; margin: 8px 0 0; }
+.nf-side-note-tag { margin-left: auto; font-size: 11px; color: #8a97ad; font-weight: 400; }
+.nf-side-note-tag b { color: #b45309; }
+/* 我的订阅：区域/维度勾选 pills + 推送频率分段（交互演示，保存待接入） */
+.nf-sub-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 7px 0 2px; }
+.nf-sub-row button {
+  font-size: 11.5px; border: 1px solid #e5e9f0; background: #fff; color: #64748b;
+  border-radius: 14px; padding: 2.5px 11px; cursor: pointer;
+}
+.nf-sub-row button.on { background: #16a34a; border-color: #16a34a; color: #fff; font-weight: 600; }
+.nf-sub-row button.d2.on { background: #17233d; border-color: #17233d; }
+.nf-freq-row { display: flex; gap: 8px; margin-top: 10px; align-items: center; font-size: 12px; color: #64748b; }
+.nf-seg { display: flex; border: 1px solid #e5e9f0; border-radius: 6px; overflow: hidden; }
+.nf-seg button { border: none; background: #fff; padding: 3px 12px; font-size: 12px; color: #64748b; cursor: pointer; }
+.nf-seg button.on { background: #17233d; color: #fff; font-weight: 700; }
+.nf-sub-tip { margin-left: auto; font-size: 11px; color: #8a97ad; }
+/* AI 快讯行：金色时间 + 标题（点击进阅读抽屉） */
+.nf-flash-row {
+  display: flex; gap: 10px; width: 100%; text-align: left; background: none; border: 0;
+  border-bottom: 1px dashed #eef1f6; padding: 8px 0; cursor: pointer;
+}
+.nf-flash-row:last-child { border-bottom: none; }
+.nf-flash-time {
+  flex: none; font-size: 11px; color: #b45309; font-weight: 700;
+  width: 44px; padding-top: 2px; font-variant-numeric: tabular-nums;
+}
+.nf-flash-title {
+  flex: 1; font-size: 12.5px; color: #2b3a55; line-height: 1.55;
+  overflow: hidden; text-overflow: ellipsis; display: -webkit-box;
+  -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.nf-flash-row:hover .nf-flash-title { color: #2f6bff; }
+/* 热门专题行：排名方块 + 名称 + 篇数（点击联动筛选） */
+.nf-topic-row {
+  display: flex; align-items: center; gap: 9px; width: 100%; background: none; border: 0;
+  padding: 8px 0; cursor: pointer; border-bottom: 1px dashed #eef1f6; text-align: left;
+}
+.nf-topic-row:last-child { border-bottom: none; }
+.nf-topic-rk {
+  flex: none; width: 20px; height: 20px; border-radius: 5px; background: #eef2f7;
+  color: #17233d; font-size: 11px; font-weight: 800; display: grid; place-items: center;
+}
+.nf-topic-rk.hot { background: #fdf3e0; color: #b45309; }
+.nf-topic-name {
+  font-size: 12.5px; color: #2b3a55; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.nf-topic-cnt { margin-left: auto; font-size: 11px; color: #8a97ad; flex-shrink: 0; }
+
+/* 03 每周深度报告：三张封面卡（渐变封面 + 描述 + 签发元信息） */
+.nf-report-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.nf-report {
+  border: 1px solid #e5e9f0; border-radius: 12px; overflow: hidden;
+  background: #fff; transition: box-shadow .15s;
+}
+.nf-report:hover { box-shadow: 0 4px 14px rgba(23, 35, 61, .08); }
+.nf-rp-cover { padding: 18px 18px 16px; color: #fff; }
+.nf-rp-policy { background: linear-gradient(120deg, #17233d, #2f6bff); }
+.nf-rp-price { background: linear-gradient(120deg, #0e7c66, #2dd4bf); }
+.nf-rp-market { background: linear-gradient(120deg, #6d28d9, #c084fc); }
+.nf-rp-cat { font-size: 10.5px; letter-spacing: 1.5px; opacity: .8; display: block; margin-bottom: 8px; }
+.nf-rp-cover h4 { font-size: 14.5px; font-weight: 700; line-height: 1.5; margin: 0; }
+.nf-rp-body { padding: 12px 16px 14px; }
+.nf-rp-body p { font-size: 12px; color: #64748b; line-height: 1.7; margin: 0 0 10px; }
+.nf-rp-meta { display: flex; align-items: center; gap: 8px; }
+.nf-rp-btn {
+  margin-left: auto; border: 1px solid #e5e9f0; background: #f6f8fb; color: #a5b0c2;
+  border-radius: 7px; padding: 4px 14px; font-size: 12px; cursor: not-allowed;
+}
+
+@media (max-width: 960px) {
+  .nf-grid { grid-template-columns: 1fr; }
+  .nf-listwrap { position: static; min-height: 0; }
+  .nf-list { position: static; max-height: none; }
+  .nf-report-grid { grid-template-columns: 1fr; }
+  .nf-sec-note { display: none; }
+}
+
+/* 列表项 AI 重要度评级徽标（P1 头条级 / P2 重点 / P3 常规）+ AI 分析角标（对齐咨询中心设计稿） */.news-item-badges { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.news-imp { font-size: 11px; font-weight: 700; border-radius: 4px; padding: 1px 7px; line-height: 1.6; }
+.news-imp.p1 { background: #fdecec; color: #d5393c; }
+.news-imp.p2 { background: #e8effd; color: #2f6bff; }
+.news-imp.p3 { background: #eef1f6; color: #8a97ad; }
+.news-item-ai {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: 11px; color: #b45309; background: #fdf3e0;
+  border-radius: 4px; padding: 1px 7px;
+}
+
 .news-item:hover {
   border-color: #b9c8e6;
 }
@@ -1280,16 +1468,32 @@ a.nb-link:hover {
 
 /* ---- 核心竞对情报卡 ---- */
 .cp-cards {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  /* 单行横向排列（关注名单扩充后不再换行）：卡片定宽，超出横向滚动，滚动条弱化 */
+  display: flex;
   gap: 18px;
   align-items: stretch;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: #cfd9d2 transparent;
+}
+
+.cp-cards::-webkit-scrollbar {
+  height: 6px;
+}
+
+.cp-cards::-webkit-scrollbar-thumb {
+  background: #cfd9d2;
+  border-radius: 3px;
 }
 
 .cp-card {
   border: 1px solid var(--cp-line);
   border-radius: 8px;
   padding: 20px;
+  /* 单行布局：卡片固定宽度（不随网格压缩），flex 子项不收缩 */
+  flex: 0 0 260px;
+  min-width: 260px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -3027,4 +3231,174 @@ a.nb-link:hover {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==================== 竞品页·查看详情抽屉 ==================== */
+
+/* 抽屉标题行：Logo + 名称 + 标签 */
+.cp-detail-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cp-detail-title .cp-detail-key {
+  margin-left: 2px;
+  color: var(--cp-green);
+  background: var(--cp-green-bg);
+  border: none;
+  font-size: 11px;
+}
+
+.cp-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* 详情分区：标签行 + 内容 */
+.cp-detail-block {
+  border: 1px solid var(--cp-line);
+  border-radius: 10px;
+  padding: 14px 16px;
+  background: #fff;
+}
+
+.cp-detail-block-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.cp-detail-label {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--cp-green-deep);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cp-detail-block-head .cp-detail-label {
+  margin-bottom: 0;
+}
+
+.cp-detail-note {
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+
+/* 「AI 推断」角标（企业研判为 AI 预判内容，显著标注） */
+.cp-ai-note-badge {
+  font-size: 11px;
+  color: #b45309;
+  background: #fef3c7;
+  border-radius: 5px;
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+
+/* 档案行：标签 + 值 */
+.cp-detail-profile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cp-detail-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.cp-detail-k {
+  flex: 0 0 72px;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.cp-detail-v {
+  font-size: 12.5px;
+  color: #17233d;
+  min-width: 0;
+}
+
+.cp-detail-strong {
+  font-weight: 700;
+  color: #17233d;
+}
+
+/* 区域竞品位次标签 */
+.cp-rank-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cp-rank-tag {
+  font-size: 11.5px;
+  color: var(--cp-green);
+  background: var(--cp-green-bg);
+  border-radius: 5px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.cp-rank-tag.is-key {
+  color: #b45309;
+  background: #fef3c7;
+}
+
+/* 动态时间线（详情抽屉）：条目间距放大，带溯源元信息 */
+.cp-detail-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cp-detail-timeline li {
+  margin: 0;
+}
+
+/* P1 重点徽标 */
+.cp-p1-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #dc2626;
+  background: #fee2e2;
+  border-radius: 4px;
+  padding: 1px 5px;
+  margin-right: 6px;
+}
+
+/* 事件容量（时间线内） */
+.cp-ev-cap {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--cp-green-deep);
+  background: var(--cp-green-bg);
+  border-radius: 5px;
+  padding: 1px 7px;
+  margin-left: 8px;
+}
+
+/* 事件元信息：细分/区域/场景/来源/置信度 */
+.cp-ev-meta {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+
+/* 原文溯源链接 */
+.cp-ev-link {
+  font-size: 12px;
+  color: var(--cp-green);
+  text-decoration: none;
+}
+
+.cp-ev-link:hover {
+  opacity: 0.8;
+}
+
 

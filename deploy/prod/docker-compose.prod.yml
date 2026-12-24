@@ -1,41 +1,24 @@
-# 生产环境 Docker Compose（方案 A 全容器化）
+# 生产环境 Docker Compose（方案 A：应用容器化 + MySQL 宿主安装）
 # 与服务器 /opt/ums/docker-compose.yml 保持一致；修改先改本文件再同步。
 # 依赖：/opt/ums/.env（MYSQL_ROOT_PASSWORD / MYSQL_APP_PASSWORD）
 #       模板见 deploy/prod/.env.example；应用配置模板见 deploy/prod/app.env.example
 #       /opt/ums/app/app.env（原生部署遗留的真实配置：SSO/JWT/AI/SMM 等，由 env_file 继承）
-# 注：原 rabbitmq 服务已随「放弃 MQ、爬虫 HTTP 直推 Java」架构调整移除（2026-11-24）
+# 注 1：公司规定 MySQL 不部署在 Docker —— 改为宿主 dnf 安装 mysql-server 8.0，
+#       应用容器经 host.docker.internal 连宿主 3306；宿主初始化见 mysql-init/host-init.sh，
+#       账号按容器网段 172.30.0.0/16 授权，root 与 ums_app 密码取自 /opt/ums/.env。
+# 注 2：原 rabbitmq 服务已随「放弃 MQ、爬虫 HTTP 直推 Java」架构调整移除（2026-11-24）
 services:
-  mysql:
-    image: mysql:8.0
-    container_name: ums-mysql
-    restart: always
-    environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
-      MYSQL_APP_PASSWORD: ${MYSQL_APP_PASSWORD}    # 01-users.sh 建号用（ums_app）
-      TZ: Asia/Shanghai
-    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
-    ports:
-      - "127.0.0.1:3306:3306"
-    volumes:
-      - ./mysql/data:/var/lib/mysql
-      - ./mysql/init:/docker-entrypoint-initdb.d   # 01-users.sh（建库建号）+ 02-tables_xxl_job.sql（data 目录为空时执行）
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
-      interval: 10s
-      retries: 12
-    networks: [ums-net]
-
   xxl-job-admin:
     image: xuxueli/xxl-job-admin:2.4.0
     container_name: ums-xxl-job
     restart: always
     environment:
-      PARAMS: '--spring.datasource.url=jdbc:mysql://mysql:3306/xxl_job?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai --spring.datasource.username=root --spring.datasource.password=${MYSQL_ROOT_PASSWORD}'
+      PARAMS: '--spring.datasource.url=jdbc:mysql://host.docker.internal:3306/xxl_job?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai --spring.datasource.username=root --spring.datasource.password=${MYSQL_ROOT_PASSWORD}'
     ports:
       - "8088:8080"
-    depends_on:
-      mysql:
-        condition: service_healthy
+    # 容器内以 host.docker.internal 访问宿主（Linux 需把它映射到宿主网关）
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks: [ums-net]
 
   ums-main-java:
@@ -50,10 +33,11 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: prod
       TZ: Asia/Shanghai
-      UMS_MYSQL_HOST: mysql           # environment 覆盖 env_file 中的旧地址
+      # 连宿主 MySQL（非容器）；host.docker.internal 由下方 extra_hosts 映射到宿主网关
+      UMS_MYSQL_HOST: host.docker.internal
       UMS_MYSQL_DB: cp_news
       UMS_MYSQL_USER: ums_app
-      UMS_MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD}   # 修复：与 01-users.sh 建号密码同源（原误传 root 密码导致认证失败）
+      UMS_MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD}   # 与宿主初始化脚本（mysql-init/host-init.sh）建号密码同源
       UMS_AI_ENABLED: "true"
       UMS_AI_BASE_URL: https://ai.ctaigw.cn/v1
       UMS_AI_MODEL: deepseek-v4.1-flash    # 公司 AI 网关当前可用模型
@@ -66,9 +50,10 @@ services:
       UMS_XXL_ADMIN: http://xxl-job-admin:8080/xxl-job-admin
       UMS_XXL_TOKEN: default_token               # xxl-job-admin 2.4.0 默认 accessToken
       UMS_XXL_JOB_ENABLED: "true"                # 启动 XXL-JOB 执行器（采集任务调度依赖它）
+    # 容器内以 host.docker.internal 访问宿主 MySQL（Linux 需映射到宿主网关）
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
-      mysql:
-        condition: service_healthy
       xxl-job-admin:
         condition: service_started
     networks: [ums-net]

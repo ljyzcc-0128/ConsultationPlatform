@@ -41,7 +41,7 @@ class RestrictedSource:
 CREDENTIAL_SOURCES: tuple[CredentialSource, ...] = (
     CredentialSource(
         code='P-09', name='S&P Global Connect', auth='storage_state（会员会话文件）',
-        state_file=('UMS_SPG_STATE', '/tmp/spg_state.json'),
+        state_file=('UMS_SPG_STATE', str(Path.home() / '.ums-crawler' / 'spg_state.json')),
         note='Akamai 会员会话；过期需本机「有头」浏览器重登刷新（headless 被 403）',
     ),
     CredentialSource(

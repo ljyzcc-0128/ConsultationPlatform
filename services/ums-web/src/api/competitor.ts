@@ -125,3 +125,144 @@ export function fetchCompetitorOverview(region?: string, range?: string): Promis
     params: Object.keys(params).length ? params : undefined,
   });
 }
+
+/* ---------------- 企业详情（查看详情抽屉） ---------------- */
+
+/** 区域竞品位次（名单底档 cp_competitor_region_brand） */
+export interface CompetitorRegionRank {
+  /** 细分市场（工商储/大储） */
+  segment: string;
+  /** 区域代码（NAM/AU/LATAM/MEA/APAC/EU） */
+  region: string;
+  /** 位次（名单列顺序=当地竞争位次） */
+  rankNo: number;
+  /** 名单标注的重点品牌 */
+  isKey: boolean;
+}
+
+/** 企业动态明细（详情页时间线条目，带溯源/容量/置信度） */
+export interface CompetitorDetailEvent {
+  id: number;
+  eventType: string;
+  /** AI 抽取六类原类目（签约/订单/出货/新品/扩产/中标） */
+  eventCategory: string | null;
+  segment: string | null;
+  region: string | null;
+  /** 应用场景（独立储能/光伏配储等） */
+  scenario: string | null;
+  title: string;
+  summary: string | null;
+  importance: string;
+  eventDate: string | null;
+  /** 事件容量（MWh） */
+  capacityMwh: number | null;
+  /** AI 抽取置信度（0-1） */
+  confidence: number | null;
+  /** 关联资讯原文 id（可跳转 /news/{newsId}） */
+  newsId: string | null;
+  sourceName: string | null;
+  isDemo: boolean;
+}
+
+/** 月度容量聚合条目（签约/订单/中标/出货类，MWh） */
+export interface CompetitorMonthlyCapacity {
+  month: string;
+  mwh: number;
+}
+
+/** 企业详情聚合（GET /api/v1/analysis/competitor/{id}/detail） */
+export interface CompetitorDetail {
+  profile: {
+    id: number;
+    name: string;
+    logoUrl: string | null;
+    isKey: boolean;
+    segments: string[];
+    /** ACTIVE（跟踪中）/PAUSED（暂停跟踪） */
+    status: string;
+    /** 别名/简称（含 AI 自动学习项） */
+    aliases: string[];
+    /** 关注理由备注 */
+    note: string | null;
+    sourceName: string | null;
+    isDemo: boolean;
+  };
+  regionRanks: CompetitorRegionRank[];
+  events: CompetitorDetailEvent[];
+  monthlyCapacity: CompetitorMonthlyCapacity[];
+  products: ProductItem[];
+  /** AI 企业研判（competitor_company_{id}；未生成时为 null） */
+  insight: AnalysisInsight | null;
+}
+
+/** 企业详情聚合数据 */
+export function fetchCompetitorDetail(id: number): Promise<CompetitorDetail> {
+  return api.get(`/v1/analysis/competitor/${id}/detail`);
+}
+
+/* ---------------- 管理关注企业（后台维护，ADMIN） ---------------- */
+
+/** 管理抽屉企业行（主档 + 动态总数 + 区域位次） */
+export interface CompetitorAdminRow {
+  id: number;
+  name: string;
+  logoUrl: string | null;
+  isKey: boolean;
+  segments: string[];
+  status: 'ACTIVE' | 'PAUSED';
+  aliases: string[];
+  note: string | null;
+  sourceName: string | null;
+  isDemo: boolean;
+  /** 历史动态总数 */
+  eventCount: number;
+  regionRanks: CompetitorRegionRank[];
+}
+
+/** 新增/编辑请求体 */
+export interface CompetitorUpsert {
+  name: string;
+  logoUrl: string | null;
+  isKey: boolean;
+  segments: string[];
+  aliases: string[];
+  status: string;
+  note: string | null;
+}
+
+/** 管理列表（全部企业含 PAUSED） */
+export function fetchCompetitorAdminList(): Promise<{ list: CompetitorAdminRow[] }> {
+  return api.get('/v1/admin/analysis/competitors');
+}
+
+/** 新增关注企业 */
+export function createCompetitor(payload: CompetitorUpsert): Promise<{ success: boolean; message: string }> {
+  return api.post('/v1/admin/analysis/competitors', payload);
+}
+
+/** 编辑关注企业主档（含别名全量覆盖） */
+export function updateCompetitor(id: number, payload: CompetitorUpsert): Promise<{ success: boolean; message: string }> {
+  return api.put(`/v1/admin/analysis/competitors/${id}`, payload);
+}
+
+/** 删除关注企业（有动态数据的企业会被拒绝，建议改 PAUSED） */
+export function deleteCompetitor(id: number): Promise<{ success: boolean; message: string }> {
+  return api.delete(`/v1/admin/analysis/competitors/${id}`);
+}
+
+/** 批量导入结果 */
+export interface CompetitorImportReport {
+  success: boolean;
+  /** 新增企业数 */
+  inserted: number;
+  /** 已存在并合并的企业数 */
+  merged: number;
+  /** 无效行数 */
+  invalid: number;
+  messages: string[];
+}
+
+/** 批量导入（文本粘贴幂等）：每行 `企业名|细分1/细分2|别名1、别名2`（后两段可省略） */
+export function importCompetitors(text: string): Promise<CompetitorImportReport> {
+  return api.post('/v1/admin/analysis/competitors/import', { text });
+}

@@ -445,6 +445,26 @@
 .mkt-row2 .mkt-section {
   margin-top: 0;
 }
+/* 三栏卡片高度固定（对齐趋势图卡的自然高度），内容溢出时在卡片内滚动 */
+.mkt-row2 .mkt-section {
+  height: 400px;
+  display: flex;
+  flex-direction: column;
+}
+.mkt-row2 .mkt-sec-head {
+  flex: 0 0 auto;
+}
+.mkt-sec-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.mkt-sec-body .mkt-cap-table th {
+  position: sticky;
+  top: 0;
+  background: #fff;
+}
 
 @media (max-width: 1280px) {
   .mkt-row1 {

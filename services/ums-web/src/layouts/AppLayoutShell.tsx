@@ -6,22 +6,15 @@ import {
   BellOutlined,
   BulbOutlined,
   CarryOutOutlined,
-  ClockCircleOutlined,
   ClusterOutlined,
-  DatabaseOutlined,
   DownOutlined,
-  FileSearchOutlined,
   HomeOutlined,
-  InboxOutlined,
   LineChartOutlined,
   LogoutOutlined,
   MenuOutlined,
-  NotificationOutlined,
   SafetyCertificateOutlined,
-  ScheduleOutlined,
   SettingOutlined,
   ShopOutlined,
-  TeamOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import { useAuth } from '../auth/AuthContext';
@@ -55,28 +48,16 @@ const NAV_ITEMS: readonly NavItem[] = [
   { key: '/supply-chain', label: '供应链', icon: <ClusterOutlined />, children: SUPPLY_SUB_ITEMS },
 ];
 
-/** 管理后台子项（与 /admin/:tab 路由对应，并入主导航下拉，仅 ADMIN 可见） */
-const ADMIN_SUB_ITEMS: readonly NavChild[] = [
-  { key: '/admin/sources', label: '信源管理', icon: <DatabaseOutlined /> },
-  { key: '/admin/tasks', label: '采集任务', icon: <ScheduleOutlined /> },
-  { key: '/admin/xxl-jobs', label: '定时任务', icon: <ClockCircleOutlined /> },
-  { key: '/admin/users', label: '用户与权限', icon: <TeamOutlined /> },
-  { key: '/admin/push', label: '推送管理', icon: <NotificationOutlined /> },
-  { key: '/admin/audit-logs', label: '审计日志', icon: <FileSearchOutlined /> },
-  { key: '/admin/crawler-logs', label: '爬虫日志', icon: <InboxOutlined /> },
-];
-
-/** 管理后台分组项（并入主导航，随 ADMIN 角色展示） */
+/** 管理后台一级入口：子功能不再放左侧子菜单，由后台首页卡片在右侧抽屉弹出承载 */
 const ADMIN_NAV_ITEM: NavItem = {
   key: '/admin',
   label: '管理后台',
   icon: <SettingOutlined />,
-  children: ADMIN_SUB_ITEMS,
 };
 
 /** 当前路由所属的可折叠分组（无子菜单的一级项不算分组） */
 function groupKeyOf(pathname: string): string | null {
-  const hit = [...NAV_ITEMS, ADMIN_NAV_ITEM].find(
+  const hit = NAV_ITEMS.find(
     (item) => item.children && pathname.startsWith(item.key),
   );
   return hit ? hit.key : null;
@@ -140,22 +121,22 @@ export function AppLayoutShell() {
     setOpenKey(groupKeyOf(pathname));
   }, [pathname]);
 
-  // H5（钉钉内置浏览器/窄屏）抽屉导航：路由变化或点击遮罩自动收起
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  // 导航抽屉开合状态（H5 抽屉导航）：路由变化自动关闭
+  const [navOpen, setNavOpen] = useState(false);
   useEffect(() => {
-    setMobileNavOpen(false);
+    setNavOpen(false);
   }, [pathname]);
 
   return (
-    <div className={`app-shell ${mobileNavOpen ? 'nav-open' : ''}`}>
+    <div className={`app-shell ${navOpen ? 'nav-open' : ''}`}>
       {/* 窄屏抽屉遮罩（桌面端隐藏） */}
       <div
         className="shell-nav-overlay"
-        onClick={() => setMobileNavOpen(false)}
-        aria-hidden={!mobileNavOpen}
+        onClick={() => setNavOpen(false)}
+        aria-hidden={!navOpen}
       />
       {/* 左侧固定侧边栏（窄屏转为抽屉，shell-menu-btn 触发） */}
-      <aside className={`shell-sidebar ${mobileNavOpen ? 'is-mobile-open' : ''}`}>
+      <aside className={`shell-sidebar ${navOpen ? 'is-mobile-open' : ''}`}>
         <div className="shell-logo">
           <span className="shell-logo-icon">
             <img src="/brand-mark.png" alt="储能智讯" />
@@ -215,7 +196,7 @@ export function AppLayoutShell() {
             className="shell-menu-btn"
             type="button"
             aria-label="打开导航菜单"
-            onClick={() => setMobileNavOpen(true)}
+            onClick={() => setNavOpen(true)}
           >
             <MenuOutlined />
           </button>

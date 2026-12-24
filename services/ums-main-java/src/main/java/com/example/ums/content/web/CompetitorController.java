@@ -1,8 +1,10 @@
 package com.example.ums.content.web;
 
+import com.example.ums.content.dto.CompetitorDetailDto;
 import com.example.ums.content.dto.CompetitorOverviewDto;
 import com.example.ums.content.service.CompetitorQueryService;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import lombok.RequiredArgsConstructor;
@@ -32,5 +34,15 @@ public class CompetitorController {
             @RequestParam(name = "region", required = false) String region,
             @RequestParam(name = "range", required = false) String range) {
         return competitorQueryService.overview(region, range);
+    }
+
+    /**
+     * 企业详情（「查看详情」抽屉）：企业档案 + 区域竞品位次 + 全部已发布动态时间线
+     * （带溯源 newsId/来源/容量/置信度）+ 月度容量聚合 + 产品规格 + AI 企业研判。
+     * 示例：GET /api/v1/analysis/competitor/3/detail
+     */
+    @GetMapping("/api/v1/analysis/competitor/{id}/detail")
+    public CompetitorDetailDto detail(@PathVariable long id) {
+        return competitorQueryService.detail(id);
     }
 }

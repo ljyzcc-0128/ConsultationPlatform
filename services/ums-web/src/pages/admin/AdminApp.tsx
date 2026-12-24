@@ -1,5 +1,6 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router-dom';
 import { AdminLayout } from '../../layouts/AdminLayout';
+import { AdminHomePage } from './AdminHomePage';
 import { SourcesPage } from './SourcesPage';
 import { TasksPage } from './TasksPage';
 import { UsersPage } from './UsersPage';
@@ -13,7 +14,8 @@ export default function AdminApp() {
   return (
     <Routes>
       <Route element={<AdminLayout />}>
-        <Route index element={<Navigate to="sources" replace />} />
+        <Route index element={<AdminHomePage />} />
+        <Route path="overview" element={<AdminHomePage />} />
         <Route path="sources" element={<SourcesPage />} />
         <Route path="tasks" element={<TasksPage />} />
         <Route path="xxl-jobs" element={<XxlJobsPage />} />

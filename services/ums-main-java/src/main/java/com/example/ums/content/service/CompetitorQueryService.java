@@ -1,5 +1,6 @@
 package com.example.ums.content.service;
 
+import com.example.ums.content.dto.CompetitorDetailDto;
 import com.example.ums.content.dto.CompetitorOverviewDto;
 
 /**
@@ -20,4 +21,13 @@ public interface CompetitorQueryService {
      *               产品与技术对标为静态规格，不随窗口变化
      */
     CompetitorOverviewDto overview(String region, String range);
+
+    /**
+     * 企业详情（「查看详情」抽屉）：档案 + 区域位次 + 全部已发布动态时间线 +
+     * 月度容量聚合 + 产品规格 + AI 企业研判（competitor_company_{id}，未生成为 null）。
+     *
+     * @param id cp_competitor.id
+     * @return 详情聚合；企业不存在返回 null（前端提示）
+     */
+    CompetitorDetailDto detail(long id);
 }

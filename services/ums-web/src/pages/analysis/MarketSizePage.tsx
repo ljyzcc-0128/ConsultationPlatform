@@ -733,7 +733,7 @@ export function MarketSizePage() {
                 <p className="mkt-sec-sub">按事件类型</p>
               </div>
               {structureRows.length > 0 ? (
-                <>
+                <div className="mkt-sec-body">
                   <div className="mkt-stack-legend">
                     {SEGMENT_ORDER.map((s) => (
                       <span className="mkt-leg" key={s}>
@@ -770,7 +770,7 @@ export function MarketSizePage() {
                       {[0, 20, 40, 60, 80, 100].map((t) => <span key={t}>{t}%</span>)}
                     </span>
                   </div>
-                </>
+                </div>
               ) : (
                 <p className="mkt-empty">当前筛选条件下暂无市场结构数据。</p>
               )}
@@ -785,7 +785,8 @@ export function MarketSizePage() {
                 <span className="mkt-sec-note">{products.length} 款</span>
               </div>
               {capacityRows.length > 0 ? (
-                <table className="mkt-cap-table">
+                <div className="mkt-sec-body">
+                  <table className="mkt-cap-table">
                   <thead>
                     <tr>
                       <th>市场类型</th>
@@ -822,6 +823,7 @@ export function MarketSizePage() {
                     ))}
                   </tbody>
                 </table>
+                </div>
               ) : (
                 <p className="mkt-empty">暂无产品容量段数据。</p>
               )}
@@ -837,7 +839,9 @@ export function MarketSizePage() {
                 </p>
               </div>
               {yearlyTrend.length > 0 ? (
-                <LazyChart option={trendOption} height={300} />
+                <div className="mkt-sec-body">
+                  <LazyChart option={trendOption} height={300} />
+                </div>
               ) : (
                 <p className="mkt-empty">当前筛选条件下暂无趋势数据。</p>
               )}

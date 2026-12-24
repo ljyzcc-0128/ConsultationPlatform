@@ -27,7 +27,7 @@ from supplychain.smm import SmmLoginError, build_session, fetch_metric, METRICS
 log = logging.getLogger(__name__)
 
 # S&P Global Connect 会话文件（与 connectors/spg_connect.py 保持一致）
-_SPG_STATE_DEFAULT = '/tmp/spg_state.json'
+_SPG_STATE_DEFAULT = str(Path.home() / '.ums-crawler' / 'spg_state.json')
 
 SOURCE_NAME_SMM = 'SMM上海有色网'
 SOURCE_NAME_SCI99 = '卓创资讯'

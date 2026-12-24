@@ -12,6 +12,7 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { LazyChart } from '../../components/LazyChart';
+import { useAuth } from '../../auth/AuthContext';
 import { getErrorMessage } from '../../api/client';
 import {
   fetchCompetitorOverview,
@@ -21,6 +22,8 @@ import {
   type ShareItem,
   type ShipmentItem,
 } from '../../api/competitor';
+import { CompetitorDetailDrawer } from './CompetitorDetailDrawer';
+import { CompetitorManageDrawer } from './CompetitorManageDrawer';
 
 /**
  * 竞品页（分析中心·行业与竞品维度，挂载在 /analysis/industry 顶部）。
@@ -105,24 +108,38 @@ export function CompetitorPage() {
   /** 容量段筛选：仅驱动右侧产品与技术对标表分组（分层下沉） */
   const [capacitySegment, setCapacitySegment] = useState(CAPACITY_ALL);
   const [marketTab, setMarketTab] = useState('大储');
+  /** 查看详情抽屉：competitorId 非空即打开（color 与竞品卡 Logo 底色一致） */
+  const [detailId, setDetailId] = useState<number | null>(null);
+  const [detailColor, setDetailColor] = useState(BRAND_COLORS[0]);
+  /** 管理关注企业抽屉（仅 ADMIN） */
+  const [manageOpen, setManageOpen] = useState(false);
+  /** 主档变更后刷新竞品卡（管理抽屉保存/导入后 +1 触发重新拉取） */
+  const [refreshTick, setRefreshTick] = useState(0);
+  /** 管理入口仅管理员可见（角色在 user.roles 上） */
+  const { user } = useAuth();
+  const isAdmin = (user?.roles ?? []).includes('ADMIN');
 
   useEffect(() => {
     let cancelled = false;
-    // 区域/时间窗口变化时重新拉取（保留旧数据渲染，避免整页 loading 闪烁）
+    // 区域/时间窗口变化或主档变更后重新拉取（保留旧数据渲染，避免整页 loading 闪烁）
     fetchCompetitorOverview(region, range)
       .then((d) => { if (!cancelled) { setData(d); setError(null); } })
       .catch((e) => { if (!cancelled) setError(getErrorMessage(e)); });
     return () => { cancelled = true; };
-  }, [region, range]);
+  }, [region, range, refreshTick]);
 
   /** 当前窗口口径文案（用于口径标注与空态提示） */
   const rangeText = RANGES.find((r) => r.value === range)?.text ?? '近 30 天';
 
-  /** 核心竞对卡：细分 Tab 联动（仅显示覆盖该细分的企业，跟踪条数前 4） */
+  /**
+   * 核心竞对卡：细分 Tab 联动（仅显示覆盖该细分的企业）。
+   * 关注名单扩充后（各区域竞品动态跟踪名单），展示上限放宽至 8 张：
+   * 有动态的企业按跟踪条数排前，名单新增企业（暂无动态）排后补位展示空卡。
+   */
   const topCompetitors = useMemo(() => {
     const list = data?.competitors ?? [];
     const scoped = list.filter((c) => c.segments.includes(marketTab));
-    return [...scoped].sort((a, b) => b.trackCount - a.trackCount).slice(0, 4);
+    return [...scoped].sort((a, b) => b.trackCount - a.trackCount).slice(0, 8);
   }, [data, marketTab]);
 
   /** 竞对卡最新动态要点来源：区域筛选（仅约束 AI 抽取事件） */
@@ -346,7 +363,11 @@ export function CompetitorPage() {
           <h3>核心竞对情报</h3>
           <p className="cp-sub">我们重点关注的对标企业最新动态与竞争动向</p>
           <span className="cp-flex" />
-          <button type="button" className="cp-link">管理关注企业</button>
+          {isAdmin && (
+            <button type="button" className="cp-link" onClick={() => setManageOpen(true)}>
+              管理关注企业
+            </button>
+          )}
         </div>
         <div className="cp-cards" data-testid="competitor-cards">
           {topCompetitors.length === 0 && (
@@ -371,6 +392,10 @@ export function CompetitorPage() {
                 tags={typeTags}
                 items={latest.map((e) => e.title)}
                 emptyText={`${rangeText}暂无跟踪动态`}
+                onDetail={() => {
+                  setDetailId(c.id);
+                  setDetailColor(brandColor(c.name));
+                }}
               />
             );
           })}
@@ -509,6 +534,19 @@ export function CompetitorPage() {
           )}
         </section>
       </div>
+
+      {/* 查看详情抽屉（企业档案/位次/AI 研判/容量/时间线/产品） */}
+      <CompetitorDetailDrawer
+        competitorId={detailId}
+        color={detailColor}
+        onClose={() => setDetailId(null)}
+      />
+      {/* 管理关注企业抽屉（仅 ADMIN；保存/导入后刷新竞品卡） */}
+      <CompetitorManageDrawer
+        open={manageOpen}
+        onClose={() => setManageOpen(false)}
+        onSaved={() => setRefreshTick((t) => t + 1)}
+      />
     </div>
   );
 }
@@ -518,8 +556,8 @@ export function CompetitorPage() {
  * 1. 头部行：Logo + 企业名 + 【重点对标】（可点击隐藏的开关）
  * 2. KPI 行：本期跟踪 / 重要动态（大号加粗深绿数字）
  * 3. 分类标签行：动态胶囊标签，自动换行
- * 4. 动态列表区：默认最多展示 3 条（完整列表后续在「查看详情」页展示）；无数据进入空状态
- * 5. 卡片右下角：文字按钮「查看详情」，无数据时置灰
+ * 4. 动态列表区：默认最多展示 3 条（完整列表在「查看详情」抽屉展示）；无数据进入空状态
+ * 5. 卡片右下角：文字按钮「查看详情」（打开详情抽屉；无动态时仍可查看企业档案）
  */
 function CompetitorCard({
   name,
@@ -530,6 +568,7 @@ function CompetitorCard({
   tags,
   items,
   emptyText,
+  onDetail,
 }: {
   name: string;
   logoUrl: string | null;
@@ -539,6 +578,8 @@ function CompetitorCard({
   tags: string[];
   items: string[];
   emptyText: string;
+  /** 打开企业详情抽屉 */
+  onDetail: () => void;
 }) {
   /** 重点对标标签开关（显示 / 隐藏） */
   const [focusOn, setFocusOn] = useState(true);
@@ -596,9 +637,9 @@ function CompetitorCard({
         </ul>
       )}
 
-      {/* 5. 卡片右下角 */}
+      {/* 5. 卡片右下角：查看详情（无动态时仍可查看企业档案） */}
       <div className="cp-card-foot">
-        <button type="button" className="cp-card-detail" disabled={empty}>
+        <button type="button" className="cp-card-detail" onClick={onDetail}>
           查看详情 →
         </button>
       </div>

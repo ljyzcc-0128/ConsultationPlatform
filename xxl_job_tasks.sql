@@ -16,8 +16,8 @@
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 -- 生产环境导入脚本：定时任务 + 执行器分组（基础数据来自本地 2026-11-16，2026-11-24 补 AI 分析类任务）
 -- 注意：全部任务为停止状态，导入后在调度中心「任务管理」里逐个 START
--- 导入命令（仅首次/全新环境；已有数据的环境请勿整文件重跑，会主键冲突）：
---   docker exec -i ums-mysql mysql -uroot -p"$MYSQL_ROOT_PASSWORD" xxl_job < xxl_job_tasks.sql
+-- 导入命令（在宿主 MySQL 上执行；仅首次/全新环境，已有数据的环境请勿整文件重跑，会主键冲突）：
+--   mysql -uroot -p"$MYSQL_ROOT_PASSWORD" xxl_job < xxl_job_tasks.sql
 -- 已部署环境补 AI 任务（77 等），用单独 INSERT：见文件末尾「增量补 AI 任务」段
 -- Dumping data for table `xxl_job_info`
 --
@@ -61,7 +61,7 @@ UNLOCK TABLES;
 
 -- =====================================================================
 -- 增量补 AI 任务（已部署环境，如 77，勿重跑上方整段 LOCK 导入）
--- 执行：docker exec -i ums-mysql mysql -uroot -p"$MYSQL_ROOT_PASSWORD" xxl_job < 本文件
+-- 执行（在宿主 MySQL 上）：mysql -uroot -p"$MYSQL_ROOT_PASSWORD" xxl_job < 本文件
 -- 或在 Navicat 选中以下语句运行。INSERT IGNORE 保证重复执行不报错。
 -- 导入后到调度中心「任务管理」找到这几条 → 点「启动」。
 -- =====================================================================

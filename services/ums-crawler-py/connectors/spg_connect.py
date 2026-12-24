@@ -4,7 +4,7 @@
 - 公开站 www.spglobal.com 走 Akamai Bot Manager（403）；connect.spglobal.com 为会员门户，
   用合法会员账号在本机「有头」浏览器登录一次（Okta，仅需密码）即可通过；
 - 登录后 Connect 内部 API（proxy.connect.spglobal.com）可用会话 cookie 直接调用，运行期无需浏览器：
-  本连接器读入 storage_state（env UMS_SPG_STATE 指定，默认 /tmp/spg_state.json），
+  本连接器读入 storage_state（env UMS_SPG_STATE 指定，默认 ~/.ums-crawler/spg_state.json），
   以 httpx 携带其 cookie 调两个「只读」接口（列表 + 详情），不涉及验证码/挑战绕过。
 
 接口（实测）：
@@ -20,6 +20,7 @@ import os
 import re
 import uuid
 from datetime import datetime
+from pathlib import Path
 
 import httpx
 from aiolimiter import AsyncLimiter
@@ -38,7 +39,7 @@ DOC_BASE = 'https://connect.spglobal.com'
 SEARCH_DOCS = '/search/v2/documents'
 DOC_DETAIL = '/masterviewer-api/v1/Document'
 _DOC_URL_RE = re.compile(r'/document/show/([^/?]+)/(\d+)')
-_DEFAULT_STATE = '/tmp/spg_state.json'
+_DEFAULT_STATE = str(Path.home() / '.ums-crawler' / 'spg_state.json')
 _PAGE_SIZE = 30
 _DEFAULT_UA = ('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 '
                '(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36')

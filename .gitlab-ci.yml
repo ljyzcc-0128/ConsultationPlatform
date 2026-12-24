@@ -158,12 +158,15 @@ deploy:dev:
         echo "部署失败：缺少 /opt/ums/.env（MYSQL_ROOT_PASSWORD / MYSQL_APP_PASSWORD）";
         exit 1;
       fi
-    # 2) 仓库为唯一事实来源：同步 compose / nginx / mysql-init 到服务器
+    # 2) 仓库为唯一事实来源：同步 compose / nginx / mysql-init（宿主初始化脚本与 SQL）到服务器
     - mkdir -p /opt/ums/nginx/conf /opt/ums/mysql/init
     - cp -f deploy/prod/docker-compose.prod.yml /opt/ums/docker-compose.yml
     - cp -f deploy/prod/nginx/default.conf /opt/ums/nginx/conf/default.conf
     - find deploy/prod/mysql-init -maxdepth 1 -type f ! -name '.DS_Store' -exec cp -f {} /opt/ums/mysql/init/ \;
     # 3) 先确保基础设施容器存在，再重建三个应用容器（加载最新 latest 镜像）
+    #    注意：MySQL 已改为宿主安装（非容器），CI 不负责初始化宿主数据库；
+    #    首次部署需先在宿主执行 /opt/ums/mysql/init/host-init.sh（见部署手册），
+    #    日常发布仅要求宿主 MySQL 3306 正在运行且可被容器网段访问。
     - cd $DEPLOY_PATH
     - |
       for img in local/ums-main-java:latest local/ums-web:latest local/ums-crawler-py:latest; do
@@ -172,7 +175,7 @@ deploy:dev:
           exit 1;
         fi
       done
-    - docker compose up -d mysql xxl-job-admin
+    - docker compose up -d xxl-job-admin
     - docker compose up -d --force-recreate ums-main-java ums-crawler-py ums-web
     - docker compose ps
     - docker image prune -f

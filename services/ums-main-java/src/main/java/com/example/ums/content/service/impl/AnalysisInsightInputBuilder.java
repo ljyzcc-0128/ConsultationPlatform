@@ -2,6 +2,7 @@ package com.example.ums.content.service.impl;
 
 import com.example.ums.common.util.UrlHashCalculator;
 import com.example.ums.content.AnalysisInsightProperties;
+import com.example.ums.content.dto.CompetitorDetailDto;
 import com.example.ums.content.dto.CompetitorOverviewDto;
 import com.example.ums.content.dto.MarketOverviewDto;
 import com.example.ums.content.service.CompetitorQueryService;
@@ -31,6 +32,8 @@ public class AnalysisInsightInputBuilder {
     private static final String CARD_MARKET_KPI_ANNOTATION = "market_kpi_annotation";
     /** 竞品类卡片（输入取竞品页聚合） */
     private static final String CARD_COMPETITOR_LANDSCAPE = "competitor_landscape";
+    /** 企业级研判卡前缀（competitor_company_{id}，动态卡片：一个关注企业一张卡） */
+    public static final String CARD_COMPANY_PREFIX = "competitor_company_";
 
     /** 输入列表截断（控制 token 成本） */
     private static final int MAX_REGIONS = 12;
@@ -47,9 +50,26 @@ public class AnalysisInsightInputBuilder {
     public record InsightInput(String systemPrompt, String userPrompt, String digest) {
     }
 
-    /** 是否为已知卡片 */
+    /** 是否为已知卡片（静态卡片或企业级研判卡 competitor_company_{id}） */
     public boolean supports(String cardKey) {
         return systemPrompt(cardKey) != null;
+    }
+
+    /** 是否为企业级研判卡（competitor_company_{id}） */
+    public static boolean isCompanyCard(String cardKey) {
+        return cardKey != null && cardKey.startsWith(CARD_COMPANY_PREFIX);
+    }
+
+    /** 解析企业级研判卡的企业 id（非法返回 null） */
+    public static Long companyCardId(String cardKey) {
+        if (!isCompanyCard(cardKey)) {
+            return null;
+        }
+        try {
+            return Long.parseLong(cardKey.substring(CARD_COMPANY_PREFIX.length()));
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     public InsightInput build(String cardKey, LocalDate statDate) {
@@ -57,9 +77,14 @@ public class AnalysisInsightInputBuilder {
         if (system == null) {
             throw new IllegalArgumentException("未知卡片标识：" + cardKey);
         }
-        String user = isMarketCard(cardKey)
-                ? marketPayload(cardKey, statDate)
-                : competitorPayload(cardKey, statDate);
+        String user;
+        if (isMarketCard(cardKey)) {
+            user = marketPayload(cardKey, statDate);
+        } else if (isCompanyCard(cardKey)) {
+            user = companyPayload(cardKey, statDate);
+        } else {
+            user = competitorPayload(cardKey, statDate);
+        }
         user = truncate(user, properties.getMaxInputChars());
         String digest = UrlHashCalculator.sha256Hex(cardKey + "|" + user);
         return new InsightInput(system, user, digest);
@@ -110,6 +135,27 @@ public class AnalysisInsightInputBuilder {
         return list.size() > max ? list.subList(0, max) : list;
     }
 
+    /** 企业级研判卡输入：企业详情聚合（档案/位次/月度容量/近期动态/产品规格） */
+    private String companyPayload(String cardKey, LocalDate statDate) {
+        Long companyId = companyCardId(cardKey);
+        if (companyId == null) {
+            throw new IllegalArgumentException("企业级研判卡标识非法：" + cardKey);
+        }
+        CompetitorDetailDto d = competitorQueryService.detail(companyId);
+        if (d == null) {
+            throw new IllegalStateException("企业不存在（id=" + companyId + "），可能已被删除");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("卡片", cardKey);
+        payload.put("统计日期", statDate.toString());
+        payload.put("企业档案", d.profile());
+        payload.put("区域竞品位次", d.regionRanks());
+        payload.put("月度签约订单容量MWh", d.monthlyCapacity());
+        payload.put("近期动态", limit(d.events(), MAX_EVENTS));
+        payload.put("产品规格", limit(d.products(), MAX_PRODUCTS));
+        return "以下为单个关注竞品企业的详情聚合数据（JSON）：\n" + toJson(payload);
+    }
+
     private String toJson(Object value) {
         try {
             return objectMapper.writeValueAsString(value);
@@ -132,6 +178,26 @@ public class AnalysisInsightInputBuilder {
             - actions: 建议动作数组，3-4 条，每条 30-60 字，动词开头并落到具体对象
             数据口径约定：容量为信源披露容量口径（签约/中标容量），非真实出货/装机；
             数值为空或趋势不足时，如实说明"数据不足，暂不给出方向"，禁止编造数据。
+            """;
+
+    /** 企业级研判卡 system prompt（competitor_company_{id}，字段语义复用通用契约） */
+    private static final String CARD_COMPANY_PROMPT = """
+            你是一名资深储能行业竞争分析师，负责对单个关注竞品企业做动向研判与机会/威胁预判。
+            你会收到该企业的档案（覆盖细分市场、区域竞品位次）、月度签约/订单/中标/出货容量、
+            近期动态时间线与产品规格数据。
+            请判断：
+            - 近期动向主线（签约/订单/出货/新品/扩产节奏与重心细分/区域）；
+            - 竞争位次变化信号（区域位次与容量趋势）；
+            - 对我方储能业务的机会与威胁（该企业动向创造了什么机会、构成什么威胁）；
+            - 建议应对动作。
+            数据口径约定：容量为信源披露口径（签约/中标容量，非真实出货/装机）；
+            分析必须基于输入数据做推断，输出内容属于 AI 推断预判，数据不足时如实说明，禁止编造。
+            """ + JSON_CONTRACT + """
+            字段语义约定：
+            - headline/judgment/analysis：围绕该企业的动向主线与机会威胁综合判断；
+            - drivers：近期动向要点（3-5 条）；
+            - risks：该企业对我方构成的威胁与风险（2-4 条）；
+            - actions：面向我方储能业务的建议应对动作（3-4 条）。
             """;
 
     private String systemPrompt(String cardKey) {
@@ -165,7 +231,7 @@ public class AnalysisInsightInputBuilder {
                     额外字段：
                     - forecast: {horizon:"未来视野", items:[{metric:"指标名",direction:"上行/下行/持平",point:数值,unit:"单位",range:[下限,上限],confidence:0-1,basis:"依据"}], scenarios:[{name:"情景",desc:"假设",trigger:"触发信号"}]}
                     """;
-            default -> null;
+            default -> isCompanyCard(cardKey) ? CARD_COMPANY_PROMPT : null;
         };
     }
 

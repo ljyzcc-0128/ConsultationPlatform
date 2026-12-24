@@ -1590,6 +1590,219 @@ body.theme-cool .sc-page {
   min-width: 0;
 }
 
+/* ---------- 管理后台首页总览（快捷入口 / 采集状态 / 运行概况） ---------- */
+
+/* 快捷入口 7 卡：窄屏自动换行 */
+.admin-home-quick {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.admin-home-quick-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 16px 8px 12px;
+  font: inherit;
+  color: inherit;
+  text-align: center;
+  cursor: pointer;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
+  transition: border-color .2s, transform .2s, box-shadow .2s;
+}
+
+.admin-home-quick-card:hover {
+  border-color: var(--brand);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.admin-home-quick-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  margin-bottom: 4px;
+  border-radius: 10px;
+  font-size: 18px;
+  color: var(--brand-text);
+  background: var(--brand-soft);
+}
+
+.admin-home-quick-card b {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.admin-home-quick-card small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* 采集任务状态 + 系统运行概况 双栏（窄屏单列） */
+.admin-home-split {
+  display: grid;
+  grid-template-columns: 7fr 5fr;
+  gap: 14px;
+}
+
+.admin-home-panel {
+  margin-bottom: 14px;
+}
+
+.admin-home-collect {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  flex-wrap: wrap;
+}
+
+.admin-home-donut {
+  position: relative;
+  flex: none;
+}
+
+.admin-home-donut-track {
+  fill: none;
+  stroke: var(--surface-muted);
+  stroke-width: 14;
+}
+
+.admin-home-donut-val {
+  fill: none;
+  stroke: var(--brand);
+  stroke-width: 14;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+
+.admin-home-donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-home-donut-center b {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--brand-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-home-collect-info {
+  min-width: 0;
+}
+
+.admin-home-collect-label {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.admin-home-collect-num {
+  margin: 4px 0 2px;
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-home-collect-num span {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.admin-home-collect-desc {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.admin-home-collect-extra {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+/* 运行概况指标：3 个弱底 tile */
+.admin-home-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.admin-home-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 16px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-muted);
+}
+
+.admin-home-stat small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.admin-home-stat b {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 查看全部链接 */
+.admin-home-view-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--brand-text);
+  cursor: pointer;
+}
+
+.admin-home-view-all:hover {
+  text-decoration: underline;
+}
+
+/* 功能页右侧抽屉：隐藏页面自身页头（标题已由抽屉标题承载） */
+.admin-drawer-body .page-head {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .admin-home-quick {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .admin-home-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .admin-home-quick {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .admin-home-stats {
+    grid-template-columns: 1fr;
+  }
+}
+
+
 /* ---------- 页脚 ---------- */
 /* ---------- AI 智能问答悬浮机器人 ---------- */
 .qa-robot {

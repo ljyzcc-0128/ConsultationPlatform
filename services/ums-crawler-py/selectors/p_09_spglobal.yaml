@@ -5,7 +5,7 @@
 #    （headless 被 403）。登录后 Connect 内部 API（proxy.connect.spglobal.com）可用会话 cookie 直接调，
 #    运行期免浏览器（httpx + cookie 即可）。
 # 3) 会话文件即 Playwright storage_state（含 cookie），路径由环境变量 UMS_SPG_STATE 指定
-#    （默认 /tmp/spg_state.json），**不入仓库**；过期时本机手动重跑登录脚本刷新。
+#    （默认 ~/.ums-crawler/spg_state.json），**不入仓库**；过期时重跑 scripts/spg_login.py 刷新。
 # 4) 数据接口（只读）：列表 POST /search/v2/documents（stream/offset/order=ByDate），
 #    详情 GET /masterviewer-api/v1/Document?source=phoenix&sourceId=<>；详情内 PDF 附件可下载并抽正文。
 # 5) 抓取范围：研究文章/洞察（BattStorageReports）+ 市场数据/预测（BattStorageMarketData）
