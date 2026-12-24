@@ -199,6 +199,7 @@ class WebPageConnector(Connector):
         """纯解析逻辑（不发请求），供黄金样本回归测试使用（手册6.2节）"""
         sel = Selector(text=html)
         excludes = [re.compile(p) for p in self.cfg.get('exclude_link_patterns', [])]
+        includes = [k.lower() for k in self.cfg.get('include_keywords', [])]
         refs = []
         items = sel.css(self.cfg['list_item_selector']) if self.cfg.get('list_item_selector') else [sel.root]
         for item in items:
@@ -229,6 +230,11 @@ class WebPageConnector(Connector):
                 continue
             title = _clean_text(item_sel.css(self.cfg['title_selector']).get()) \
                 if self.cfg.get('title_selector') else None
+            # include_keywords：按「重点关注的内容」收敛收录范围（标题+URL 任一命中即保留）
+            if includes:
+                hay = f'{title or ""} {url}'.lower()
+                if not any(k in hay for k in includes):
+                    continue
             list_time = parse_publish_time(item_sel.css(self.cfg['list_date_selector']).get()) \
                 if self.cfg.get('list_date_selector') else None
             refs.append(ItemRef(source_code=self.cfg['source_code'], detail_url=url,

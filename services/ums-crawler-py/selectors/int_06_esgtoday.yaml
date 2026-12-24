@@ -25,6 +25,14 @@ exclude_link_patterns:
   - '/feed'
   - '/about'
   - 'wp-content'
+# 文档：仅收录电池法规、供应链尽职调查、碳足迹及与 BESS 业务相关的披露政策；
+# 排除企业 ESG 宣传、基金融资及一般投资新闻 → include_keywords 收敛
+include_keywords:
+  - 'battery'
+  - 'due diligence'
+  - 'carbon footprint'
+  - 'bess'
+  - 'energy storage'
 next_page_selectors:
   - 'a[rel="next"]::attr(href)'
 

@@ -13,7 +13,7 @@
 source_code: P-20
 source_name: SolarPower Europe 报告出版物
 fetch_method: WEB
-entry_url: https://www.solarpowereurope.org/publications
+entry_url: https://www.solarpowereurope.org/publications?filter=outlook   # 文档要求仅 Outlook 类报告（Nuxt 前端过滤）
 language: en
 pagination: false
 max_pages: 1

@@ -23,6 +23,10 @@ title_selector: 'a[href*="/art/"]::text'
 list_date_selector: 'span::text'
 exclude_link_patterns:
   - 'javascript'
+# 文档 CN-27：重点关注 17025 & A002 更新——仅保留标题/URL 命中关键词的条目
+include_keywords:
+  - '17025'
+  - 'A002'
 
 title_selectors:
   - 'div.content_title span::text'

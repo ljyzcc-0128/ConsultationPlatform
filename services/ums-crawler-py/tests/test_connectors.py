@@ -19,8 +19,9 @@ def make_connector(source_code):
 
 def test_cn01_list_parses_items():
     conn = make_connector('CN-01')
-    refs = conn._parse_list_html(load_fixture('CN-01_list.html'),
-                                 load_selector_config('CN-01')['entry_url'])
+    cfg = load_selector_config('CN-01')
+    entry = (cfg.get('entry_urls') or [cfg['entry_url']])[0]
+    refs = conn._parse_list_html(load_fixture('CN-01_list.html'), entry)
     assert len(refs) >= 10, 'CN-01 列表解析条目异常'
     assert all(ref.detail_url.startswith('https://www.escn.com.cn/news/show-') for ref in refs)
     assert refs[0].list_title, 'CN-01 标题提取为空'
@@ -104,7 +105,7 @@ def test_m07_premium_yaml_ready():
     """M-07 ESN Premium：yaml 预置可加载，详情选择器复用 INT-02 WordPress 同构（用免费站详情快照驱动验证）"""
     conn = make_connector('M-07')
     cfg = load_selector_config('M-07')
-    assert cfg['entry_url'].rstrip('/').endswith('/premium'), 'M-07 入口应为 /premium/ 订阅栏目'
+    assert '/premium/' in cfg['entry_url'], 'M-07 入口应为 /premium/ Premium 内容库栏目'
     assert '/premium/signup' in cfg['exclude_link_patterns'], 'premium 注册页排除规则缺失'
     result = conn._parse_detail_html(
         load_fixture('INT-02_detail.html'), 'https://www.energy-storage.news/premium/x/')

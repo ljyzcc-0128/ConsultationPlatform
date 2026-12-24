@@ -10,7 +10,9 @@
 source_code: INT-16
 source_name: ACERA (Asociación Chilena de Energías Renovables y Almacenamiento)
 fetch_method: WEB
-entry_url: https://www.acera.cl/noticias/
+entry_urls:
+  - https://www.acera.cl/centro-de-informacion/   # 文档链接（导航聚合页，无列表容器）
+  - https://www.acera.cl/noticias/                # 实际新闻列表（含分页），聚合页条目由此栏供给
 language: es
 pagination: true
 max_pages: 2

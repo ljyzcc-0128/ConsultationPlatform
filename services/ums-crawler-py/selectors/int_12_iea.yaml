@@ -10,13 +10,17 @@
 source_code: INT-12
 source_name: IEA (International Energy Agency)
 fetch_method: WEB
-entry_url: https://www.iea.org/news
+entry_urls:
+  - https://www.iea.org/data-and-statistics/data-tools/monthly-electricity-statistics   # 文档下钻地址（Monthly Electricity Statistics）
+  - https://www.iea.org/news   # 保留次入口：MES 为 JS 数据工具页，article 列表结构不保证命中，新闻增量靠此兜底
 language: en
 pagination: true
 max_pages: 2
 max_items: 60
 request_interval_sec: 3
 request_timeout_sec: 20
+js_render: true     # MES 数据工具页为客户端渲染，需 Playwright
+render_wait_sec: 12
 
 list_item_selector: 'article'
 detail_link_selector: 'a::attr(href)'

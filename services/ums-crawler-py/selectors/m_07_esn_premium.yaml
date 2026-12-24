@@ -10,7 +10,7 @@
 source_code: M-07
 source_name: ESN Premium
 fetch_method: WEB
-entry_url: https://www.energy-storage.news/premium/
+entry_url: 'https://www.energy-storage.news/premium/content/?jsf=jet-engine&tax=subjects%3A435'   # 文档指定的 Premium 内容库 jet-engine 过滤列表
 language: en
 pagination: true
 max_pages: 2

@@ -13,9 +13,7 @@ source_code: INT-17
 source_name: Energy Storage Europe (EASE)
 fetch_method: WEB
 entry_urls:
-  - https://energystorageeurope.eu/newsroom/current-news/
-  - https://energystorageeurope.eu/publications/policy-papers/
-  - https://energystorageeurope.eu/publications/reports-and-studies/
+  # 文档仅关注 Activity Reports 窗口，四栏目收敛为单入口（2026-12-24 审计）
   - https://energystorageeurope.eu/publications/activity-reports/
 language: en
 pagination: true

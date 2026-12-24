@@ -28,6 +28,11 @@ exclude_link_patterns:
   - '/category/'
   - '/event/'
   - '/interview/'
+# 文档：重点关注 Lithium Battery / Storage / Intelligence - Energy Storage → include_keywords 收敛
+include_keywords:
+  - 'lithium'
+  - 'storage'
+  - 'battery'
 
 title_selectors:
   - 'h1.entry-title ::text'

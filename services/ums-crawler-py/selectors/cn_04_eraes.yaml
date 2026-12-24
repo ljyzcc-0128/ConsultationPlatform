@@ -11,7 +11,14 @@ source_code: CN-04
 source_name: 时代储能网
 fetch_method: WEB
 entry_urls:
-  - https://eraes.com.cn/sy
+  # 文档 CN-02（时代储能网）7 个栏目，2026-12-24 勘察首页导航逐一对应（拼音 slug）：
+  - https://eraes.com.cn/chu-neng-zheng-ce.html        # 储能政策
+  - https://eraes.com.cn/li-dian-chi.html              # 储能技术-锂电池
+  - https://eraes.com.cn/xing-ye-dong-tai.html         # 行业动态
+  - https://eraes.com.cn/guo-ji-chu-neng.html          # 国际储能
+  - https://eraes.com.cn/shu-ju-tong-ji.html           # 数据统计
+  - https://eraes.com.cn/dian-li-shi-chang.html        # 电力市场
+  - https://eraes.com.cn/zhao-zhong-biao-xin-xi.html   # 招中标信息
 language: zh-CN
 pagination: false
 max_pages: 1

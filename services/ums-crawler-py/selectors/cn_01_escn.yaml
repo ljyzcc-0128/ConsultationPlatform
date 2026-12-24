@@ -4,7 +4,9 @@
 source_code: CN-01
 source_name: 中国储能网 ESCN
 fetch_method: WEB
-entry_url: https://www.escn.com.cn/news/564.html
+entry_urls:
+  - https://www.escn.com.cn/news/564.html
+  - https://www.escn.com.cn/news/829-1.html   # 文档 M#1 链接实为两地址合并（564 + 829-1），拆分为双入口
 language: zh-CN
 pagination: true
 max_pages: 3
