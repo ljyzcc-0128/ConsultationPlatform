@@ -243,6 +243,35 @@ def test_p09_yaml_loadable():
     SpgConnectConnector(cfg)  # 构造期不依赖会话文件（惰性读 cookie）
 
 
+def test_p09_path_authed():
+    """P-09 自动登录成功判定：path 进入 /gpe/ 才算成功，query 中的 encoded callingUrl 不误判"""
+    from connectors.spg_login import path_authed
+    assert path_authed('https://connect.spglobal.com/gpe/clean-energy-tech/dashboard/x')
+    # 未登录跳转页：/login 路径，query 内含 encoded %2fgpe%2f，不得误判
+    assert not path_authed(
+        'https://connect.spglobal.com/login?callingUrl=https%3a%2f%2fconnect.spglobal.com'
+        '%2fgpe%2fclean-energy-tech%2fdashboard%2fcetbatteriesstorage')
+    assert not path_authed('')
+    assert not path_authed(None)
+
+
+def test_p09_auto_login_gating(monkeypatch):
+    """P-09 自动登录门控：凭据齐全才可用；relogin_with_alert 失败时告警并返回 False 不抛"""
+    import connectors.spg_login as m
+    monkeypatch.setattr(m, 'SPG_USERNAME', 'user')
+    monkeypatch.setattr(m, 'SPG_PASSWORD', 'pass')
+    assert m.auto_login_available()
+    monkeypatch.setattr(m, 'SPG_PASSWORD', '')
+    assert not m.auto_login_available()
+    # ensure_logged_in 未配置凭据时直接抛 SpgLoginError
+    import asyncio
+    try:
+        asyncio.run(m.ensure_logged_in())
+        raise AssertionError('未配置凭据应抛 SpgLoginError')
+    except m.SpgLoginError:
+        pass
+
+
 def test_p09_parse_search_response():
     """P-09 列表解析：/search/v2/documents 响应 → ItemRef（纯解析，不发请求）"""
     data = {'documents': [

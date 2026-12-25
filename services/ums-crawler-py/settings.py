@@ -88,6 +88,24 @@ SCI99_LOGIN_URL = os.environ.get(
 SCI99_STORAGE_FILE = os.environ.get(
     'SCI99_STORAGE_FILE', str(Path.home() / '.ums-crawler' / 'sci99_storage.json'))
 
+# S&P Global Connect（connect.spglobal.com 会员门户）：Okta SSO，鉴权 cookie 全为会话级，
+# 实测服务端会话 <1 天失效（随浏览器会话回收），storage_state 无法长期复用。
+# 会话自动获取三路：state 文件有效复用 → 账密自动登录（headless Playwright 走 Okta OIE 表单）
+# → 告警人工兜底（scripts/spg_login.py / spg_export_cdp.py）。
+# 遇 Okta Verify 推送确认时等待手机点按（SPG_PUSH_WAIT_SEC，默认 90s）；
+# SPG_HEADFUL=1 时有头运行（本地调试用；服务器 headless 即可）。
+SPG_ENTRY_URL = os.environ.get(
+    'SPG_ENTRY_URL',
+    'https://connect.spglobal.com/gpe/clean-energy-tech/dashboard/cetbatteriesstorage')
+SPG_STATE_FILE = os.environ.get(
+    'UMS_SPG_STATE', str(Path.home() / '.ums-crawler' / 'spg_state.json'))
+SPG_PROFILE_DIR = os.environ.get(
+    'UMS_SPG_PROFILE', str(Path.home() / '.ums-crawler' / 'spg_profile'))
+SPG_USERNAME = os.environ.get('UMS_SPG_USERNAME', '')
+SPG_PASSWORD = os.environ.get('UMS_SPG_PASSWORD', '')
+SPG_PUSH_WAIT_SEC = int(os.environ.get('SPG_PUSH_WAIT_SEC', '90'))
+SPG_HEADFUL = os.environ.get('SPG_HEADFUL', '') == '1'
+
 # 触发接口监听（XXL-JOB HTTP 任务类型调用 POST /internal/trigger/{source_code}）
 HOST = os.environ.get('CRAWLER_HOST', '0.0.0.0')
 PORT = int(os.environ.get('CRAWLER_PORT', '8100'))

@@ -40,9 +40,11 @@ class RestrictedSource:
 # 需登录态的信源登记（env 只登记**变量名**，取值永不输出）
 CREDENTIAL_SOURCES: tuple[CredentialSource, ...] = (
     CredentialSource(
-        code='P-09', name='S&P Global Connect', auth='storage_state（会员会话文件）',
+        code='P-09', name='S&P Global Connect', auth='storage_state 或 账密自动登录（Okta OIE 表单）',
+        alternatives=(('UMS_SPG_USERNAME', 'UMS_SPG_PASSWORD'),),
         state_file=('UMS_SPG_STATE', str(Path.home() / '.ums-crawler' / 'spg_state.json')),
-        note='Akamai 会员会话；过期需本机「有头」浏览器重登刷新（headless 被 403）',
+        note='Okta 会话级 cookie <1 天失效（storage_state 无法长期复用）；'
+             '会话失效自动账密重登并重试，遇推送确认等手机点按；人工兜底跑 scripts/spg_login.py',
     ),
     CredentialSource(
         code='SMM', name='SMM 上海有色网', auth='cookie 或 账号密码（4.0/auth，MD5）',

@@ -12,7 +12,10 @@
 - 详情：GET /masterviewer-api/v1/Document?source=phoenix&sourceId=<id> → metaData + html + authors + attachments；
 - 附件：详情内 PDF 附件经 connect.spglobal.com 302 跳 file CDN 可下载，pypdf 抽取正文并入 body。
 
-会话刷新：本机手动。过期时重跑登录脚本生成新的 storage_state，覆盖 UMS_SPG_STATE 指向的文件。
+会话刷新（自动化，2026-12-25）：鉴权 cookie 全为会话级（Okta SSO，<1 天失效），
+storage_state 无法长期复用。配置 UMS_SPG_USERNAME/UMS_SPG_PASSWORD 后，
+state 文件缺失或 API 401 时自动账密重登（headless Playwright，见 spg_login.py）
+并重试一次；未配置凭据/登录失败时告警，人工兜底跑 scripts/spg_login.py。
 """
 import json
 import logging
@@ -29,6 +32,7 @@ from tenacity import retry, stop_after_attempt, wait_exponential
 
 from core.alert import alert_credential
 from parsing.date_parser import parse_publish_time
+from . import spg_login
 from .base import Connector, ItemRef, RawItemDraft
 from .web_page import WebPageConnector, _clean_text
 
@@ -62,19 +66,30 @@ class SpgConnectConnector(Connector):
         self.cfg = selector_config
         self.limiter = AsyncLimiter(1, self.cfg.get('request_interval_sec', 3))
         self._jar: httpx.Cookies | None = None
+        self._relogin_tried = False   # 每次采集 run 只尝试一次自动重登（避免连环触发登录）
 
     # ---------- 会话 ----------
+    def _state_path(self) -> str:
+        return os.environ.get('UMS_SPG_STATE') or self.cfg.get('state_path') or _DEFAULT_STATE
+
+    async def ensure_state_file(self) -> None:
+        """会话文件缺失时先尝试账密自动登录生成（方案 A），失败再走告警兜底。"""
+        if not os.path.exists(self._state_path()) and spg_login.auto_login_available():
+            log.info('[P-09] 会话文件缺失，尝试账密自动登录生成')
+            await spg_login.relogin_with_alert()
+
     def _cookies(self) -> httpx.Cookies:
         if self._jar is None:
-            path = os.environ.get('UMS_SPG_STATE') or self.cfg.get('state_path') or _DEFAULT_STATE
+            path = self._state_path()
             if not os.path.exists(path):
                 alert_credential(
                     'S&P Global Connect', '会话文件缺失',
                     detail=f'未找到会话文件 {path}',
-                    hint='请在本机手动登录后以 storage_state 覆盖该文件，或用 UMS_SPG_STATE 指定路径')
+                    hint='配置 UMS_SPG_USERNAME/UMS_SPG_PASSWORD 自动登录，'
+                         '或人工运行 scripts/spg_login.py 生成 storage_state')
                 raise RuntimeError(
-                    f'未找到 S&P Global 会话文件 {path}（本机手动登录后以其 storage_state 覆盖，'
-                    f'或用环境变量 UMS_SPG_STATE 指定路径）')
+                    f'未找到 S&P Global 会话文件 {path}（配置 UMS_SPG_USERNAME/UMS_SPG_PASSWORD '
+                    f'自动登录，或人工生成 storage_state 后以 UMS_SPG_STATE 指定路径）')
             self._jar = _load_cookies(path)
         return self._jar
 
@@ -98,24 +113,39 @@ class SpgConnectConnector(Connector):
             headers['Content-Type'] = 'application/json'
         return headers
 
+    async def _request_json(self, client: httpx.AsyncClient, method: str, path: str,
+                            body: dict | None = None, params: dict | None = None) -> dict:
+        """单次 API 请求：401 时先尝试账密自动重登并重试一次（每次 run 限一次），仍 401 告警。
+
+        重登成功后重建 cookie jar 并热更新到当前 client（client 在 fetch 层创建，
+        请求内热更避免整个列表流程因换 client 而中断）。
+        """
+        headers = self._headers(with_json=body is not None)
+        async with self.limiter:
+            resp = await client.request(method, PROXY_BASE + path, json=body, params=params,
+                                        headers=headers,
+                                        timeout=self.cfg.get('request_timeout_sec', 30))
+        if resp.status_code == 401 and not self._relogin_tried and spg_login.auto_login_available():
+            self._relogin_tried = True
+            log.warning('[P-09] API 401，尝试账密自动登录后重试')
+            if await spg_login.relogin_with_alert():
+                self._jar = None                      # 强制从新 state 文件重载
+                client.cookies = self._cookies()
+                async with self.limiter:
+                    resp = await client.request(method, PROXY_BASE + path, json=body,
+                                                params=params, headers=headers,
+                                                timeout=self.cfg.get('request_timeout_sec', 30))
+        self._alert_if_auth_error(resp)
+        resp.raise_for_status()
+        return resp.json()
+
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10))
     async def _post_json(self, client: httpx.AsyncClient, path: str, body: dict) -> dict:
-        async with self.limiter:
-            resp = await client.post(PROXY_BASE + path, json=body,
-                                     headers=self._headers(with_json=True),
-                                     timeout=self.cfg.get('request_timeout_sec', 30))
-            self._alert_if_auth_error(resp)
-            resp.raise_for_status()
-            return resp.json()
+        return await self._request_json(client, 'POST', path, body=body)
 
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10))
     async def _get_json(self, client: httpx.AsyncClient, path: str, params: dict) -> dict:
-        async with self.limiter:
-            resp = await client.get(PROXY_BASE + path, params=params, headers=self._headers(),
-                                    timeout=self.cfg.get('request_timeout_sec', 30))
-            self._alert_if_auth_error(resp)
-            resp.raise_for_status()
-            return resp.json()
+        return await self._request_json(client, 'GET', path, params=params)
 
     # ---------- 列表 ----------
     @staticmethod
@@ -137,6 +167,7 @@ class SpgConnectConnector(Connector):
 
     async def fetch_list(self, config: dict, since: datetime | None = None,
                          until: datetime | None = None) -> list[ItemRef]:
+        await self.ensure_state_file()
         refs: list[ItemRef] = []
         seen: set[str] = set()
         streams = self.cfg.get('streams') or []
@@ -252,6 +283,7 @@ class SpgConnectConnector(Connector):
         m = _DOC_URL_RE.search(ref.detail_url)
         if not m:
             raise ValueError(f'无法从详情 URL 解析 documentKey: {ref.detail_url}')
+        await self.ensure_state_file()
         source, source_id = m.group(1), m.group(2)
         async with httpx.AsyncClient(cookies=self._cookies(),
                                      verify=self.cfg.get('verify_ssl', True)) as client:

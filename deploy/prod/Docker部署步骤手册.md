@@ -225,6 +225,20 @@ UMS_SECURITY_IAMORG_USERNAME=<IAM数据同步应用账号>
 UMS_SECURITY_IAMORG_PASSWORD=<应用密码>
 UMS_SECURITY_IAMORG_GATEWAYUSERNAME=<数据同步接口组 jwtKey>
 UMS_SECURITY_IAMORG_GATEWAYSECRET=<网关签名密钥>
+
+# ==================== 爬虫外部数据源凭据（ums-crawler-py 使用）====================
+# SMM 上海有色网（未配置前对应采集任务保持停用/失败）
+# SMM_USERNAME=<SMM账号>
+# SMM_PASSWORD=<SMM密码>
+# 卓创资讯（氮气早间提示）
+# SCI99_USERNAME=<卓创会员账号>
+# SCI99_PASSWORD=<卓创会员密码>
+# S&P Global Connect（P-09 会员门户，Okta SSO）：会话级 cookie <1 天失效，配置账密后
+# 会话失效（401）自动 headless 重登并重试，遇 Okta Verify 推送确认需手机点按（默认等 90s）。
+# state 文件留容器内即可（每次失效自动现登现导）。未配置时退回人工模式：
+# 本机跑 scripts/spg_login.py 生成 state 后同步到服务器 UMS_SPG_STATE 指定路径。
+# UMS_SPG_USERNAME=<S&P会员账号>
+# UMS_SPG_PASSWORD=<S&P会员密码>
 EOF
 sudo chmod 600 /opt/ums/app/app.env
 ```
